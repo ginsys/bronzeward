@@ -6,6 +6,7 @@ package places
 import (
 	"cmp"
 	"fmt"
+	"iter"
 	"maps"
 	"slices"
 	"strings"
@@ -201,15 +202,19 @@ func decide(m Machine, groups []Group, texts []Text, brk breaks) (Result, error)
 	taken := hide(held, texts, brk)
 	keys := slices.SortedFunc(maps.Keys(held), Key.compare)
 	said := map[Key]spoken{}
+	deletes := map[Key][]Side{} // by key, its own
+	for _, k := range keys {
+		for _, s := range held[k] {
+			if s.absent {
+				deletes[k] = append(deletes[k], s)
+			}
+		}
+	}
 	for _, k := range keys {
 		sides := slices.Clone(held[k])
 		// A delete of a block or document speaks of everything inside it; the widest first.
 		for _, b := range slices.Backward(slices.Collect(k.blocks())) {
-			for _, s := range held[b] {
-				if s.absent {
-					sides = append(sides, s)
-				}
-			}
+			sides = append(sides, deletes[b]...)
 		}
 		slices.SortStableFunc(sides, func(a, b Side) int { return cmp.Compare(a.Text, b.Text) })
 		said[k] = weigh(sides, taken[k], texts, brk)
@@ -276,7 +281,8 @@ func clash(s, o Side) bool {
 
 // hide takes out of held each side that clashes with one that hides it, and gives what each key took.
 // A side stays, marked, where its text says something else of that setting too: that is refused. The
-// sides of each key are in the order of the texts.
+// sides of each key are in the order of the texts, and one text's are judged together: they speak with one
+// key, so one answer holds for all of them.
 func hide(held map[Key][]Side, texts []Text, brk breaks) map[Key][]Side {
 	taken := map[Key][]Side{}
 	// Only a side of a text that another one hides can be taken.
@@ -287,57 +293,77 @@ func hide(held map[Key][]Side, texts []Text, brk breaks) map[Key][]Side {
 	if !slices.Contains(hidden, true) {
 		return taken
 	}
-	keys := slices.SortedFunc(maps.Keys(held), Key.compare)
-	next := make([]int, len(keys)) // by key, its first side that is not judged yet
-	gone := map[Key][]int{}        // the texts that lose a key, taken out once every side is judged
-	for i := range texts {
-		for n, k := range keys {
-			for sides := held[k]; next[n] < len(sides) && sides[next[n]].Text == i; next[n]++ {
-				s := sides[next[n]]
-				if !hidden[i] || s.absent {
-					continue
-				}
-				// What takes s: a value at a block around it, or, where s is a value, what is inside it.
-				takes := func(o Side) bool {
-					return hides(texts[o.Text], texts[i], brk) && (clash(s, o) || clash(o, s))
-				}
-				var by []Key
-				for b := range k.blocks() {
-					if slices.ContainsFunc(held[b], takes) {
-						by = append(by, b)
-					}
-				}
-				if s.Node.Kind != yaml.MappingNode {
-					for _, in := range insideOf(keys, k) {
-						if slices.ContainsFunc(held[in], takes) {
-							by = append(by, in)
-						}
-					}
-				}
-				if by == nil {
-					continue
-				}
-				for _, at := range by { // once, though two documents of one name give it
-					if t := taken[at]; len(t) == 0 || t[len(t)-1].named() != s.named() {
-						taken[at] = append(t, s)
-					}
-				}
-				disputed := slices.ContainsFunc(sides, s.disputes)
-				for b := range k.blocks() {
-					disputed = disputed || slices.ContainsFunc(held[b], s.disputes)
-				}
-				if !disputed {
-					gone[k] = append(gone[k], i)
-					continue
-				}
-				for j, x := range sides {
-					sides[j].hidden = x.hidden || x.Text == i && !x.absent // a delete is no value: it stays
+	// Where a text that hides others at its place has a value, and one that is no block, and which text
+	// deletes at which key.
+	type there struct {
+		key Key
+		at  Place
+	}
+	type deletion struct {
+		key  Key
+		text int
+	}
+	values, scalars, deletes := map[there]bool{}, map[there]bool{}, map[deletion]bool{}
+	for k, sides := range held {
+		for _, o := range sides {
+			switch t := texts[o.Text]; {
+			case o.absent:
+				deletes[deletion{k, o.Text}] = true
+			case t.Own != brk.libraryFirst:
+				values[there{k, t.At}] = true
+				if o.Node.Kind != yaml.MappingNode {
+					scalars[there{k, t.At}] = true
 				}
 			}
 		}
 	}
+	keys := slices.SortedFunc(maps.Keys(held), Key.compare)
+	gone := map[Key][]int{} // the texts that lose a key, taken out once every side is judged
+	for _, k := range keys {
+		for run := range byText(held[k]) {
+			i := run[0].Text
+			value := slices.IndexFunc(run, func(s Side) bool { return !s.absent })
+			if !hidden[i] || value < 0 {
+				continue
+			}
+			// What takes a value: a value at a block around it, or, where it is no block, what is inside it.
+			took := false
+			for b := range k.blocks() {
+				if scalars[there{b, texts[i].At}] {
+					taken[b], took = append(taken[b], run[value]), true
+				}
+			}
+			if v := slices.IndexFunc(run, func(s Side) bool { return !s.absent && s.Node.Kind != yaml.MappingNode }); v >= 0 {
+				for _, in := range insideOf(keys, k) {
+					if values[there{in, texts[i].At}] {
+						taken[in], took = append(taken[in], run[v]), true
+					}
+				}
+			}
+			if !took {
+				continue
+			}
+			disputed := twoThings(run)
+			for b := range k.blocks() {
+				disputed = disputed || deletes[deletion{b, i}]
+			}
+			if !disputed {
+				gone[k] = append(gone[k], i)
+				continue
+			}
+			for j := range run {
+				run[j].hidden = run[j].hidden || !run[j].absent // a delete is no value: it stays
+			}
+		}
+	}
+	for _, sides := range taken {
+		slices.SortStableFunc(sides, func(a, b Side) int { return cmp.Compare(a.Text, b.Text) })
+	}
 	for k, from := range gone {
-		left := slices.DeleteFunc(held[k], func(x Side) bool { return slices.Contains(from, x.Text) })
+		left := slices.DeleteFunc(held[k], func(x Side) bool {
+			_, out := slices.BinarySearch(from, x.Text)
+			return out
+		})
 		if held[k] = left; len(left) == 0 {
 			delete(held, k)
 		}
@@ -345,11 +371,28 @@ func hide(held map[Key][]Side, texts []Text, brk breaks) map[Key][]Side {
 	return taken
 }
 
-// disputes tells whether o is what the same text says of the same setting, in another document of the
-// same name, and is something else.
-func (s Side) disputes(o Side) bool {
-	speaks := o.Key == s.Key || o.absent && s.Key.inside(o.Key) || s.absent && o.Key.inside(s.Key)
-	return o.Text == s.Text && speaks && (o.absent != s.absent || !s.absent && o.value != s.value)
+// byText is the sides of each text among sides, which are in the order of the texts.
+func byText(sides []Side) iter.Seq[[]Side] {
+	return func(yield func([]Side) bool) {
+		for from := 0; from < len(sides); {
+			to := from + 1
+			for to < len(sides) && sides[to].Text == sides[from].Text {
+				to++
+			}
+			if !yield(sides[from:to]) {
+				return
+			}
+			from = to
+		}
+	}
+}
+
+// twoThings tells whether the sides of one text at one setting, in documents of one name, say two things:
+// a delete and a value, or two values. Each of them then disputes another.
+func twoThings(run []Side) bool {
+	return slices.ContainsFunc(run, func(s Side) bool {
+		return s.absent != run[0].absent || !s.absent && s.value != run[0].value
+	})
 }
 
 // spoken is what the texts say of one setting.
@@ -374,8 +417,15 @@ func weigh(sides, taken []Side, texts []Text, brk breaks) spoken {
 		return int(texts[s.Text].At.Kind)
 	}
 	// At one place what is typed there hides what is attached.
+	typed := map[Place]Text{}
+	for _, o := range sides {
+		if t := texts[o.Text]; t.Own != brk.libraryFirst {
+			typed[t.At] = t
+		}
+	}
 	live := slices.DeleteFunc(slices.Clone(sides), func(s Side) bool {
-		return s.hidden || slices.ContainsFunc(sides, func(o Side) bool { return hides(texts[o.Text], texts[s.Text], brk) })
+		t, ok := typed[texts[s.Text].At]
+		return s.hidden || ok && hides(t, texts[s.Text], brk)
 	})
 	for i, s := range live {
 		if w.top = max(w.top, w.rank(s)); i == 0 {
@@ -477,9 +527,9 @@ func (w spoken) settle(k Key, brk breaks) (Setting, *Refusal) {
 			lists = append(lists, s)
 		}
 	}
-	for _, s := range w.sides { // one text can give it twice, in two documents of one name
-		if slices.ContainsFunc(w.sides, s.disputes) {
-			twice = append(twice, s)
+	for run := range byText(w.sides) { // one text can give it twice, in two documents of one name
+		if twoThings(run) {
+			twice = append(twice, run...)
 		}
 	}
 	refuse := func(rule Rule, sides []Side) (Setting, *Refusal) {

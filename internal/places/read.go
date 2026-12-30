@@ -148,6 +148,7 @@ func sound(top *yaml.Node) error {
 	if top.Kind != yaml.MappingNode {
 		return errors.New("a document that is no block of settings")
 	}
+	kind := field(top, "kind") // once: it is read for every key of the document
 	var walk func(n *yaml.Node, inList bool) error
 	walk = func(n *yaml.Node, inList bool) error {
 		n = deref(n)
@@ -164,7 +165,7 @@ func sound(top *yaml.Node) error {
 				case deref(n.Content[i+1]).Value != "delete" || deref(n.Content[i+1]).Tag == refTag:
 					return errors.New("a $patch that is no delete")
 				}
-				if k, v := deref(c).Value, deref(n.Content[i+1]); n == top && names(field(top, "kind"), k) {
+				if k, v := deref(c).Value, deref(n.Content[i+1]); n == top && names(kind, k) {
 					switch {
 					case v.Tag == refTag:
 						return errors.New("a document named by a reference")
