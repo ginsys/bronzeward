@@ -144,6 +144,40 @@ func TestKubernetesVersion(t *testing.T) {
 	}
 }
 
+// The image is set by a KubeletConfig document or by the document without a kind, the v1alpha1 one:
+// a key of another kind's document is not that configuration's (a VirtualMachineProfileConfig of
+// Talos v1.15 has a string under `machine`). Where redaction replaced a key on the way, the kind
+// included, whether an image is set is hidden, and a second image is refused too.
+func TestShownImage(t *testing.T) {
+	const (
+		legacy  = "version: v1alpha1\nmachine:\n  kubelet:\n    image: a\n"
+		kubelet = "apiVersion: v1alpha1\nkind: KubeletConfig\nimage: b\n"
+		other   = "apiVersion: v1alpha1\nkind: VirtualMachineProfileConfig\nname: p\nmachine: q35\n"
+	)
+	for name, c := range map[string]struct {
+		redacted, want string
+		hidden         bool
+	}{
+		"a string machine in another kind":        {legacy + "---\n" + other, "a", false},
+		"a string machine alone":                  {other, "", false},
+		"the KubeletConfig document":              {kubelet + "---\n" + other, "b", false},
+		"two images, one of each form":            {legacy + "---\n" + kubelet, "", true},
+		"a hidden key in the v1alpha1 document":   {"version: v1alpha1\nmachine:\n  \"<redacted:value>\": x\n  kubelet:\n    image: a\n", "", true},
+		"a hidden top key of the v1alpha1 one":    {"version: v1alpha1\n\"<redacted:value>\": x\n", "", true},
+		"a hidden kind key":                       {"apiVersion: v1alpha1\n\"<redacted:value>\": KubeletConfig\nimage: b\n", "", true},
+		"a hidden key of a KubeletConfig":         {"apiVersion: v1alpha1\nkind: KubeletConfig\n\"<redacted:value>\": x\nimage: b\n", "", true},
+		"a string machine in the v1alpha1 one":    {"version: v1alpha1\nmachine: q35\n", "", true},
+		"a hidden kind beside the v1alpha1 image": {legacy + "---\napiVersion: v1alpha1\nkind: \"<redacted:value>Config\"\nimage: b\n", "a", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := shownImage(c.redacted)
+			if (err != nil) != c.hidden || got != c.want {
+				t.Errorf("got %q, %v; want %q, hidden %v", got, err, c.want, c.hidden)
+			}
+		})
+	}
+}
+
 // Where no kubelet image is set, the version is the contract's default, not the library's. That is
 // a configuration with neither a KubeletConfig document (validation refuses one without an image)
 // nor machine.kubelet.image. An image either of them sets stands. The default here differs from

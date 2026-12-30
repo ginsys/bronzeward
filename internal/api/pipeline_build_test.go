@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -267,6 +268,56 @@ func (b *buildEnv) secondMachine(kubernetes string) string {
 	mustExec(b.t, b.db, `UPDATE machine SET talos_endpoint = '10.55.0.4:50000' WHERE id = $1`, second)
 	b.importBase(second, generatedConfig(b.t, kubernetes))
 	return second
+}
+
+// Machines of one release must name one Kubernetes version (compilation.md §10.2). The refusal names
+// both machines, each by its name or else its identifier, with its version, and says what an unset
+// image counts as only where one of the two sets none.
+func TestBuildReleaseKubernetesVersionsDiffer(t *testing.T) {
+	const unsetSays = " A configuration that sets no kubelet image counts as its contract's default version."
+	for _, c := range []struct {
+		label        string
+		first, other string // the Kubernetes version of each import base, "" for no kubelet image
+		versions     [2]string
+		unset        bool
+	}{
+		{"both set", "1.37.1", "1.36.2", [2]string{"v1.37.1", "v1.36.2"}, false},
+		{"the first sets none", "", "1.36.2", [2]string{"v1.37.1", "v1.36.2"}, true},
+		{"the second sets none", "1.36.2", "", [2]string{"v1.36.2", "v1.37.1"}, true},
+	} {
+		t.Run(c.label, func(t *testing.T) {
+			b := newBuildEnv(t)
+			second := b.secondMachine("1.37.1")
+			mustExec(t, b.db, `UPDATE machine SET name = 'w1' WHERE id = $1`, second)
+			for machine, v := range map[string]string{b.machine: c.first, second: c.other} {
+				text := generatedConfig(t, "1.37.1")
+				if v != "" {
+					text = generatedConfig(t, v)
+				} else {
+					docs := strings.Split(text, "---\n")
+					docs = slices.DeleteFunc(docs, func(d string) bool { return strings.Contains(d, "kind: KubeletConfig") })
+					text = strings.Join(docs, "---\n")
+				}
+				b.importBase(machine, text)
+			}
+			_, ref := b.build()
+			if ref == nil || ref.status != http.StatusUnprocessableEntity || ref.extra["rule"] != "kubernetes" {
+				t.Fatalf("got %+v, want a kubernetes refusal", ref)
+			}
+			a, w := c.versions[0]+" for machine "+b.machine, c.versions[1]+" for machine w1"
+			head := "Publication refused: the covered machines' configurations name different Kubernetes versions: "
+			tail := "."
+			if c.unset {
+				tail += unsetSays
+			}
+			if ref.detail != head+a+" and "+w+tail && ref.detail != head+w+" and "+a+tail {
+				t.Errorf("detail %q", ref.detail)
+			}
+			if m := ref.extra["machine"]; m != b.machine && m != second {
+				t.Errorf("machine %v", m)
+			}
+		})
+	}
 }
 
 func (b *buildEnv) build() (releaseUnit, *refusal) {

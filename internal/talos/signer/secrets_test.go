@@ -89,17 +89,22 @@ func wantSet(t *testing.T, set provider.SecretsSet, want map[string]string) {
 func compact(s string) string { return strings.Join(strings.Fields(s), "") }
 
 // Each of the three first keys yields the set the cluster was made with (persistence-api.md §3.4),
-// from a v1alpha1 configuration and from v1.14 documents, with either encryption provider.
+// from a v1alpha1 configuration, from v1.14 documents and from v1.15 ones, whose etcd CA is in the
+// EtcdCAConfig document, with either encryption provider. wantSet compares the bytes.
 func TestExtractFirstKeySet(t *testing.T) {
 	for name, c := range map[string]struct{ bundle, config *config.VersionContract }{
-		"secretbox, v1alpha1":  {config.TalosVersion1_14, config.TalosVersion1_12},
-		"secretbox, documents": {config.TalosVersion1_14, config.TalosVersion1_14},
-		"aescbc, v1alpha1":     {config.TalosVersion1_2, config.TalosVersion1_2},
-		"aescbc, documents":    {config.TalosVersion1_2, config.TalosVersion1_14},
+		"secretbox, v1alpha1":        {config.TalosVersion1_14, config.TalosVersion1_12},
+		"secretbox, documents":       {config.TalosVersion1_14, config.TalosVersion1_14},
+		"secretbox, v1.15 documents": {config.TalosVersion1_15, config.TalosVersion1_15},
+		"aescbc, v1alpha1":           {config.TalosVersion1_2, config.TalosVersion1_2},
+		"aescbc, documents":          {config.TalosVersion1_2, config.TalosVersion1_14},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := newBundle(t, c.bundle)
 			cfg := generated(t, b, c.config)
+			if got, want := bytes.Contains(cfg, []byte("kind: EtcdCAConfig")), c.config == config.TalosVersion1_15; got != want {
+				t.Fatalf("an EtcdCAConfig document: %v, want %v", got, want)
+			}
 			bundleText, err := yaml.Marshal(b)
 			if err != nil {
 				t.Fatal(err)
