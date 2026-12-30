@@ -138,7 +138,7 @@ func TestSavedClusterNoRuleApprovesRace(t *testing.T) {
 }
 
 // A release reads a secret whose source or whose override is an own text it was compiled from
-// (§11.1): without the row, the same record is refused.
+// (§11.1), of a saved cluster and of an unsaved one: without the row, the same record is refused.
 func TestSavedClusterReleaseReadsOwnText(t *testing.T) {
 	t.Parallel()
 	d := newDraftEnv(t)
@@ -149,7 +149,7 @@ func TestSavedClusterReleaseReadsOwnText(t *testing.T) {
 	}
 	output := `"output":"doc[0]/machine/registries"`
 	override := `"overriddenBy":{"revision":"` + own + `","digest":"` + hexB + `"}`
-	for i, c := range []struct {
+	cases := []struct {
 		name, stored string
 		listed       bool
 		status       int
@@ -158,7 +158,9 @@ func TestSavedClusterReleaseReadsOwnText(t *testing.T) {
 		{"an override by an own text", record("{ibr}", override), true, http.StatusOK},
 		{"a source at an own text of no release", record(own, output), false, http.StatusInternalServerError},
 		{"an override by an own text of no release", record("{ibr}", override), false, http.StatusInternalServerError},
-	} {
+	}
+	var reviews []string
+	for i, c := range cases {
 		draft := d.draft
 		if i > 0 {
 			rec := d.do(d.api, call{method: "POST", path: prefix + "/drafts", token: d.human("h-author"),
@@ -171,9 +173,25 @@ func TestSavedClusterReleaseReadsOwnText(t *testing.T) {
 				mustExec(t, tx, `INSERT INTO release_own_text (release, cluster, own_text) VALUES ($1, $2, $3)`, rel, d.cluster, own)
 			}
 		}
-		s := d.release(draft, 1, c.stored)
-		if rec := d.get("/releases/" + s.rel + "/machines/" + d.machine + "/review"); rec.Code != c.status {
-			t.Errorf("%s: %d %s; want %d", c.name, rec.Code, rec.Body, c.status)
+		reviews = append(reviews, "/releases/"+d.release(draft, 1, c.stored).rel+"/machines/"+d.machine+"/review")
+	}
+	for _, saved := range []bool{false, true} {
+		if saved {
+			markSaved(t, d.db, d.cluster)
+		}
+		for i, c := range cases {
+			rec := d.get(reviews[i])
+			if rec.Code != c.status {
+				t.Errorf("saved %v, %s: %d %s; want %d", saved, c.name, rec.Code, rec.Body, c.status)
+				continue
+			}
+			if c.status != http.StatusOK {
+				continue
+			}
+			p := decode[reviewBody](t, rec, http.StatusOK).Provenance
+			if len(p) != 1 || p[0].Source.Revision != own && (p[0].OverriddenBy == nil || p[0].OverriddenBy.Revision != own) {
+				t.Errorf("saved %v, %s: %s", saved, c.name, rec.Body)
+			}
 		}
 	}
 }
@@ -189,6 +207,10 @@ func TestSavedClusterWaitingChangeWithReference(t *testing.T) {
 		t.Fatalf("the control: %s", raw)
 	}
 	mustExec(t, e.db, `UPDATE waiting_change SET text = '!bwref registry/x' WHERE id = $1`, change)
+	mustExec(t, e.db, `INSERT INTO waiting_change_reference (change, name, kind, version, encoding, generation)
+		VALUES ($1, 'registry/x', 'string', 1, NULL, $2)`, change,
+		"gen/"+e.cluster+"/"+id.New(id.Ingestion)+"/"+strings.Repeat("a", 8))
+	markSaved(t, e.db, e.cluster)
 	raw, b := e.compare(author)
 	if len(b.Blocked) != 1 || b.Blocked[0].Kind != blockedDoesNotFit || b.Blocked[0].Change != change {
 		t.Fatalf("%s", raw)
@@ -201,6 +223,10 @@ func TestSavedClusterWaitingChangeWithReference(t *testing.T) {
 		"?baseRevision=" + strconv.Itoa(rev), token: author, key: "k-undo-reference-0001"})
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("undo: %d %s", rec.Code, rec.Body)
+	}
+	if n := count(t, e.db, `SELECT (SELECT count(*) FROM waiting_change WHERE id = $1)
+		+ (SELECT count(*) FROM waiting_change_reference WHERE change = $1)`, change); n != 0 {
+		t.Fatalf("%d rows of the undone change are left", n)
 	}
 }
 

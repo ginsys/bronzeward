@@ -20,13 +20,16 @@ func TestSavedClusterReferences(t *testing.T) {
 		VALUES ($1, 'registry/x', 'string', 1, NULL, $2)`, change, ofChange)
 	exec(t, w.db, `INSERT INTO own_text_reference (own_text, cluster, name, kind, version, encoding, generation)
 		VALUES ($1, $2, 'registry/x', 'string', 1, NULL, $3)`, id.New(id.OwnText), w.a, ofOwnText)
-	for _, o := range []options{{}, {split: true}} {
-		r, err := collect(t.Context(), &fakeLister{tree: w.tree}, w.db, "", o)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := paths(r.Orphans); !slices.Equal(got, []string{unnamed}) {
-			t.Errorf("two statements %v: orphans %q, want %q", o.split, got, unnamed)
+	for _, saved := range []bool{false, true} {
+		exec(t, w.db, `UPDATE cluster SET saved = $1 WHERE id = $2`, saved, w.a)
+		for _, o := range []options{{}, {split: true}} {
+			r, err := collect(t.Context(), &fakeLister{tree: w.tree}, w.db, "", o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := paths(r.Orphans); !slices.Equal(got, []string{unnamed}) {
+				t.Errorf("saved %v, two statements %v: orphans %q, want %q", saved, o.split, got, unnamed)
+			}
 		}
 	}
 }
