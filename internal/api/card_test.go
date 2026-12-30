@@ -346,6 +346,9 @@ func TestComparisonCard(t *testing.T) {
 		"a row with more after it":      {oldList, comparisonFragment(), `{"addresses":[],"gateways":[],"dhcp":false}{}`, nil, "card eth0: this change does not fit"},
 		"a row with a member twice":     {oldList, comparisonFragment(), `{"addresses":[],"gateways":[],"dhcp":true,"dhcp":false}`, nil, "card eth0: this change does not fit"},
 		"a row that is null":            {oldList, comparisonFragment(), `null`, nil, "card eth0: this change does not fit"},
+		"DHCP off where its document says only a zero metric": {yamlDoc("LinkConfig", "name: eth0\nmtu: 9000\n") + "---\n" +
+			yamlDoc("DHCPv4Config", "name: eth0\nrouteMetric: 0\n"), comparisonFragment(),
+			`{"addresses":[],"gateways":[],"dhcp":false}`, []string{"DHCPv4Config/eth0 "}, ""},
 		"a card that cannot be changed": {"version: v1alpha1\nmachine:\n  network:\n    interfaces:\n      - deviceSelector:\n          driver: virtio\n        dhcp: true\n",
 			comparisonFragment(), typed, nil, "chooses a card by its hardware"},
 	} {

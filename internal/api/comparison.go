@@ -367,10 +367,10 @@ func (b *comparisonBody) unread(reason, side string) error {
 // after the stored ones an own text of all machines and of its role, where rows stand there. They
 // never enter today's composition. written is the settings that rows wrote, by the position of the
 // text that holds them, and applied the rows that are in the texts.
-func (b *comparisonBody) withChanges(stored []placedText, contract string, rows []waitingRow,
+func (b *comparisonBody) withChanges(at places.Machine, stored []placedText, contract string, rows []waitingRow,
 	refs func(place string) ([]places.Key, error)) (texts []placedText, written map[int][]places.Key, applied []waitingRow, ok bool, err error) {
 	texts, written = slices.Clone(stored), map[int][]places.Key{}
-	for _, at := range []struct {
+	for _, stand := range []struct {
 		row   string
 		place places.Place
 	}{{"machine", texts[0].At}, {"all", places.Place{Kind: places.All}}, {"worker", places.Place{Kind: places.Role, Name: "worker"}},
@@ -378,13 +378,13 @@ func (b *comparisonBody) withChanges(stored []placedText, contract string, rows 
 		var changes []places.Change
 		var of []int // the rows of changes
 		for n, r := range rows {
-			if r.place != at.row {
+			if r.place != stand.row {
 				continue
 			}
 			var c places.Change
 			var fits bool
 			if r.card != "" {
-				c, fits, err = admittedCard(r, contract, stored)
+				c, fits, err = admittedCard(r, contract, at, stored)
 			} else {
 				// The own text of a wider place is none that is stored: it says nothing.
 				own := &stored[0].Body
@@ -406,8 +406,8 @@ func (b *comparisonBody) withChanges(stored []placedText, contract string, rows 
 		if len(changes) == 0 {
 			continue
 		}
-		t, i := placedText{Text: places.Text{At: at.place, Own: true, Keys: map[string]string{}}}, len(texts)
-		if at.row == "machine" {
+		t, i := placedText{Text: places.Text{At: stand.place, Own: true, Keys: map[string]string{}}}, len(texts)
+		if stand.row == "machine" {
 			t, i = texts[0], 0
 		}
 		body, unfit, err := places.Edit(t.Body, changes)
@@ -495,7 +495,7 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 		return b.unread(unreadTodaysOrder, "")
 	}
 
-	edited, written, applied, ok, err := b.withChanges(texts, contract, rows, refs)
+	edited, written, applied, ok, err := b.withChanges(at, texts, contract, rows, refs)
 	if errors.Is(err, places.ErrTooLong) {
 		return b.unread(unreadLarge, unreadableChanges)
 	}
@@ -749,9 +749,15 @@ func (b *comparisonBody) settings(read readPlaces, rows []waitingRow, stored []c
 		}
 	}
 	// A row that touches no setting has one of its own, and so has a block that a row writes. A card's row
-	// has none: it types no setting that the texts do not state.
+	// has none, but its DHCPv4 document where that comes or goes.
 	for _, r := range rows {
 		if r.card != "" {
+			// A DHCPv4 document with nothing but its name says something by being there.
+			k := places.Key{Document: "DHCPv4Config/" + r.card}
+			_, was := today[k]
+			if _, stands := got[k]; was != stands {
+				keys[k] = true
+			}
 			continue
 		}
 		met := false

@@ -1,4 +1,4 @@
-package places
+package api
 
 import (
 	"encoding/base64"
@@ -12,6 +12,8 @@ import (
 
 	"github.com/ginsys/bronzeward/internal/compile"
 	"github.com/ginsys/bronzeward/internal/ingest"
+	"github.com/ginsys/bronzeward/internal/places"
+	"github.com/ginsys/bronzeward/internal/places/placestest"
 	"github.com/ginsys/bronzeward/internal/provider"
 )
 
@@ -170,11 +172,11 @@ func TestEditCardSpellings(t *testing.T) {
 	composed := func(own, library ingest.Sanitized) (ingest.Sanitized, bool) {
 		t.Helper()
 		keys := map[string]string{"r": "secret/r@1"}
-		texts := []Text{{At: Place{Kind: One, Name: "walnut"}, Own: true, Body: own, Keys: keys}}
+		texts := []places.Text{{At: places.Place{Kind: places.One, Name: "walnut"}, Own: true, Body: own, Keys: keys}}
 		if len(library.Documents()) > 0 {
-			texts = append(texts, Text{At: Place{Kind: All}, Body: library, Keys: keys})
+			texts = append(texts, places.Text{At: places.Place{Kind: places.All}, Body: library, Keys: keys})
 		}
-		res, err := Decide(Machine{Name: "walnut", Role: "worker"}, nil, texts)
+		res, err := places.Decide(places.Machine{Name: "walnut", Role: "worker"}, nil, texts)
 		if err != nil || len(res.Refusals) > 0 {
 			return ingest.Sanitized{}, false
 		}
@@ -189,6 +191,18 @@ func TestEditCardSpellings(t *testing.T) {
 		}
 		return out.Text, true
 	}
+	// today is what the machine gets as the texts stand, by today's order and by no code of the card's.
+	today := func(own, library ingest.Sanitized) (ingest.Sanitized, bool) {
+		var parts []compile.Part
+		for _, t := range []ingest.Sanitized{own, library} {
+			if len(t.Documents()) > 0 {
+				parts = append(parts, compile.Part{Text: t, Keys: map[string]string{"r": "secret/r@1"}})
+			}
+		}
+		var preview compile.Preview
+		out, err := preview.Compose(parts)
+		return out.Text, err == nil
+	}
 	stored := func(text string) (ingest.Sanitized, bool) {
 		decl := ingest.Declarations{References: map[string]ingest.Reference{}}
 		if strings.Contains(text, "!bwref r") {
@@ -200,7 +214,7 @@ func TestEditCardSpellings(t *testing.T) {
 	// The old list's route has no table in Talos.
 	oldFields := []string{"interface", "addresses", "routes", "network", "gateway", "dhcp", "ignore", "deviceSelector", "interfaces", "netblock"}
 	docFields := []string{"name", "addresses", "address", "routes", "destination", "gateway", "table"}
-	rows := []*Card{card("eth0", false), card("eth0", false, "203.0.113.10/24", "203.0.113.1"), card("eth0", true)}
+	rows := []cardText{{list(), list(), false}, {list("203.0.113.10/24"), list("203.0.113.1"), false}, {list(), list(), true}}
 	taken, seen := 0, map[string]int{}
 	for where, fields := range map[string][]string{"own list": oldFields, "own document": docFields, "library document": docFields} {
 		for _, field := range fields {
@@ -225,7 +239,11 @@ func TestEditCardSpellings(t *testing.T) {
 					seen["not a stored text"]++
 					continue
 				}
-				before, ok := composed(ownText, libraryText)
+				if _, readable := composed(ownText, libraryText); !readable {
+					seen["not read as places"]++
+					continue
+				}
+				before, ok := today(ownText, libraryText)
 				if !ok {
 					seen["composes to nothing"]++
 					continue
@@ -235,16 +253,24 @@ func TestEditCardSpellings(t *testing.T) {
 					continue
 				}
 				for n, row := range rows {
-					c := *row
+					c, err := parseCard(row)
+					if err != nil {
+						t.Fatal(err)
+					}
+					c.Name, c.Documents = "eth0", true
 					c.Around = []ingest.Sanitized{libraryText}
 					texts := []ingest.Sanitized{ownText, libraryText}
-					out, unfit, err := Edit(ownText, []Change{setCard(&c)})
+					out, unfit, err := places.Edit(ownText, []places.Change{{Act: places.ActSet, Key: places.CardList, Card: &c}})
 					if err != nil {
 						t.Errorf("%s: %v", name, err)
 						continue
 					}
-					if len(unfit) > 0 || CardReference(texts[:1+min(1, len(library))], "eth0") {
+					if len(unfit) > 0 || places.CardReference(texts[:1+min(1, len(library))], "eth0") {
 						seen["refused"]++
+						continue
+					}
+					if !cardKeeps(places.Machine{Name: "walnut", Role: "worker"}, stored2(ownText, libraryText), c) {
+						seen["not kept"]++
 						continue
 					}
 					after, ok := composed(out, libraryText)
@@ -253,8 +279,8 @@ func TestEditCardSpellings(t *testing.T) {
 						continue
 					}
 					taken++
-					card, others := split(talosReads(t, after), "eth0 ")
-					_, was := split(talosReads(t, before), "eth0 ")
+					card, others := split(placestest.TalosReads(t, after), "eth0 ")
+					_, was := split(placestest.TalosReads(t, before), "eth0 ")
 					var want []string
 					for _, a := range c.Addresses {
 						want = append(want, "eth0 address "+a.String())
@@ -282,6 +308,16 @@ func TestEditCardSpellings(t *testing.T) {
 	if taken < 200 {
 		t.Errorf("only %d writes were taken", taken)
 	}
+}
+
+// stored2 is a machine's own text and a library item beside it, where there is one.
+func stored2(own, library ingest.Sanitized) []placedText {
+	keys := map[string]string{"r": "secret/r@1"}
+	texts := []placedText{{Text: places.Text{At: places.Place{Kind: places.One, Name: "walnut"}, Own: true, Body: own, Keys: keys}}}
+	if len(library.Documents()) > 0 {
+		texts = append(texts, placedText{Text: places.Text{At: places.Place{Kind: places.All}, Body: library, Keys: keys}})
+	}
+	return texts
 }
 
 // split parts the lines of one card from the others.

@@ -1,0 +1,110 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"testing"
+
+	"github.com/ginsys/bronzeward/internal/ingest"
+	"github.com/ginsys/bronzeward/internal/places"
+)
+
+// §3.7: a card write is taken only where the card gets what the row states and the machine gets nothing
+// else than before.
+func TestCardKeeps(t *testing.T) {
+	const (
+		worker = "version: v1alpha1\nmachine:\n  type: worker\n"
+		cut    = "---\napiVersion: v1alpha1\nkind: "
+		link   = "apiVersion: v1alpha1\nkind: LinkConfig\nname: eth0\n"
+	)
+	cards := func(entries string) string { return worker + "  network:\n    interfaces:\n" + entries }
+	static := cardText{list("192.0.2.10/24"), list("192.0.2.1"), false}
+	address := cardText{list("192.0.2.10/24"), list(), false}
+	dhcp := cardText{list(), list(), true}
+	for name, c := range map[string]struct {
+		own, library string
+		row          cardText
+		kept         bool
+	}{
+		"an old list": {cards("      - interface: eth0\n        mtu: 9000\n        dhcp: true\n        routes:\n" +
+			"          - network: 10.0.0.0/8\n            gateway: 192.0.2.254\n      - interface: eth1\n        dhcp: true\n"), "", static, true},
+		"documents": {worker + cut + "LinkConfig\nname: eth0\nmtu: 9000\naddresses:\n  - address: 192.0.2.5/24\n" +
+			"routes:\n  - gateway: 192.0.2.254\n    metric: 100\n  - destination: 10.0.0.0/8\n    gateway: 192.0.2.254\n" +
+			cut + "LinkConfig\nname: eth1\naddresses:\n  - address: 198.51.100.10/24\n" +
+			cut + "DHCPv4Config\nname: eth0\nrouteMetric: 50\n", "", static, true},
+		"documents, DHCP stays with its settings": {worker + cut + "DHCPv4Config\nname: eth0\nrouteMetric: 50\n", "", dhcp, true},
+		"nowhere": {worker, "", static, true},
+		"DHCPv4 comes and DHCPv6 stays off": {cards("      - interface: eth0\n        dhcp: false\n" +
+			"        dhcpOptions:\n          ipv6: true\n"), "", dhcp, true},
+		"DHCPv4 goes and DHCPv6 stays": {cards("      - interface: eth0\n        dhcp: true\n" +
+			"        dhcpOptions:\n          ipv6: true\n"), "", address, true},
+		"a library's second list": {worker, "version: v1alpha1\nmachine:\n  env: {A: a}\n---\n" +
+			cards("      - interface: eth1\n        addresses: [198.51.100.9/24]\n"), address, false},
+		"a library's link document twice": {worker, link + "mtu: 9000\n---\n" + link +
+			"addresses:\n  - address: 203.0.113.5/24\nroutes:\n  - gateway: 203.0.113.1\n", address, false},
+		"a null tag on the list": {worker + "  network:\n    interfaces: !!null [{interface: eth1, dhcp: true}]\n", "", address, false},
+		"an encoded name":        {cards("      - interface: !!binary ZXRoMA==\n        addresses: [203.0.113.5/24]\n"), "", address, false},
+		"a library's encoded name": {worker, "apiVersion: v1alpha1\nkind: LinkConfig\nname: !!binary ZXRoMA==\n" +
+			"addresses:\n  - address: 203.0.113.5/24\n", address, false},
+		"stored texts that do not compose": {worker, "apiVersion: v1alpha1\nkind: LinkConfig\nname: eth5\nnosuch: 1\n", static, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			read := func(text string) ingest.Sanitized {
+				s, err := ingest.Stored(text, ingest.Declarations{References: map[string]ingest.Reference{}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return s
+			}
+			library := ingest.Sanitized{}
+			if c.library != "" {
+				library = read(c.library)
+			}
+			card, err := parseCard(c.row)
+			if err != nil {
+				t.Fatal(err)
+			}
+			card.Name, card.Documents, card.Around = "eth0", true, []ingest.Sanitized{library}
+			texts := stored2(read(c.own), library)
+			if got := cardKeeps(places.Machine{Name: "walnut", Role: "worker"}, texts, card); got != c.kept {
+				t.Errorf("kept %v, want %v", got, c.kept)
+			}
+		})
+	}
+}
+
+// A stored row that is not what the write stores gives no member of a card, and is not taken again.
+func TestCardRowNotWritten(t *testing.T) {
+	name := "eth0"
+	b := changeBody{Card: &name}
+	b.typed("null")
+	if b.Addresses != nil || b.Gateways != nil || b.DHCP != nil {
+		t.Errorf("a null row is listed with members: %v %v %v", b.Addresses, b.Gateways, b.DHCP)
+	}
+	var many []string
+	for i := range 6000 {
+		many = append(many, fmt.Sprintf("10.%d.%d.1/24", i/250, i%250))
+	}
+	text, err := json.Marshal(cardText{many, list(), false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	own, err := ingest.Stored("version: v1alpha1\nmachine:\n  type: worker\n", ingest.Declarations{References: map[string]ingest.Reference{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	small, err := json.Marshal(cardText{many[:3], list(), false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := places.Machine{Name: "walnut", Role: "worker"}
+	for _, c := range []struct {
+		text []byte
+		fits bool
+	}{{small, true}, {text, false}} {
+		row := waitingRow{act: "set", place: "machine", card: name, text: string(c.text)}
+		if _, fits, err := admittedCard(row, "v1.14", at, stored2(own, ingest.Sanitized{})); fits != c.fits || err != nil {
+			t.Errorf("a row of %d bytes: fits %v, %v", len(c.text), fits, err)
+		}
+	}
+}
