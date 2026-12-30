@@ -3226,7 +3226,12 @@ peer keeps its place. Every route
 that Talos 1.15 installs for another card before the write is still installed
 after it, except a default route of an address family whose gateway the row
 changes. Where today's texts do not compose, this is not asked: the comparison
-refuses that machine. A stored row is checked the same way when it is compared.
+refuses that machine. A stored row is checked the same way when it is compared,
+against the texts that the waiting attaches and detaches leave.
+
+Where a document such as `LinkConfig` and the old interface list state a route
+of the same routing table, address family, destination and metric, a default
+route included, the document's route counts.
 
 A card's row is compared as one: the comparison names it at each setting that
 states the card. To a caller who does not pass, it is a change of the list
@@ -3354,7 +3359,7 @@ all.
 | `machine` | identifier, name and role |
 | `changes` | the identifier and revision of each row of a place that the machine is in; for a machine with no recorded role also each row at `controlplane` or `worker`, with `reaches: false`. Where the list differs, the answer is outdated |
 | `release` | the `Applied` release, or `null`, and `sameTexts`, below |
-| `compared`, `reason`, `unreadable` | `false` with `no-release`, `no-import-base`, `too-large`, `todays-order` or a reason of compilation §6.4. Nothing is then compared, and the page never says "no change". `unreadable` names the side that cannot be read, `stored` or `changes` |
+| `compared`, `reason`, `unreadable` | `false` with `no-release`, `no-import-base`, `too-large` or a reason of compilation §6.4. Nothing is then compared, and the page never says "no change". `unreadable` names the side that cannot be read, `stored` or `changes`. An older server also gives the reason `todays-order` |
 | `settings` | each setting with what is `stored`, what the machine `runs` and what it `would` get, each with `from`, `beats` and `same`, or with `sides`; `changed`, and the rows that touch it |
 | `published` | every setting in which the stored cluster, without the rows, differs from what the machine `runs`, whatever `sameTexts` says: "published, not on this machine yet" |
 | `blocked` | "Cannot be saved": what Talos refuses in the result and not in the stored cluster, what the place rules refuse (`kind` `place`), and each stored row that the write would no longer take (`does-not-fit`), with its `settings`, its `change` and a `message` that holds no value |
@@ -3362,17 +3367,13 @@ all.
 | `warnings` | what the result would do that a person may not expect: the table below |
 | `configuration` | what the machine would get, as YAML, secrets as their names |
 
-- Where a row that reaches the machine stands at, around or inside a setting that
-  today's order still decides (compilation §6.4), what the row does there is not
-  computed: nothing is compared (`todays-order`, with no `unreadable`), the other
-  rows of the machine included. `settings` then holds only those settings that a
-  row meets, each with what is `stored` where it has a value there and the rows
-  that stand there, with no `would` and no `changed`.
 - `would` is the stored result, today's order of composition included, with the
   decision of the place rules at each setting where they decide the texts with
   the rows otherwise, or give what a row wrote, or where a place's own text was a
   source of the stored one and is none with the rows. So a row that does not win
-  moves nothing. A side that a typed row wrote says `waiting: true` and names
+  moves nothing. Settings that today's order decides have
+  [rules of their own](#a-setting-that-todays-order-still-decides). A side that a
+  typed row wrote says `waiting: true` and names
   no revision; a side of an attached item says `waiting: true` and names its
   fragment and revision.
 - The settings of a row of an item are those of the texts that it attaches and
@@ -3385,14 +3386,15 @@ all.
 - Where an attach leaves a machine with two versions of one fragment, because a
   profile brings one or a row at another place attaches one, it stands under
   `blocked` with `kind` `place` and that row as its `change`.
-- Where a side that a row wrote takes part in what the place rules refuse, the
-  setting reads `would.decidedBy: undecided` and stands under `blocked`, also
-  where the typed value is the stored one. Its `change` is the first row whose own
-  value or leave-out takes part, a row that writes a value before one that leaves
-  out. Where no row takes part, as where a change removes what hid the refusal,
-  there is no `change`, and the setting's `changes` in `settings` list the rows
-  that stand there. A setting below a refused one is not itself said to be
-  refused, and can read as it is stored.
+- Where a refusal of the place rules blocks
+  ([which one does](#a-setting-that-todays-order-still-decides)), the setting
+  reads `would.decidedBy: undecided` and stands under `blocked`, also where the
+  typed value is the stored one. Its `change` is the first row, in the order of
+  the list, whose own value, leave-out or attached text takes part, a row that
+  writes a value before one that leaves out. Where no row takes part, as where a
+  change removes what hid the refusal, there is no `change`, and the setting's
+  `changes` in `settings` list the rows that stand there. A setting below a
+  refused one is not itself said to be refused, and can read as it is stored.
 - A block that holds settings is neither taken from the rows nor listed, unless a
   row names it, a refusal stands at it, or a value, or a list with something in
   it, that stood there is gone. What is only left out inside a value makes no
@@ -3472,6 +3474,35 @@ says no card's name.
   counted. A selector of the old list counts as one card: the texts do not say
   how many cards it chooses. Two priorities that would read as the same sentence
   give one warning.
+
+#### A setting that today's order still decides
+
+On an imported cluster many settings are decided by the order in which today's
+texts are put together, not by their place
+([compilation §6.4](compilation.md#64-which-text-gives-a-setting)). The
+comparison computes a change there:
+
+| Change | What the machine `would` get |
+| --- | --- |
+| a newer version of an attached item, or another item of its name, at the place where the old one stands | it takes the old one's position in today's order, and the order goes on deciding |
+| the same at another place | the old one goes, as by a detach, and the item is newly attached |
+| a detach | what the remaining texts say, in today's order |
+| a typed value, a leave-out or a newly attached item | the place rules decide. Where it wins, it is taken. Where it does not, today's value stays. So a newly attached item does not win over the text that the machine was imported with |
+| any other setting | it keeps its value |
+
+A setting that stays with the order reads `decidedBy: order`, or `together`
+where Talos put it together, and a value that was typed or attached there and
+does not win stands under `beats` or `sides`.
+
+A refusal of the place rules that the stored texts did not have blocks where a
+row's own value, leave-out or attached text is a side of it. Where no row is a
+side, it blocks where today's order did not decide the setting before. Every
+other refusal blocks nothing: the setting stays with today's order, and nothing
+at or inside it is taken. An `unset` there gives what that order says without
+the value that is unset.
+
+Where the texts that a change of an item leaves cannot be read, nothing is
+compared, with that reason and `unreadable: changes`.
 
 #### Who gets what
 
@@ -3678,17 +3709,8 @@ A save starts from the newest version and applies the changes as the comparison
 | A machine with a waiting import takes the imported text as its own text, and what was typed at that machine before is gone. Attached items and waiting changes of its places apply, decided by the place rules alone: there is no old order to keep | a new machine, and one imported again |
 | A save never starts from the import base of the `Applied` release | import, save, change, save, all before an apply: the second version holds the imported settings (ginsys/bronzeward#1696) |
 
-**A setting that today's order still decides** is computed by the comparison
-before this step is built (ginsys/bronzeward#1731), and
-[§3.7](#the-comparison) holds the rule once it is:
-
-- a newer version of an attached item takes the place of the old one, in the
-  recorded order;
-- a typed value and a newly attached item are decided by the place rules; one
-  that does not win moves nothing, and the value of today stays, so a newly
-  attached item does not win over the machine's imported text;
-- a detach gives back what the remaining texts say, in the recorded order;
-- every other setting keeps its value.
+**A setting that today's order still decides** is computed as
+[§3.7](#a-setting-that-todays-order-still-decides) says.
 
 #### A machine that cannot be compared
 
@@ -3703,7 +3725,6 @@ and `unreadable` (§3.7):
 | `not-composed` from the import itself, where the result is made with the real values | saved without a comparison, the same way |
 | the result cannot be read (`unreadable: changes`, or stored texts that the changes leave unreadable) | refused `not-readable`, with the way below |
 | `too-large` | refused `too-large` |
-| `todays-order` | no longer occurs: see [above](#the-result-of-a-machine) |
 
 The way out of `not-readable`:
 
