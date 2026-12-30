@@ -55,11 +55,17 @@ var clusterLeaves = map[string]clusterLeaf{
 	"machine list":        {args: "machine list --cluster {c}", sends: "/api/v1/machines?cluster={a}"},
 	"machine add":         {args: "machine add --cluster {c} --talos-node-id n --platform metal --talos-endpoint 10.0.0.2", sends: `"cluster":"{a}"`},
 	// The fake server serves an older API revision, which the command refuses first; TestConfigShow has the request.
-	"config show":   {args: "config show {c}", says: "needs revision 56 or later"},
-	"draft list":    {args: "draft list --cluster {c}", says: "drf_a", not: "drf_b"},
-	"draft create":  {args: "draft create --cluster {c} --title t", sends: `"cluster":"{a}"`},
-	"release list":  {args: "release list --cluster {c}", says: "rel_a", not: "rel_b"},
-	"proposal list": {args: "proposal list --cluster {c}", sends: "/api/v1/clusters/{a}/proposals"},
+	"config show": {args: "config show {c}", says: "needs revision 56 or later"},
+	// TestChanges has the requests of these five.
+	"config set":       {args: "config set {c} /a 1 --place all", says: "needs revision 55"},
+	"config unset":     {args: "config unset {c} /a --place all", says: "needs revision 58"},
+	"config leave-out": {args: "config leave-out {c} /a --place all", says: "needs revision 58"},
+	"changes show":     {args: "changes show {c}", says: "needs revision 55"},
+	"changes undo":     {args: "changes undo {c} chg_a --base 1", says: "needs revision 55"},
+	"draft list":       {args: "draft list --cluster {c}", says: "drf_a", not: "drf_b"},
+	"draft create":     {args: "draft create --cluster {c} --title t", sends: `"cluster":"{a}"`},
+	"release list":     {args: "release list --cluster {c}", says: "rel_a", not: "rel_b"},
+	"proposal list":    {args: "proposal list --cluster {c}", sends: "/api/v1/clusters/{a}/proposals"},
 	// proposal show and accept refuse here without a terminal, before any lookup: what they send is asserted by
 	// TestProposalClusterByNameAndIdentifier on a terminal.
 	"proposal show":   {args: "proposal show p --cluster {c}", says: "are a terminal"},

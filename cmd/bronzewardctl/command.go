@@ -185,7 +185,11 @@ func (e *env) again(line []string) []string {
 		}
 	}
 	if document {
-		out = append(out, "the document on standard input")
+		what := "the document on standard input"
+		if strings.Join(e.typed.name, " ") == "config set" {
+			what = "the value on standard input"
+		}
+		out = append(out, what)
 	}
 	if declarations {
 		out = append(out, "the declarations on standard input")

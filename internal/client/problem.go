@@ -153,7 +153,9 @@ func (p *Problem) Error() string {
 		s += "\nThe copy is already hidden; nothing changed."
 	}
 	next := libraryNext(p.Context, p.Route, p.Code(), p.Doc)
-	if next == "" {
+	// A refusal of a waiting change (persistence-api.md §3.7) is worded by the command that sent it, which reads the list:
+	// the shared steps would tell of a published revision.
+	if next == "" && !strings.Contains(p.Route, "/changes") {
 		next = SharedNext(p.Context, p.Code(), p.Doc)
 	}
 	if next != "" {

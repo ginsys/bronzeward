@@ -201,11 +201,11 @@ func recoveryServer(t *testing.T, answers map[string]string, post string) func()
 		case ok:
 			// An answer that starts with a three-digit status and a space is sent with that status;
 			// a 3xx has a Location, an error is a problem document.
-			if code, body, found := strings.Cut(a, " "); found && len(code) == 3 && code[0] >= '3' && code[0] <= '5' {
+			if code, body, found := strings.Cut(a, " "); found && len(code) == 3 && code[0] >= '2' && code[0] <= '5' {
 				status := int(code[0]-'0')*100 + int(code[1]-'0')*10 + int(code[2]-'0')
-				if status < 400 {
+				if status >= 300 && status < 400 {
 					w.Header().Set("Location", "/elsewhere")
-				} else {
+				} else if status >= 400 {
 					w.Header().Set("Content-Type", "application/problem+json")
 				}
 				w.WriteHeader(status)

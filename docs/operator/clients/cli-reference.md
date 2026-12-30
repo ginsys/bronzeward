@@ -8,7 +8,6 @@ prints for that command.
 
 ```text
 usage: bronzewardctl [global flags] <command> [arguments]
-
 commands:
   help         this index, a group's leaves, or one command's flags, notes and roles
   completion   print the shell completion script for bash, zsh or fish
@@ -20,7 +19,8 @@ commands:
   status       start mode, recovery mode, open drift and unresolved operations
   cluster      list, show, add, discover, first-key, onboard, talosconfig, kubeconfig, delete, deletions, deletion
   machine      list, show, timeline, observations, add, set-endpoint, rename, freeze, unfreeze
-  config       show
+  changes      show, undo
+  config       set, unset, leave-out, show
   drift        show, adopt, revert
   fragment     list, show, history, save, set, rm, adopt, detach, uses
   profile      list, show, history, save, set, rm, adopt, detach, uses
@@ -640,6 +640,52 @@ Flags: --cluster, --expect-epoch, --expect-principal, --idempotency-key, --reaso
 Global flags and exit codes: bronzewardctl help global.
 ```
 
+## changes
+
+```text
+usage: bronzewardctl [global flags] changes <command> [arguments]
+
+the changes that wait in a cluster
+
+  changes show                the changes that wait
+  changes undo                take a waiting change away
+
+Run bronzewardctl help changes <command> for a command's flags, notes and roles.
+```
+
+### changes show
+
+```text
+usage: bronzewardctl changes show <cluster>
+
+the changes that wait.
+
+<cluster> is an identifier or the name of one cluster. It lists the changes that wait; it does not say what a machine would get,
+which is on the page Changes of the web console. -o json and -o yaml print {changes}, each as the server answered. What you change
+in a draft is not listed. It needs API revision 55 or later.
+
+Roles: any.
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+### changes undo
+
+```text
+usage: bronzewardctl changes undo <cluster> <change> --base <revision>
+
+take a waiting change away.
+
+<change> and <revision> are what changes show prints in CHANGE and REVISION. A change that was written again since is not undone.
+-o json and -o yaml print nothing, as the server answers with no body.
+
+Roles: author.
+
+Flags: --base, --expect-epoch, --expect-principal, --idempotency-key
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
 ## config
 
 ```text
@@ -647,9 +693,64 @@ usage: bronzewardctl [global flags] config <command> [arguments]
 
 what each machine gets, and from where
 
+  config set                  set one setting, as a change that waits
+  config unset                remove what a place says of a setting, as a change that waits
+  config leave-out            leave a setting out at a place, as a change that waits
   config show                 each setting of a machine or a place, what gives it and what that beats
 
 Run bronzewardctl help config <command> for a command's flags, notes and roles.
+```
+
+### config set
+
+```text
+usage: bronzewardctl config set <cluster> <setting> <value> (--place all|controlplane|worker | --machine <machine>) [--document <Kind[/name]>] [--base <revision>]
+
+set one setting, as a change that waits.
+
+Nothing is sent to a machine: the change waits. <setting> is what the SETTING column of config show prints, and --document what its
+DOCUMENT column prints; leave --document out, or give v1alpha1, for the main document. The value is written as YAML: a text that looks
+like a number or true takes quotes, such as '"110"'. Give it with --file <path|->, in place of <value>, for several lines, or to keep it
+out of the shell history; a value that begins with - stands after --. Where a change waits at this setting already, the command is
+refused and prints it, with the command that replaces it: --base names the revision you saw. It needs API revision 55 or later.
+
+Roles: author.
+
+Flags: --base, --document, --expect-epoch, --expect-principal, --file, --idempotency-key, --machine, --place
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+### config unset
+
+```text
+usage: bronzewardctl config unset <cluster> <setting> (--place all|controlplane|worker | --machine <machine>) [--document <Kind[/name]>] [--base <revision>]
+
+remove what a place says of a setting, as a change that waits.
+
+Nothing is sent to a machine: the change waits. The arguments are those of config set, with no value. It needs API revision 58 or later.
+
+Roles: author.
+
+Flags: --base, --document, --expect-epoch, --expect-principal, --idempotency-key, --machine, --place
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+### config leave-out
+
+```text
+usage: bronzewardctl config leave-out <cluster> <setting> (--place all|controlplane|worker | --machine <machine>) [--document <Kind[/name]>] [--base <revision>]
+
+leave a setting out at a place, as a change that waits.
+
+Nothing is sent to a machine: the change waits. The arguments are those of config set, with no value. It needs API revision 58 or later.
+
+Roles: author.
+
+Flags: --base, --document, --expect-epoch, --expect-principal, --idempotency-key, --machine, --place
+
+Global flags and exit codes: bronzewardctl help global.
 ```
 
 ### config show
