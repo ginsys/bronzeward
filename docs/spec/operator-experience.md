@@ -2485,6 +2485,38 @@ last sentence says what the text leaves out and gives the command that prints th
 A server below API revision 56 for `--place`, or 54 for `--machine`, is named with its revision, and
 nothing else is sent.
 
+### 5.13 The changes that wait
+
+`config set`, `config unset` and `config leave-out` write a change that waits
+([persistence and API §3.7](persistence-api.md#37-changes-that-wait-partly-built)), `changes show` lists
+them and `changes undo` takes one away. Nothing is sent to a machine by any of them, and each write says so.
+
+**A write names the setting as `config show` prints it,** with `--document` for a document other than the
+main one, and the place with `--place` or `--machine`, one of the two. `set` takes the value as an argument,
+or with `--file <path|->` for several lines or to keep it out of the shell history. After a write it prints
+the value as the server's answer holds it, the command that lists what waits and the whole command that
+undoes this change.
+
+**A refused write never says that something waits.** It prints the server's refusal and then:
+
+| Refusal | Added |
+| --- | --- |
+| `stale-base` | who changed it, when and to what, and the same command with `--base` of that change. The command looks up no revision to send by itself |
+| `stale-base`, and nothing waits there | the same command without `--base` |
+| `overlaps` | the change in the way, and the command that undoes it |
+| `nothing-here`, for `unset` | the same command as `leave-out` |
+
+**`changes show <cluster>`** prints CHANGE, REVISION, PLACE, DOCUMENT, SETTING, WHAT, WHO and WHEN, the
+wider places first, and says that what each machine would get is on the page Changes. `-o json` and `-o yaml`
+print `{changes}`, each as the server answered.
+
+**`changes undo <cluster> <change> --base <revision>`** takes away the change that was read, and no newer
+one. Where somebody wrote it again, it says who and to what, with the command that undoes it as it is now;
+where it is gone, it says so.
+
+A server below API revision 55, or 58 for `unset` and `leave-out`, is named with its revision, and nothing
+is sent to it.
+
 ## 6. Web interface
 
 **Proposed** navigation ([§12](#12-alternatives-and-recommendations), C2): a persistent header
@@ -2876,7 +2908,9 @@ floor: every role above it qualifies too ([§3](#3-roles-humans-and-automation))
 | `assignment set` / `rm` | `PUT` / `DELETE /drafts/{id}/assignments/{machine}` | author | no | yes |
 | `draft discard` | `POST /drafts/{id}/discard` | author | no | yes |
 | `config show` ([§5.12](#512-what-each-machine-gets-and-from-where)) | `GET /clusters/{id}/configuration` | any; the values of a machine's own settings: who may read its imported configuration | no | no |
-| none (web only: the page Changes of a cluster and its **Undo**, [§6](#6-web-interface)) | `GET /clusters/{id}/changes`, `GET /clusters/{id}/changes/comparison`, `DELETE /clusters/{id}/changes/{change}` | any to read; author to undo | no | no |
+| `config set`, `config unset`, `config leave-out` ([§5.13](#513-the-changes-that-wait)) | `POST /clusters/{id}/changes` | author | no | no |
+| `changes show`, `changes undo` ([§5.13](#513-the-changes-that-wait); web: the page Changes of a cluster) | `GET /clusters/{id}/changes`, `DELETE /clusters/{id}/changes/{change}` | any to read; author to undo | no | no |
+| none (web only: what each machine would get, on the page Changes, [§6](#6-web-interface)) | `GET /clusters/{id}/changes/comparison` | any | no | no |
 | `proposal list` / `show` (web: Share settings between machines, [§5.11](#511-sharing-settings-between-machines)) | `GET /clusters/{id}/proposals` | author | yes | no |
 | `proposal accept` (web: **Accept**; makes a draft with `POST /drafts` where none is offered) | `POST /drafts/{id}/proposal-acceptances` | warden | yes | yes |
 | `publish` | `POST /drafts/{id}/publications` | publisher | no | yes |

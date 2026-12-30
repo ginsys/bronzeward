@@ -142,7 +142,8 @@ func docEditing(t *testing.T, blocks map[string]string, ran map[string]bool) {
 	p.must("inventory-db-1", "")
 }
 
-// docConfiguration runs the configuration page's reads on an adopted machine.
+// docConfiguration runs the configuration page's reads on an adopted machine, then its write of a change that waits,
+// the list of what waits and the undo.
 func docConfiguration(t *testing.T, blocks map[string]string, ran map[string]bool) {
 	e := newWatchEnv(t)
 	p := onPlanEnv(t, e.planEnv, blocks, ran)
@@ -151,6 +152,10 @@ func docConfiguration(t *testing.T, blocks map[string]string, ran map[string]boo
 	p.must("configuration-db-1", "")
 	p.must("configuration-db-2", "")
 	p.must("configuration-db-3", "")
+	p.must("configuration-db-4", "", capture{"config set", "<change>", regexp.MustCompile(`chg_[a-z0-9]+`)})
+	p.set("<revision>", "1") // the first change of this cluster
+	p.must("configuration-db-5", "")
+	p.must("configuration-db-6", "")
 }
 
 func docConnect(t *testing.T, blocks map[string]string, ran map[string]bool) {

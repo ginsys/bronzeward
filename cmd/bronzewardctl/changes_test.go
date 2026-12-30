@@ -214,7 +214,7 @@ func TestChangesUndo(t *testing.T) {
 		want         string
 	}{
 		{"done", "204 ", 0, "Undone: v1alpha1 /machine/kubelet/maxPods, Workers."},
-		{"gone", strings.Replace(changeRefusal("404", "not-found", ""), `"detail":"d`, `"detail":"no such change`, 1), 1, "Nothing was undone. This was gone already."},
+		{"gone", strings.Replace(changeRefusal("404", "not-found", ""), `"detail":"d`, `"detail":"no such change`, 1), 1, "Nothing was undone. This was gone already: v1alpha1 /machine/kubelet/maxPods, Workers."},
 		{"written again", changeRefusal("409", "conflict", `"rule":"stale-base","change":"chg_a","revision":7,`), 1,
 			"Nothing was undone: svc_BWSYNTH changed v1alpha1 /machine/kubelet/maxPods, Workers at 2026-12-30T05:00:00Z.\nIt is now: Set to 120.\nTo undo it as it is now: bronzewardctl"},
 	} {
