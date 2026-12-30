@@ -296,10 +296,11 @@ func comesWithProfile(ctx context.Context, tx *sql.Tx, r *snapshotReader, machin
 // attachedAt is the revisions that waiting rows attach to a machine of the place.
 func attachedAt(ctx context.Context, tx *sql.Tx, cluster, place, machine string, roles map[string]string) ([]string, error) {
 	// Only a revision with a row in fragment_reference holds a reference: no other text is read. The
-	// write takes such a revision only where its head holds it, so a row behind its head brings none.
+	// write takes such a revision only where its head, one that the cluster can name, holds it, so a row
+	// behind its head brings none.
 	rows, err := tx.QueryContext(ctx, `SELECT w.place, coalesce(w.machine, ''), w.item_revision FROM waiting_change w
 		JOIN fragment h ON h.id = w.fragment AND h.head_revision_id = w.item_revision
-		WHERE w.cluster = $1 AND w.act = 'attach'
+		WHERE w.cluster = $1 AND w.act = 'attach' AND (h.cluster IS NULL OR h.cluster = $1)
 			AND EXISTS (SELECT 1 FROM fragment_reference f WHERE f.revision = w.item_revision) ORDER BY w.item_revision`, cluster)
 	if err != nil {
 		return nil, err
@@ -372,6 +373,7 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 		}
 		w.heads[row.id] = h
 		if row.act == "attach" {
+			names[h.name] = true // also of a row that does not fit: the write counts it
 			err := h.takes(ctx, tx, row.itemRevision)
 			if errors.As(err, &no) {
 				w.refused = append(w.refused, row)
@@ -381,7 +383,6 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 				return w, err
 			}
 			attached = append(attached, row.itemRevision)
-			names[h.name] = true
 		}
 	}
 	// A detach can reach the machine beside an attach of its name, once a role is recorded after both
@@ -430,7 +431,11 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 		}
 		t.At = placeOfRow(row.place, m.machine)
 		w.attach[row.id] = t
-		row.keys = append(row.keys, namesOf(t)...)
+		// A text that already stands at the row's place is not attached: it changes no setting.
+		on := places.Machine{Name: m.machine, Role: m.role}
+		if !slices.Contains(m.fragments, row.itemRevision) || placeOf(t.layer, on) != t.At {
+			row.keys = append(row.keys, namesOf(t)...)
+		}
 	}
 	for _, row := range w.rows {
 		row.index()
