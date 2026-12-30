@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"strings"
@@ -292,6 +293,50 @@ func TestConfigWriteNotAsTyped(t *testing.T) {
 		code, _, errOut := runDrift(t, x.args...)
 		if code != 2 || !strings.Contains(errOut, x.want) || len(posted()) != 0 {
 			t.Errorf("%q: exit %d, %q, posted %q; want %q", x.args, code, errOut, posted(), x.want)
+		}
+	}
+}
+
+// TestConfigWriteNotAsTypedMore: a machine's ID that is not UTF-8, and a value and a token from one standard input.
+func TestConfigWriteNotAsTypedMore(t *testing.T) {
+	for _, x := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"config", "set", "alpha", "/a", "v", "--machine", "mch_\xff"}, "not UTF-8"},
+		{[]string{"--token-file", "STDIN", "config", "set", "alpha", "/a", "--file", "-", "--place", "all"}, "read standard input"},
+	} {
+		changesServer(t, 62, changesAnswers(), setRow)
+		setStdin(t, "bwt_BWSYNTH\n")
+		if x.args[0] == "--token-file" {
+			x.args[1] = stdin.Name()
+		}
+		code, _, errOut := runDrift(t, x.args...)
+		if code != 2 || !strings.Contains(errOut, x.want) || len(posted()) != 0 {
+			t.Errorf("%q: exit %d, %q, posted %q; want %q", x.args, code, errOut, posted(), x.want)
+		}
+	}
+}
+
+// TestChangesInTheWay: a change that is in the way and went is said to be gone; one that cannot be read, to be unread.
+func TestChangesInTheWay(t *testing.T) {
+	set := []string{"config", "set", "alpha", "/a", "1", "--place", "all"}
+	for _, x := range []struct {
+		list, refusal string
+		args          []string
+		want          string
+	}{
+		{listOf(), "overlaps", set, "Not changed: the change that was in the way is gone. Run it again: "},
+		{"", "overlaps", set, "A change that waits is in the way, and it could not be read. See what waits: "},
+		{"", "stale-base", []string{"changes", "undo", "alpha", "chg_a", "--base", "6"}, "and what it is now could not be read. See what waits: "},
+	} {
+		a := changesAnswers()
+		refused := changeRefusal("409", "conflict", `"rule":"`+x.refusal+`","change":"chg_a","revision":7,`)
+		a["POST "+changesPath], a["DELETE "+changesPath+"/chg_a"] = refused, refused
+		a["GET "+changesPath] = cmp.Or(x.list, changeRefusal("403", "forbidden", ""))
+		changesServer(t, 62, a, "")
+		if code, _, errOut := runDrift(t, x.args...); code != 1 || !strings.Contains(errOut, x.want) {
+			t.Errorf("%q: exit %d, %q; want %q", x.args, code, errOut, x.want)
 		}
 	}
 }

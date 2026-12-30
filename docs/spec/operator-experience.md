@@ -2502,8 +2502,10 @@ undoes this change.
 | Refusal | Added |
 | --- | --- |
 | `stale-base` | who changed it, when and to what, and the same command with `--base` of that change. The command looks up no revision to send by itself |
-| `stale-base`, and nothing waits there | the same command without `--base` |
+| `stale-base`, and nothing waits there or the change is gone | the same command without `--base` |
 | `overlaps` | the change in the way, and the command that undoes it |
+| `overlaps`, and the change in the way is gone | the same command without `--base` |
+| `stale-base` or `overlaps`, and the list of what waits cannot be read | that the change could not be read, and the command that lists what waits |
 | `nothing-here`, for `unset` | the same command as `leave-out` |
 
 **`changes show <cluster>`** prints CHANGE, REVISION, PLACE, DOCUMENT, SETTING, WHAT, WHO and WHEN, the
@@ -2512,7 +2514,8 @@ print `{changes}`, each as the server answered.
 
 **`changes undo <cluster> <change> --base <revision>`** takes away the change that was read, and no newer
 one. Where somebody wrote it again, it says who and to what, with the command that undoes it as it is now;
-where it is gone, it says so.
+where it is gone, it says so; where what it is now cannot be read, it says that and prints the command that
+lists what waits.
 
 A server below API revision 55, or 58 for `unset` and `leave-out`, is named with its revision, and no change
 is written to it.

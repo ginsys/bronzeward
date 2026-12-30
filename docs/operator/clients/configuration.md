@@ -225,8 +225,8 @@ Undone: v1alpha1 /machine/nodeLabels/rack, Workers.
 - `config leave-out` removes the setting at a place, also where a wider place gives it. `config unset`
   takes out what the place itself says.
 - Where a change waits at the setting already, the command is refused unless `--base` names that
-  change's revision. Where the list of what waits can be read, the refusal says who wrote what, and
-  prints the same command with `--base`, which replaces that change.
+  change's revision. The refusal says how to go on: who wrote what, with the same command and
+  `--base`, which replaces that change; or that the change is gone or could not be read.
 
 ## Add a setting
 

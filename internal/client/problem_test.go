@@ -12,6 +12,7 @@ func TestWaitingChangeRefusalRoute(t *testing.T) {
 		"POST /api/v1/clusters/cl_a/changes":                        false,
 		"DELETE /api/v1/clusters/cl_a/changes/chg_a?baseRevision=1": false,
 		"PUT /api/v1/drafts/drf_a/fragments/changes":                true,
+		"GET /api/v1/clusters/cl_a?path=/changes":                   true,
 	} {
 		p := &Problem{Status: 409, Route: route, Where: "lab", Context: &Context{Name: "lab"},
 			Doc: map[string]any{"type": problemPrefix + "conflict", "rule": "stale-base", "title": "t", "instance": "req_BWSYNTH"}}
