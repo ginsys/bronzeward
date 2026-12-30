@@ -7,33 +7,44 @@ import (
 	"time"
 )
 
-// manySettings is the text of ginsys/bronzeward#1774: 512 KiB, one block of 33,460 short settings.
-func manySettings() string {
+// numbered is head and then n lines of format, each with its number.
+func numbered(head, format string, n int) string {
 	var b strings.Builder
-	b.WriteString("machine:\n  env:\n")
-	for i := range 33460 {
-		fmt.Fprintf(&b, "    K%05d: vv\n", i)
+	b.WriteString(head)
+	for i := range n {
+		fmt.Fprintf(&b, format, i)
 	}
 	return b.String()
 }
 
-// TestDecideManySettings: the time of the rules grows with the number of settings, not with its square.
+// manySettings is the text of ginsys/bronzeward#1774: 512 KiB, one block of 33,460 short settings.
+func manySettings() string { return numbered("machine:\n  env:\n", "    K%05d: vv\n", 33460) }
+
+// TestDecideManySettings: the time of the rules grows with the size of the texts, not with its square.
 // The limit is far above what they take, so that a loaded runner and the race detector stay under it,
-// and far below what comparing each setting with every other one took: the three cases took 213 s, 264 s
-// and 56 s then, and take 0.2 s each now, 1.2 s with the race detector (Xeon W-1290, under load).
+// and far below what comparing each setting, or each document's side of a setting, with every other one
+// took. The six cases took 213 s, 264 s, 56 s, 56 s, over 900 s and 433 s then, and take 0.2 to 0.3 s
+// each now, up to 2.1 s with the race detector (Xeon W-1290, under load).
 func TestDecideManySettings(t *testing.T) {
 	const limit = 12 * time.Second
 	all, role := Place{Kind: All}, Place{Kind: Role, Name: "worker"}
 	for _, c := range []struct {
-		name  string
-		texts []Text
-		given []string
+		name              string
+		texts             []Text
+		given             []string
+		settings, refused int
 	}{
-		{"one text", []Text{{At: all}}, []string{manySettings()}},
+		{"one text", []Text{{At: all}}, []string{manySettings()}, 33460, 0},
 		{"own text over a library value", []Text{{At: all}, {At: all, Own: true}},
-			[]string{"machine:\n  env: v\n", manySettings()}},
+			[]string{"machine:\n  env: v\n", manySettings()}, 33460, 0},
 		{"one delete over all of it", []Text{{At: all}, {At: role}},
-			[]string{manySettings(), "machine:\n  env:\n    $patch: delete\n"}},
+			[]string{manySettings(), "machine:\n  env:\n    $patch: delete\n"}, 1, 0},
+		{"one setting in very many documents", []Text{{At: all}},
+			[]string{strings.Repeat("kind: A\nx: v\n---\n", 30000)}, 1, 1},
+		{"very many documents under own settings", []Text{{At: all}, {At: all, Own: true}},
+			[]string{strings.Repeat("kind: A\nx: v\n---\nkind: A\nx: w\n---\n", 10000),
+				numbered("kind: A\nx:\n", "  k%05d: 1\n", 20000)}, 20000, 2},
+		{"very many keys at the top of a document", []Text{{At: all}}, []string{numbered("", "k%05d: v\n", 40000)}, 40000, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			for i, given := range c.given {
@@ -46,8 +57,8 @@ func TestDecideManySettings(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Log(took.Round(10 * time.Millisecond))
-			if len(res.Refusals) != 0 || len(res.Settings) == 0 {
-				t.Errorf("%d settings and %d refusals", len(res.Settings), len(res.Refusals))
+			if len(res.Settings) != c.settings || len(res.Refusals) != c.refused {
+				t.Errorf("%d settings and %d refusals, want %d and %d", len(res.Settings), len(res.Refusals), c.settings, c.refused)
 			}
 			if took > limit {
 				t.Errorf("decided in %v, want %v at most", took, limit)

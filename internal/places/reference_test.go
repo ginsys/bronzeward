@@ -65,7 +65,7 @@ func decideBefore(m Machine, groups []Group, texts []Text, brk breaks) (Result, 
 			}
 		}
 		slices.SortStableFunc(sides, func(a, b Side) int { return cmp.Compare(a.Text, b.Text) })
-		said[k] = weigh(sides, taken[k], texts, brk)
+		said[k] = weighBefore(sides, taken[k], texts, brk)
 	}
 	for i, r := range res.Refusals { // a document that stands there twice
 		if w, ok := said[r.Key]; ok {
@@ -129,6 +129,43 @@ func hideBefore(held map[Key][]Side, texts []Text, brk breaks) map[Key][]Side {
 		}
 	}
 	return taken
+}
+
+// disputes tells whether o is what the same text says of the same setting, in another document of the
+// same name, and is something else.
+func (s Side) disputes(o Side) bool {
+	speaks := o.Key == s.Key || o.absent && s.Key.inside(o.Key) || s.absent && o.Key.inside(s.Key)
+	return o.Text == s.Text && speaks && (o.absent != s.absent || !s.absent && o.value != s.value)
+}
+
+func weighBefore(sides, taken []Side, texts []Text, brk breaks) spoken {
+	w := spoken{sides: sides, taken: taken, delete: Side{Text: -1}}
+	w.at = func(s Side) Place { return texts[s.Text].At }
+	w.rank = func(s Side) int {
+		if brk.widestWins {
+			return -int(texts[s.Text].At.Kind)
+		}
+		return int(texts[s.Text].At.Kind)
+	}
+	// At one place what is typed there hides what is attached.
+	live := slices.DeleteFunc(slices.Clone(sides), func(s Side) bool {
+		return s.hidden || slices.ContainsFunc(sides, func(o Side) bool { return hides(texts[o.Text], texts[s.Text], brk) })
+	})
+	for i, s := range live {
+		if w.top = max(w.top, w.rank(s)); i == 0 {
+			w.top = w.rank(s)
+		}
+		if !s.absent {
+			continue
+		}
+		w.absent = append(w.absent, s)
+		if w.delete.Text < 0 || w.rank(s) > w.rank(w.delete) || w.rank(s) == w.rank(w.delete) && len(s.Key.Pointer) < len(w.delete.Key.Pointer) {
+			w.delete = s
+		}
+	}
+	// The delete counts before any disagreement among what it takes away.
+	w.stand = slices.DeleteFunc(live, func(s Side) bool { return s.absent || w.delete.Text >= 0 && w.rank(s) < w.rank(w.delete) })
+	return w
 }
 
 // blocksBefore refuses each value and list that stands where a setting inside a block stands too, and takes
@@ -300,6 +337,7 @@ var kinds = []kindred{
 	{[]string{"a", "a-b", "a.b", `""`, "b", "a/b"}, []string{"v", "w", "[v]", "[w]", "{}", "null", gone, gone}, 3, 3, 4},
 	{nil, []string{"[v]", "[w]"}, 0, 0, 4},
 	{nil, []string{"v", "w"}, 0, 0, 2},
+	{[]string{"a", "b"}, []string{"v", "w", "{}", gone}, 2, 2, 2}, // one name many times in a text
 }
 
 func keyedText(r *rand.Rand, k kindred) string {
@@ -330,7 +368,7 @@ func TestDecideAsBefore(t *testing.T) {
 	r := rand.New(rand.NewSource(1774))
 	at := []Place{{Kind: Base}, {Kind: All}, {Kind: Role, Name: "controlplane"}, {Kind: One, Name: "m"}}
 	m := Machine{Name: "m", Role: "controlplane"}
-	const runs, floor = 15000, 1000
+	const runs, floor = 20000, 1000
 	met := map[Rule]int{}
 	for i := range runs {
 		texts := make([]Text, 1+r.Intn(5))
