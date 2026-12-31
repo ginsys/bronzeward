@@ -29,7 +29,7 @@ func cardRow(card, revision, sets string) string {
 }
 
 const (
-	waitSets = `,"addresses":["192.0.2.20/24"],"gateways":[],"dhcp":true`
+	waitSets    = `,"addresses":["192.0.2.20/24"],"gateways":[],"dhcp":true`
 	cardWritten = `,"addresses":["192.0.2.11/24"],"gateways":["192.0.2.1"],"dhcp":false`
 )
 
@@ -191,11 +191,16 @@ func TestConfigCardStops(t *testing.T) {
 	}{
 		{"an address added alone", "eth0", "--address 192.0.2.11/24 --dhcp off", someCards, nil,
 			[]string{"eth0 has 192.0.2.10/24, 2001:db8::10/64, gateway 192.0.2.1 that this command does not name, so the write would take it away.",
-				"Goes: 192.0.2.10/24, 2001:db8::10/64, gateway 192.0.2.1\nComes: 192.0.2.11/24\n",
+				"Goes: 192.0.2.10/24, 2001:db8::10/64, gateway 192.0.2.1\nComes: 192.0.2.11/24\n" +
+					"To put 192.0.2.11/24 in place of 192.0.2.10/24 and keep the rest: " + cmd + "--address '192.0.2.11/24' --address '2001:db8::10/64' --dhcp off --gateway '192.0.2.1' --remove '192.0.2.10/24'\n",
 				"To keep what it has: " + cmd + "--address '192.0.2.11/24' --address '192.0.2.10/24' --address '2001:db8::10/64' --dhcp off --gateway '192.0.2.1'",
 				"To take them away: " + cmd, "Nothing was sent."}, []string{"usage:"}},
+		{"two new addresses for the one that goes", "eth0", "--address 192.0.2.11/24 --address 192.0.2.12/24 --dhcp off", someCards, nil,
+			[]string{"To take them away: "}, []string{"To put"}},
+		{"no address of the network that goes", "eth0", "--address 2001:db8:1::5/64 --dhcp off", someCards, nil,
+			[]string{"To keep what it has: "}, []string{"To put"}},
 		{"the same address with another length", "eth0", "--address 192.0.2.10/25 --address 2001:db8::10/64 --gateway 192.0.2.1 --dhcp off", someCards, nil,
-			[]string{"eth0 has 192.0.2.10/24 that", "To take them away:"}, []string{"To keep"}},
+			[]string{"eth0 has 192.0.2.10/24 that", "To take them away:"}, []string{"To keep", "To put"}},
 		{"another gateway of the same family", "eth0", "--address 192.0.2.10/24 --address 2001:db8::10/64 --gateway 192.0.2.2 --dhcp off", someCards, nil,
 			[]string{"eth0 has gateway 192.0.2.1 that", "Comes: gateway 192.0.2.2"}, []string{"To keep"}},
 		{"no address said, none named to remove", "eth0", "--no-address --dhcp on", someCards, nil,
@@ -248,6 +253,7 @@ func TestConfigCardStops(t *testing.T) {
 // TestConfigCardPrintedCommands: the commands that the stop prints are run as printed, and do what it says.
 func TestConfigCardPrintedCommands(t *testing.T) {
 	for label, want := range map[string]string{
+		"To put 192.0.2.11/24 in place of 192.0.2.10/24 and keep the rest: ": `{"act":"set","addresses":["192.0.2.11/24","2001:db8::10/64"],"card":"eth0","dhcp":false,"gateways":["192.0.2.1"],"machine":"mch_w"}`,
 		"To keep what it has: ": `{"act":"set","addresses":["192.0.2.11/24","192.0.2.10/24","2001:db8::10/64"],"card":"eth0","dhcp":false,"gateways":["192.0.2.1"],"machine":"mch_w"}`,
 		"To take them away: ":   `{"act":"set","addresses":["192.0.2.11/24"],"card":"eth0","dhcp":false,"machine":"mch_w"}`,
 	} {

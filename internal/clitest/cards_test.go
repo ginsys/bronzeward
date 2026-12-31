@@ -72,14 +72,21 @@ func TestCards(t *testing.T) {
 	f.want(r, 1, "changed this at", "To replace it:")
 	r = printed(r.err, "To replace it: ")
 	f.want(r, 2, "in the change that waits", "To keep what it has:")
-	f.want(printed(r.err, "To keep what it has: "), 0,
-		"set to 192.0.2.21/24, 192.0.2.20/24, 2001:db8:1::20/64, gateway 2001:db8:1::1, DHCP off.")
-	r = write("eth1", "--address", "192.0.2.21/24", "--dhcp", "off")
-	f.want(r, 1, "To replace it:")
-	r = printed(r.err, "To replace it: ")
-	f.want(r, 2, "To take them away:")
-	r = printed(r.err, "To take them away: ")
-	f.want(r, 0, "set to 192.0.2.21/24, DHCP off.")
+	f.want(printed(r.err, "To put 192.0.2.21/24 in place of 192.0.2.20/24 and keep the rest: "), 0,
+		"set to 192.0.2.21/24, 2001:db8:1::20/64, gateway 2001:db8:1::1, DHCP off.")
+	// trapped types one address for eth1 and runs the printed retry, which stops.
+	trapped := func(address string) result {
+		t.Helper()
+		r := write("eth1", "--address", address, "--dhcp", "off")
+		f.want(r, 1, "To replace it:")
+		r = printed(r.err, "To replace it: ")
+		f.want(r, 2, "To keep what it has:", "To take them away:")
+		return r
+	}
+	f.want(printed(trapped("192.0.2.22/24").err, "To keep what it has: "), 0,
+		"set to 192.0.2.22/24, 192.0.2.21/24, 2001:db8:1::20/64, gateway 2001:db8:1::1, DHCP off.")
+	r = printed(trapped("192.0.2.23/24").err, "To take them away: ")
+	f.want(r, 0, "set to 192.0.2.23/24, DHCP off.")
 	undo := regexp.MustCompile(`changes undo '([^']*)' '(chg_[^']+)' --base (\d+)`).FindStringSubmatch(r.out)
 	if undo == nil {
 		t.Fatalf("no line that undoes it in\n%s", r.out)

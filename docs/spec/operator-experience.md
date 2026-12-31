@@ -2533,7 +2533,8 @@ once for each address, or `--no-address`; `--gateway` once for each default gate
 reads the card first: the change that waits where `--base` names its revision, else what the published texts
 give. Where the card has an address or a gateway that the command neither gives nor names with `--remove`, it
 sends nothing, exits 2 and prints what goes, what comes, the command that keeps it where one card can hold
-both, and the command that takes it away. Values are compared as addresses, not as text, and an address with
+both, and the command that takes it away. Where one new address and exactly one address that would go lie in
+the same network, it first prints the command that puts the one in place of the other and keeps the rest. Values are compared as addresses, not as text, and an address with
 another prefix length is another value. It also sends nothing where the card cannot be changed or its values
 are not shown. A value that is no address is sent as typed, and the server says what to type. A card that no
 text and no waiting change names is written, and the answer says that it is a new card and names the others;

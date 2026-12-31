@@ -257,22 +257,40 @@ To change one: bronzewardctl --context <context> config card <cluster ID> <card>
 ```
 
 Then give the card as it is to be: each address with its prefix length, each gateway, and DHCPv4.
-Here the card `eth0`, which the machine's own settings give, gets another address and keeps its gateway:
+Here the card `eth0`, which the machine's own settings give, has two addresses and a gateway, and
+one of the addresses is to change. Give the new one:
 
 ```bash
-bronzewardctl config card <cluster> eth0 --machine <machine> --address <new address/prefix> --gateway <gateway> --dhcp off --remove <old address/prefix>
+bronzewardctl config card <cluster> eth0 --machine <machine> --address <new address/prefix> --dhcp off
 ```
 
+The command sends nothing, because the write would take the other values away, and it says how to
+go on. The first line that it offers puts the new address in place of the old one of the same
+network and keeps the rest:
+
 ```text
-Waits at machine <machine ID>: Network card eth0, set to <new address/prefix>, gateway <gateway>, DHCP off.
+bronzewardctl: eth0 has <old address/prefix>, <other address/prefix>, gateway <gateway> that this command does not name, so the write would take it away.
+Goes: <old address/prefix>, <other address/prefix>, gateway <gateway>
+Comes: <new address/prefix>
+To put <new address/prefix> in place of <old address/prefix> and keep the rest: <command>
+To keep what it has: <command>
+To take them away: <command>
+Nothing was sent.
+```
+
+Run the command that says what you want. After the first one the answer is:
+
+```text
+Waits at machine <machine ID>: Network card eth0, set to <new address/prefix>, <other address/prefix>, gateway <gateway>, DHCP off.
 Nothing is sent to a machine. Saving comes later.
 See what waits: bronzewardctl --context <context> changes show <cluster ID> --machine <machine ID>
 Undo it: bronzewardctl --context <context> changes undo <cluster ID> <change> --base <revision>
 ```
 
 - The command writes the card as a whole. The page takes away an address or a gateway that you leave
-  out; the command stops until you name it with `--remove`, and prints the command that keeps it and
-  the command that takes it away. The other settings of the card stay.
+  out; the command stops until you name it with `--remove`. The other settings of the card stay.
+- The line that puts one address in place of another stands only where one new address and one old
+  one lie in the same network.
 - Give `--address` once for each address, or `--no-address` for a card with no fixed address. A card
   has at most one gateway for IPv4 and one for IPv6.
 - `--dhcp on` or `--dhcp off` is always needed. The answer says where the write turns DHCPv4 on or off.
