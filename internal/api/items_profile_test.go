@@ -863,3 +863,43 @@ func TestProfileOrderOfWrites(t *testing.T) {
 		}
 	}
 }
+
+// Two attached profiles that both bring a new version of what a detached one brought are blocked, and
+// the answer is the same whichever was written first.
+func TestProfileTwoSuccessors(t *testing.T) {
+	e := newItemEnv(t)
+	base := e.sharedProfile("base", e.item(true, "ntp", "cluster", labels("ntp", "l1")).revision)
+	other := e.item(true, "other", "cluster", labels("ntp", "l9"))
+	early := e.sharedProfile("early", e.revision(true, "ntp", "cluster", labels("ntp", "l2")))
+	later := e.sharedProfile("later", e.revision(true, "ntp", "cluster", labels("ntp", "l3")))
+	e.adopt("fragment", "other", other.head, other.revision, 1)
+	e.assign([]string{"base"}, "cluster/other")
+	rows := []string{detachesProfile("all", base), attachesProfile("all", early), attachesProfile("all", later)}
+	answer := func(order ...int) string {
+		e.empty()
+		for _, i := range order {
+			e.stored(rows[i])
+		}
+		b := e.waiting()
+		n := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return s.Pointer == nodeLabel("ntp") })
+		if n < 0 {
+			return "-"
+		}
+		out := []string{}
+		for _, v := range []*comparedValue{b.Settings[n].Stored, b.Settings[n].Would} {
+			got, _ := json.Marshal(v)
+			out = append(out, string(got))
+		}
+		for _, x := range b.Blocked {
+			out = append(out, x.Message)
+		}
+		slices.Sort(out)
+		return strings.Join(out, "\n")
+	}
+	first := answer(0, 1, 2)
+	for _, order := range [][]int{{0, 2, 1}, {2, 1, 0}, {1, 2, 0}} {
+		if got := answer(order...); got != first {
+			t.Errorf("order %v:\n%s\nwant:\n%s", order, got, first)
+		}
+	}
+}
