@@ -554,15 +554,21 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 			return b.unread(base.unread, unreadableChanges)
 		}
 	}
-	edited, written, applied, ok, err := b.withChanges(at, with, contract, rows, refs)
-	if errors.Is(err, places.ErrTooLong) {
-		return b.unread(unreadLarge, unreadableChanges)
+	// edit is withChanges over the texts with the items. done is that there are no such texts: err is then
+	// the answer's.
+	edit := func(into *comparisonBody, rows []waitingRow) (texts []placedText, written map[int][]places.Key, applied []waitingRow, done bool, err error) {
+		texts, written, applied, ok, err := into.withChanges(at, with, contract, rows, refs)
+		switch {
+		case errors.Is(err, places.ErrTooLong):
+			return nil, nil, nil, true, b.unread(unreadLarge, unreadableChanges)
+		case err == nil && !ok:
+			return nil, nil, nil, true, b.unread(unreadText, unreadableChanges)
+		}
+		return texts, written, applied, err != nil, err
 	}
-	if err != nil {
+	edited, written, applied, done, err := edit(b, rows)
+	if done {
 		return err
-	}
-	if !ok {
-		return b.unread(unreadText, unreadableChanges)
 	}
 	hidden, err := places.At(texts[0].Text, a.marked[0])
 	if err != nil {
@@ -636,12 +642,9 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	if len(unset) > 0 {
 		unsets := slices.DeleteFunc(slices.Clone(rows), func(r waitingRow) bool { return r.act != string(places.ActUnset) })
 		// What has no place is said of the rows above.
-		only, _, _, ok, err := new(comparisonBody).withChanges(at, with, contract, unsets, refs)
-		if err != nil {
+		only, _, _, done, err := edit(new(comparisonBody), unsets)
+		if done {
 			return err
-		}
-		if !ok {
-			return b.unread(unreadText, unreadableChanges)
 		}
 		order, err := readAsPlaces(at, only[:len(list)])
 		if err != nil {
@@ -723,7 +726,8 @@ func partaking(f places.Refusal, rows []waitingRow) string {
 // their decision, and nowhere else, so that a row that does not win moves nothing. A text at a position
 // of kept is not one that a row wrote: today's order goes on deciding there. refused is the refusals of
 // edited that blocks accepts, and held those of the others: what stands at or inside one of held is not
-// taken, so that it destroys nothing that today's order gives.
+// taken, so that it destroys nothing that today's order gives. compare still drops the take of a block
+// around a value that stays, which it knows only when it has read what an unset leaves there.
 func (a placedAnswer) moved(stored, edited places.Result, kept map[int]bool, blocks func(places.Refusal) bool) (taken map[places.Key]bool, refused map[places.Key]places.Refusal, held map[places.Key]bool) {
 	taken, refused, held = map[places.Key]bool{}, map[places.Key]places.Refusal{}, map[places.Key]bool{}
 	was, is := winners(stored), winners(edited)
@@ -896,8 +900,8 @@ func gives(would, now places.Result, rendered func(map[places.Key]bool) map[plac
 }
 
 // settings puts the two readings side by side, one entry for each setting of either, and one for a
-// row that touches none of them. base is the stored texts with the items, read as read is, and reordered
-// that the two can differ.
+// row that touches none of them. openAt says which text today's order takes a value from, of the stored
+// texts with the items, and reordered that these can differ from the stored ones.
 func (b *comparisonBody) settings(read readPlaces, openAt func(places.Key) (int, bool), reordered bool,
 	rows []waitingRow, stored []configurationSetting,
 	next placedAnswer, decided, would places.Result, got map[places.Key]places.Side, taken map[places.Key]bool,
