@@ -328,13 +328,16 @@ to take one away. A change that you make here waits. No machine gets it yet.
 - "on 2 of 3 machines" means that not every machine of the place has it. **Attach** gives it to all
   of them.
 - "Newer: version 4" stands where there is a newer version. **Attach** beside it takes that one.
-- A version that a profile brings stays, and its line names the profile.
+- A version that a profile brings stays, and its line names the profile. Where a profile brings it to
+  a machine of the place, no other version of that name can be attached there, and the page says so.
+- Where the page holds a newer answer back, the buttons of the list are off until you press
+  **Read again**.
 - Where the server refuses, the page says what stands in the way: press **Undo that change**, or
   attach a newer profile.
 - A fragment that gives no setting is not listed. A fragment for one machine alone is listed on that
-  machine's page only.
+  machine's page only, except where it cannot be read.
 - Where the place cannot be read, the page lists the fragments that the server names as unreadable,
-  each with **Detach**.
+  each with **Detach**. It cannot say there whether a profile brings one of them.
 
 ## See the changes that wait, and undo one
 

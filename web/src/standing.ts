@@ -14,7 +14,8 @@ export interface Stood {
   readonly machines: ReadonlySet<string>;
   // The machines that have it by itself, not from a profile alone.
   readonly direct: ReadonlySet<string>;
-  readonly profiles: ReadonlySet<string>;
+  // Each profile that brings it, with the machines that it brings it to.
+  readonly profiles: ReadonlyMap<string, ReadonlySet<string>>;
   // A read names it among the texts that it cannot read.
   readonly unread: boolean;
 }
@@ -22,14 +23,14 @@ export interface Stood {
 const kindOfLayer = (layer: string): Kind => (layer === "role" ? "role" : layer === "workload" || layer === "override" ? "machine" : "all");
 
 export function standing(answers: readonly (Answer | MachineAnswer)[]): Stood[] {
-  const found = new Map<string, { name: string; revision: string; kind: Kind; machines: Set<string>; direct: Set<string>; profiles: Set<string>; unread: boolean }>();
+  const found = new Map<string, { name: string; revision: string; kind: Kind; machines: Set<string>; direct: Set<string>; profiles: Map<string, Set<string>>; unread: boolean }>();
   const add = (name: string, revision: string, kind: Kind, profile: string | undefined, machines: readonly string[], unread = false) => {
-    const s = found.get(revision) ?? { name, revision, kind, machines: new Set<string>(), direct: new Set<string>(), profiles: new Set<string>(), unread: false };
+    const s = found.get(revision) ?? { name, revision, kind, machines: new Set<string>(), direct: new Set<string>(), profiles: new Map<string, Set<string>>(), unread: false };
     found.set(revision, s);
     s.unread ||= unread;
     for (const m of machines) s.machines.add(m);
     if (profile === undefined) for (const m of machines) s.direct.add(m);
-    else s.profiles.add(profile);
+    else s.profiles.set(profile, new Set([...(s.profiles.get(profile) ?? []), ...machines]));
   };
   for (const a of answers) {
     for (const line of a.settings) {

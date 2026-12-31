@@ -23,11 +23,12 @@ type Revision = S["FragmentRevisionBody"];
 // The first server revision that attaches and detaches a fragment.
 const ATTACH_REVISION = 65;
 const PLACES = ["all", "controlplane", "worker"] as const;
-const PEOPLE = { controlplane: "control planes", worker: "workers" } as const;
+const PEOPLE = { controlplane: ["control plane", "control planes"], worker: ["worker", "workers"] } as const;
+const NO_ROLE = ["machine with no role", "machines with no role"] as const;
 
 const ownerWords = (cluster: string | null | undefined) => (cluster == null ? "library" : "this cluster's");
 const isItem = (c: Change) => c.act === "attach" || c.act === "detach";
-const placeTitle = (c: Change, t: Target) => (c.machine !== undefined ? ("name" in t ? t.name : "one machine") : (TITLES as Record<string, string>)[c.place] ?? shown(c.place));
+const placeTitle = (c: Change, t: Target, names?: ReadonlyMap<string, string | undefined>) => (c.machine !== undefined ? ("name" in t ? t.name : names?.get(c.machine) ?? "one machine") : (TITLES as Record<string, string>)[c.place] ?? shown(c.place));
 const and = (all: readonly string[]) => (all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`);
 
 // The page's place, as a sentence names it.
@@ -114,17 +115,28 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
     back.current = true;
     setOpened(undefined);
   };
+  // A profile that brings another version of the name to a machine of the page: the server would refuse this one.
+  const inTheWay = (name: string, revision: string): string | undefined => stood.filter((o) => o.name === name && o.revision !== revision)
+    .flatMap((o) => [...o.profiles]).find(([, at]) => page.some((m) => at.has(m)))?.[0];
+  // While the page holds a newer answer back, what is listed here may no longer stand.
+  const still = off !== undefined || !ready || editing.hold.waits;
   // What the press leaves at the machines outside the page's place, in the words of the sentence before it.
   const elsewhere = (p: Opened): string => {
-    const others = stood.filter((s) => s.name === p.name && ownerWords(bodyOf(s)?.cluster) === p.owner);
-    const ids = others.flatMap((s) => [...s.machines].filter((m) => !page.includes(m)));
-    if (ids.length === 0) return "";
-    const who = and([...new Set(ids.map((m) => PEOPLE[roles.get(m) as keyof typeof PEOPLE] ?? "machines with no role"))].sort());
-    if (p.act === "detach") return ` The ${who} keep it.`;
-    const numbers = [...new Set(others.filter((s) => [...s.machines].some((m) => !page.includes(m))).flatMap((s) => bodyOf(s)?.number ?? []))].sort((a, b) => a - b);
-    return ` The ${who} stay on version${numbers.length > 1 ? "s" : ""} ${and(numbers.map(String))}.`;
+    // Nothing is said of a version that could not be read: its owner and number are not known.
+    const outside = stood.filter((s) => s.name === p.name && bodyOf(s) !== undefined && ownerWords(bodyOf(s)!.cluster) === p.owner && [...s.machines].some((m) => !page.includes(m)));
+    const ids = new Set(outside.flatMap((s) => [...s.machines].filter((m) => !page.includes(m))));
+    if (ids.size === 0) return "";
+    const count = new Map<readonly [string, string], number>();
+    for (const m of ids) {
+      const kind = PEOPLE[roles.get(m) as keyof typeof PEOPLE] ?? NO_ROLE;
+      count.set(kind, (count.get(kind) ?? 0) + 1);
+    }
+    const who = and([...count].map(([[one, many], n]) => `${n} ${n === 1 ? one : many}`).sort());
+    if (p.act === "detach") return ` It stays on ${who}.`;
+    const numbers = [...new Set(outside.map((s) => bodyOf(s)!.number))].sort((a, b) => a - b);
+    return ` Version${numbers.length > 1 ? "s" : ""} ${and(numbers.map(String))} ${numbers.length > 1 ? "stay" : "stays"} on ${who}.`;
   };
-  const panel = (p: Opened) => <Press key={`${p.at} ${p.act}`} editing={editing} opened={p} elsewhere={elsewhere(p)} close={close} />;
+  const panel = (p: Opened) => <Press key={`${p.at} ${p.act}`} editing={editing} opened={p} elsewhere={elsewhere(p)} names={names} close={close} />;
 
   const line = ({ stood: s, here: mine, on }: Line) => {
     const body = bodyOf(s);
@@ -135,9 +147,13 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
     const direct = page.some((m) => s.direct.has(m));
     const newer = head?.revision != null && body !== undefined && head.revisionNumber! > body.number;
     // A library's older version can be attached while its name stands; the cluster's own only where it is the newest.
-    const to = !direct || s.unread || head?.revision == null || coming !== undefined ? undefined
-      : newer ? { revision: head.revision, number: head.revisionNumber! }
-        : on < page.length && body !== undefined && (head.cluster == null || head.revision === s.revision) ? { revision: s.revision, number: body.number } : undefined;
+    // Beside a waiting attach only another version than it brings is offered.
+    const wanted = !direct || s.unread || head?.revision == null ? undefined
+      : newer ? (coming?.itemRevision === head.revision ? undefined : { revision: head.revision, number: head.revisionNumber! })
+        : coming === undefined && on < page.length && body !== undefined && (head.cluster == null || head.revision === s.revision) ? { revision: s.revision, number: body.number } : undefined;
+    const barred = wanted && inTheWay(s.name, wanted.revision);
+    const to = barred === undefined ? wanted : undefined;
+    const brings = [...s.profiles].filter(([, at]) => page.some((m) => at.has(m))).map(([p]) => p);
     const takes = direct && head !== undefined && !going;
     // A fragment of one machine is on a place's page only where its text cannot be read: it is named by its machines.
     const stands = s.kind === "all" ? TITLES.all
@@ -149,13 +165,15 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
           <span className="what"><b>{shown(s.name)}</b>{body === undefined ? " · its version could not be read" : ` · version ${body.number} · ${ownerWords(body.cluster)}`}{on < page.length && ` · on ${on} of ${page.length} machines`}{!mine && ` · stands at ${stands}`}</span>
           {opened?.at !== s.revision && author && head !== undefined && (to !== undefined || takes) && (
             <span className="acts">
-              {to !== undefined && <button type="button" className="outline" aria-label={`Attach ${label}, version ${to.number}`} disabled={off !== undefined || !ready} onClick={() => open(s.revision, "attach", head, to)}>Attach</button>}
-              {takes && <button type="button" className="outline" aria-label={`Detach ${label}`} disabled={off !== undefined || !ready} onClick={() => open(s.revision, "detach", head)}>Detach</button>}
+              {to !== undefined && <button type="button" className="outline" aria-label={`Attach ${label}, version ${to.number}`} disabled={still} onClick={() => open(s.revision, "attach", head, to)}>Attach</button>}
+              {takes && <button type="button" className="outline" aria-label={`Detach ${label}`} disabled={still} onClick={() => open(s.revision, "detach", head)}>Detach</button>}
             </span>
           )}
         </div>
-        {s.profiles.size > 0 && <p>{[...s.profiles].map((p) => `Profile ${shown(p)}`).join(", ")} brings it{direct ? " to some of them" : ""}.</p>}
-        {newer && direct && coming === undefined && <p>Newer: version {head.revisionNumber}</p>}
+        {brings.length > 0 && <p>{brings.map((p) => `Profile ${shown(p)}`).join(", ")} brings it{direct ? " to some of them" : ""}.</p>}
+        {s.unread && brings.length === 0 && <p>Whether a profile brings it cannot be read. Detach takes away only a copy attached by itself.</p>}
+        {newer && direct && coming?.itemRevision !== head.revision &&<p>Newer: version {head.revisionNumber}</p>}
+        {barred !== undefined && <p>Version {wanted!.number} cannot be attached here: profile {shown(barred)} brings another one.</p>}
         {coming !== undefined && <p>A change waits: version {coming.itemRevisionNumber} comes to {placeWords(target)}.</p>}
         {going && <p>A change waits: it goes from {placeWords(target)}.</p>}
         {opened?.at === s.revision && panel(opened)}
@@ -181,7 +199,7 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
       {machine === undefined && <p className="muted">A fragment that stands at one machine only is listed on that machine's page.</p>}
       {listPending}
       {author && list.kind === "ok" && (finding === undefined
-        ? <p className="acts"><button type="button" className="outline" disabled={off !== undefined || !ready} onClick={() => setFinding("")}>Attach a fragment</button></p>
+        ? <p className="acts"><button type="button" className="outline" disabled={still} onClick={() => setFinding("")}>Attach a fragment</button></p>
         : (
           <div className="finding">
             <label>Find a fragment<input type="search" autoFocus value={finding} onChange={(e) => setFinding(e.target.value)} /></label>
@@ -189,12 +207,14 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
             <ul className="hits">
               {found.map((f) => {
                 const at = `hit ${f.id}`;
-                const coming = waiting(f.id).find((c) => c.act === "attach");
+                const coming = waiting(f.id).find((c) => c.act === "attach" && c.itemRevision === f.revision);
+                const barred = inTheWay(f.name, f.revision!);
                 const words = `${shown(f.name)} · ${ownerWords(f.cluster)} · version ${f.revisionNumber}`;
                 return (
                   <li key={f.id}>
                     {opened?.at === at ? panel(opened) : coming !== undefined ? <p>{shown(f.name)} · {ownerWords(f.cluster)} · version {coming.itemRevisionNumber} waits here.</p>
-                      : <button type="button" className="outline hit" disabled={off !== undefined || !ready} onClick={() => open(at, "attach", f, { revision: f.revision!, number: f.revisionNumber! })}>{words}</button>}
+                      : barred !== undefined ? <p>{words} cannot be attached here: profile {shown(barred)} brings another one.</p>
+                      : <button type="button" className="outline hit" disabled={still} onClick={() => open(at, "attach", f, { revision: f.revision!, number: f.revisionNumber! })}>{words}</button>}
                   </li>
                 );
               })}
@@ -207,7 +227,7 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
 }
 
 // What one press does, said before it, then the press and what became of it.
-function Press({ editing, opened: p, elsewhere, close }: { editing: Editing; opened: Opened; elsewhere: string; close: () => void }) {
+function Press({ editing, opened: p, elsewhere, names, close }: { editing: Editing; opened: Opened; elsewhere: string; names: ReadonlyMap<string, string | undefined>; close: () => void }) {
   const { cluster, target, changes, off, ready, reading, gone } = editing;
   const writes = useWrites()!;
   const owners = useOwners(changes);
@@ -241,7 +261,7 @@ function Press({ editing, opened: p, elsewhere, close }: { editing: Editing; ope
     },
   });
   const undo = (change: Change) => {
-    setUndone({ change, label: `${what(change, owners(change))}, ${placeTitle(change, target)}` });
+    setUndone({ change, label: `${what(change, owners(change))}, ${placeTitle(change, target, names)}` });
     sendUndo(undoSpec(cluster, change, () => editing.removed(change.id), () => editing.reload()));
   };
   const now = changes.find((c) => c.id === undone?.change.id);
@@ -264,8 +284,8 @@ function Press({ editing, opened: p, elsewhere, close }: { editing: Editing; ope
           if (reading || !ready) return <Status role="alert">Not changed: the changes that wait were not as shown.</Status>;
           return other === undefined ? <Status role="alert">Not changed: a change that waits was in the way. Press again.</Status> : (
             <>
-              <Status role="alert">Not changed: a change that waits is in the way: {what(other, owners(other))}, at {placeTitle(other, target)}. Undo it first.</Status>
-              <p><button type="button" className="outline" aria-label={`Undo ${what(other, owners(other))}, ${placeTitle(other, target)}`} disabled={off !== undefined || undoing} onClick={() => undo(other)}>Undo that change</button></p>
+              <Status role="alert">Not changed: a change that waits is in the way: {what(other, owners(other))}, at {placeTitle(other, target, names)}. Undo it first.</Status>
+              <p><button type="button" className="outline" aria-label={`Undo ${what(other, owners(other))}, ${placeTitle(other, target, names)}`} disabled={off !== undefined || undoing} onClick={() => undo(other)}>Undo that change</button></p>
             </>
           );
         }
@@ -288,7 +308,7 @@ function Press({ editing, opened: p, elsewhere, close }: { editing: Editing; ope
     <div className="press">
       <p>{sentences}</p>
       <p className="acts">
-        <button type="button" disabled={off !== undefined || !ready || reading || sending || undoing} onClick={write}>{verb}</button>
+        <button type="button" disabled={off !== undefined || !ready || reading || sending || undoing || editing.hold.waits} onClick={write}>{verb}</button>
         <button type="button" className="outline" autoFocus disabled={sending} onClick={close}>Cancel</button>
       </p>
       <div data-testid="attach-answer">

@@ -1064,9 +1064,11 @@ ginsys/bronzeward#1731), reached from the cluster's page.
   reads, each fragment version that stands at the page's place and then **From other places**, with its version, `library` or
   `this cluster's`, on how many of the place's machines, and a newer version where one is. **Attach a fragment** finds one by
   part of its name. **Attach** and **Detach** (`author`) first say what the press does at the page's place and what stays at
-  others, then write with one press. A waiting row is said in the line and listed under **Waits here** and in the table above,
-  with the fragment's name, version and owner. A fragment that gives no setting is not listed, and one for a single machine only
-  on that machine's page. Where a place cannot be read, the fragments that the server names are listed with **Detach**.
+  others, then write with one press. Another version than a profile brings to a machine of the place is not offered, and the
+  presses are off while the page holds a newer answer back. A waiting row is said in the line and listed under **Waits here**
+  and in the table above, with the fragment's name and owner, and an attach with its version. A fragment that gives no setting
+  is not listed, and one for a single machine only on that machine's page. Where a place cannot be read, the fragments that
+  the server names are listed with **Detach**, one for a single machine among them.
 - **Not built:** saving a change, and attaching or detaching a profile.
 
 ## 6. No machine-made identifier is shown
