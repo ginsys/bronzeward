@@ -929,7 +929,7 @@ func TestComparisonReaders(t *testing.T) {
 	e.grant("h-viewer", auth.Author, elsewhere)
 	e.row("", "set", "", "/machine/env/BW_OWN", "typed")
 	const (
-		full     = "blocked changes compared machine refused release settings"
+		full     = "blocked changes compared machine refused release settings warnings"
 		withheld = "changes machine release settings withheld"
 	)
 	expect := func(when string, want map[string]string) {
@@ -980,7 +980,7 @@ func TestComparisonNoValidation(t *testing.T) {
 	e := newComparisonEnv(t, comparisonImport(t, "a"), comparisonFragment(), "")
 	e.row("all", "set", "", "/cluster/network/dnsDomain", "not a domain")
 	raw, b := e.compare(e.human("h-author"))
-	if !*b.Compared || len(b.Blocked) != 0 || memberNames(t, []byte(raw)) != "blocked changes compared machine refused release settings" {
+	if !*b.Compared || len(b.Blocked) != 0 || memberNames(t, []byte(raw)) != "blocked changes compared machine refused release settings warnings" {
 		t.Errorf("%q %v %v", memberNames(t, []byte(raw)), *b.Compared, b.Blocked)
 	}
 }

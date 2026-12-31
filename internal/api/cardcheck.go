@@ -9,7 +9,6 @@ import (
 
 	talos "github.com/siderolabs/talos/pkg/machinery/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
-	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 	"github.com/siderolabs/talos/pkg/machinery/resources/network"
 	"go.yaml.in/yaml/v3"
@@ -174,10 +173,12 @@ func routeTable(r config.NetworkRouteConfig) nethelpers.RoutingTable {
 	return nethelpers.TableMain
 }
 
-// composedMachine is what a machine gets, as text and as Talos loads it.
+// composedMachine is what a machine gets, as text and as Talos loads it. config holds a made-up text in the
+// place of each secret, where hides says so.
 type composedMachine struct {
 	text   []byte
 	config talos.Provider
+	hides  func(string) bool
 }
 
 // machineGets composes texts by the place rules. refused are the settings that the rules refuse, which
@@ -206,8 +207,8 @@ func composedBy(p *compile.Preview, parts []compile.Part) (out composedMachine, 
 	if err != nil {
 		return out, false
 	}
-	out.text = composed.Text.Documents()
-	out.config, err = configloader.NewFromBytes(out.text)
+	out.text, out.hides = composed.Text.Documents(), composed.Hides
+	out.config, err = composed.Config()
 	return out, err == nil
 }
 

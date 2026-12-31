@@ -2590,7 +2590,8 @@ setting, what happens to it, the value where the person may read it, who wrote i
 `author`. The page says that what a person changes in a draft is not listed there. Below the list it shows what each
 machine would get with these changes (`web/src/comparison.tsx`, API revision 62): setting by setting, today's value
 and the new one, each with the text that gives it, what cannot be compared or saved, with the reason, and the
-server's warnings, which a machine's line counts and which open that machine
+server's warnings, which a machine's line counts. The page opens the first machine that the changes are known to
+do something to, or that has a warning
 ([persistence and API §3.7](persistence-api.md#the-comparison)). The page **Configuration**
 writes such a change beside the setting it shows (`web/src/change-form.tsx`, API revision 58), and for a
 setting that it does not show, under **Add a setting** (`web/src/add-setting.tsx`). Its **Fragments here**

@@ -11,7 +11,7 @@ import { machineConfigurationPath, Refused, roleWords, shown, Source, Value, typ
 import { Ref, useEachAgain, useReads } from "./list.tsx";
 import { byName } from "./machine-name.ts";
 import { type Machine, machineText, sharedAddresses } from "./machines.tsx";
-import { safeSentence } from "./safe.ts";
+import { safeSentence, safeWhole } from "./safe.ts";
 import { useServerRevision } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
 
@@ -131,7 +131,7 @@ function One({ cluster, answer: a, changes, placeOf }: { cluster: string; answer
       <ReleaseSaid release={a.release} />
       {a.machine.role === null && a.changes.some((c) => !c.reaches) && <p>{NO_ROLE}</p>}
       {a.withheld && <p>You may not read this machine's own settings, so it is not compared for you.</p>}
-      {(a.warnings ?? []).map((w, i) => <Status key={i}>Warning: {safeSentence(w.message)}</Status>)}
+      {(a.warnings ?? []).map((w, i) => <Status key={i}>Warning: {safeWhole(w.message)}</Status>)}
       {(a.blocked ?? []).map((b, i) => {
         const named = b.change === undefined ? undefined : change(b.change);
         // A change that does not fit and is named says the whole of it: the server's message would say it twice more.

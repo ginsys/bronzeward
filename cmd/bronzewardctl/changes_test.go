@@ -474,7 +474,7 @@ func TestChangesShowLines(t *testing.T) {
 	setting := func(changed, decided string) string {
 		return `{"document":"","pointer":"/a","changes":["chg_a"],"changed":` + changed + `,"would":{"decidedBy":"` + decided + `"}}`
 	}
-	warning := `{"kind":"no-address","message":"m","standsToday":false,"settings":[],"changes":[]}`
+	warning := `{"kind":"no-address","message":"m"}`
 	for _, x := range []struct{ name, role, rest, reaches, want string }{
 		{"nothing changes", `"worker"`, `"compared":true,"settings":[]`, "true", "w-1: Nothing changes"},
 		{"no warning", `"worker"`, `"compared":true,"settings":[],"warnings":[]`, "true", "w-1: Nothing changes"},
@@ -597,7 +597,7 @@ func TestChangesShowMachine(t *testing.T) {
 		`"stored":{"decidedBy":"place","value":"110","from":` + side("all", "110", "") + `},` +
 		`"would":{"decidedBy":"place","value":"120","from":` + side("worker", "120", `,"waiting":true`) + `,"beats":[` + side("all", "110", "") + `]}}],` +
 		`"blocked":[{"kind":"does-not-fit","message":"why it does not fit","change":"chg_a"}],` +
-		`"warnings":[{"kind":"no-address","message":"No card gets an address.","standsToday":false,"settings":[],"changes":["chg_a"]}]`
+		`"warnings":[{"kind":"no-address","message":"No card gets an address."}]`
 	a := changesAnswers(setRow)
 	a["GET "+comparePath] = answered("mch_w", `"worker"`, settings, "chg_a:7:true")
 	changesServer(t, 62, a, "")

@@ -1014,3 +1014,22 @@ func TestItemTwoRowsDirectUpdate(t *testing.T) {
 		t.Errorf("blocked names %v; want %v and %v", named, own, shared)
 	}
 }
+
+// §3.7: the warnings read what the comparison shows, also where an attachment is blocked: a card's route
+// that stands in the shown result is warned of, and one that does not is not.
+func TestItemBlockedWarns(t *testing.T) {
+	e := newItemEnv(t)
+	other := e.item(true, "net", "cluster", gateway("eth1", ""))
+	pinned := e.revision(true, "net", "cluster", gateway("eth0", ""))
+	e.stored(attach("worker", other))
+	e.adoptedSharedProfile("base", pinned)
+	e.assign([]string{"base"})
+	b := e.waiting()
+	shown := slices.ContainsFunc(b.Settings, func(s comparisonSetting) bool {
+		return s.Document == "LinkConfig/eth1" && s.Pointer == "/routes" && s.Would != nil
+	})
+	if len(b.Blocked) == 0 || shown != (len(b.Warnings) == 1) {
+		t.Errorf("shown %v, warned %q, blocked %+v", shown, warned(b), b.Blocked)
+	}
+	t.Logf("the blocked route is shown: %v", shown)
+}

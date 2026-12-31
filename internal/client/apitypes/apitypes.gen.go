@@ -3245,18 +3245,10 @@ type ComparisonValueDecidedBy string
 
 // ComparisonWarning defines model for ComparisonWarning.
 type ComparisonWarning struct {
-	// Changes The waiting changes that touch one of those settings.
-	Changes []string              `json:"changes"`
-	Kind    ComparisonWarningKind `json:"kind"`
+	Kind ComparisonWarningKind `json:"kind"`
 
 	// Message The sentences that a client shows.
 	Message string `json:"message"`
-
-	// Settings The settings of this answer that the warning reads.
-	Settings []ConfigurationKey `json:"settings"`
-
-	// StandsToday The settings without the waiting changes warn the same.
-	StandsToday bool `json:"standsToday"`
 }
 
 // ComparisonWarningKind defines model for ComparisonWarning.Kind.

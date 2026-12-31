@@ -113,13 +113,18 @@ const one = async (a: Comparison, items = [change("chg_1")]) => {
   return entry("w1").textContent!;
 };
 
-const warning = (message: string) => ({ kind: "no-address", message, standsToday: false, settings: [], changes: [] });
+const warning = (message: string) => ({ kind: "no-address", message });
 
 describe("warnings", () => {
   test("the server's sentence is shown, and the machine's line counts it", async () => {
     const t = await one(answer("mch_w1", { settings: [takes], warnings: [warning("No card gets an address.")] }));
     expect(summaries()).toEqual(["w1 1 setting changes · 1 warning"]);
     expect(t).toContain("Warning: No card gets an address.");
+  });
+
+  test("a long sentence is shown whole, so that what to do stays", async () => {
+    const t = await one(answer("mch_w1", { warnings: [warning(`Cards ${"eth0, ".repeat(300)}eth1. Take one away.`)] }));
+    expect(t).toContain("eth1. Take one away.");
   });
 
   test("two are counted, also where no change reaches the machine", async () => {

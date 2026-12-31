@@ -1,14 +1,21 @@
 package api
 
 import (
+	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
+	"github.com/siderolabs/talos/pkg/machinery/config/machine"
 	"github.com/siderolabs/talos/pkg/machinery/config/validation"
+	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 
+	"github.com/ginsys/bronzeward/internal/compile"
+	"github.com/ginsys/bronzeward/internal/ingest"
 	"github.com/ginsys/bronzeward/internal/places"
+	"github.com/ginsys/bronzeward/internal/provider"
 )
 
 // The warnings of the comparison (persistence-api.md §3.7).
@@ -74,6 +81,14 @@ func TestComparisonWarnsOfTwoGateways(t *testing.T) {
 			[]string{"two-default-gateways: Two cards have a default gateway of the same priority (IPv4): " +
 				"entry 1 of the old list and entry 2 of the old list. Only one is used. Take one away or give one another metric." + todaySaid}},
 		"nothing configured": {"", nil},
+		"a selector after an ignored card": {cards("{interface: eth2, ignore: true}",
+			"{deviceSelector: {busPath: \"0*\"}, routes: [{gateway: 192.0.2.1}]}",
+			"{deviceSelector: {busPath: \"1*\"}, routes: [{gateway: 192.0.2.2}]}"),
+			[]string{"two-default-gateways: Two cards have a default gateway of the same priority (IPv4): " +
+				"entry 2 of the old list and entry 3 of the old list. Only one is used. Take one away or give one another metric." + todaySaid}},
+		"a VLAN of a long name": {cards("{interface: enp0s31f6abc, vlans: [{vlanId: 5, routes: [{gateway: 192.0.2.1}]}]}") + "---\n" + gateway("eth1", ""),
+			[]string{strings.Replace(twoGatewaysSaid, "eth0 and eth1", nethelpers.VLANLinkName("enp0s31f6abc", 5)+" and eth1", 1) +
+				todaySaid}},
 	}
 	for name, c := range cases {
 		_, b := comparedUnit(t, storedShape{extra: c.extra})
@@ -109,7 +124,7 @@ func (containerMode) String() string        { return "metal" }
 func (containerMode) RequiresInstall() bool { return true }
 func (containerMode) InContainer() bool     { return false }
 
-// A warning that a waiting change brings names that change and the settings, and does not stand today.
+// A warning that a waiting change brings does not stand today.
 func TestComparisonWarnsOfAChange(t *testing.T) {
 	stored := gateway("eth0", "") + "---\n" + link("eth1", "addresses: [{address: 198.51.100.10/24}]\n")
 	row := waitingRow{id: "r", place: "machine", act: "set", card: "eth1", key: places.CardList,
@@ -118,26 +133,100 @@ func TestComparisonWarnsOfAChange(t *testing.T) {
 	if got := warned(b); !slices.Equal(got, []string{twoGatewaysSaid}) {
 		t.Fatalf("%q %v", got, b.Blocked)
 	}
-	w := b.Warnings[0]
-	want := []configurationKey{{Document: "LinkConfig/eth0", Pointer: "/routes"}, {Document: "LinkConfig/eth1", Pointer: "/routes"}}
-	if w.StandsToday || !slices.Equal(w.Changes, []string{"r"}) || !slices.Equal(w.Settings, want) {
-		t.Errorf("%+v", w)
-	}
+}
 
-	row = waitingRow{id: "r", place: "machine", act: "set",
-		key: places.Key{Document: "KubeletConfig", Pointer: "/config/evictionHard/memory.available"}, text: "1Gi"}
-	_, b = comparedUnit(t, storedShape{}, row)
-	want = []configurationKey{{Document: "KubeletConfig", Pointer: "/config/evictionHard/memory.available"}}
-	if len(b.Warnings) != 1 || !slices.Equal(b.Warnings[0].Changes, []string{"r"}) || !slices.Equal(b.Warnings[0].Settings, want) {
-		t.Errorf("%+v %v", b.Warnings, b.Blocked)
+// warnedBetween is the warnings where today's texts give today and the changed ones would.
+func warnedBetween(t *testing.T, today, would string) []string {
+	t.Helper()
+	base := shapeBase(t, "v1.14", machine.TypeWorker)
+	composed := func(extra string) compile.Composed {
+		var p compile.Preview
+		c, err := p.Compose([]compile.Part{{Text: storedAs(t, base)}, {Text: storedAs(t, extra)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
 	}
+	after := composed(would)
+	decided, err := places.Decide(places.Machine{Name: "m", Role: "worker"}, nil, []places.Text{{Body: after.Text, Keys: after.Keys}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b comparisonBody
+	b.warn(composed(today), decided.Lift())
+	return warned(b)
+}
 
-	row = waitingRow{id: "r", place: "machine", act: "set", card: "eth0", key: places.CardList,
-		text: `{"addresses":[],"gateways":[],"dhcp":false}`}
-	_, b = comparedUnit(t, storedShape{extra: link("eth0", "addresses: [{address: 192.0.2.10/24}]\n")}, row)
-	want = []configurationKey{{Document: "LinkConfig/eth0", Pointer: "/addresses"}}
-	if len(b.Warnings) != 1 || !slices.Equal(b.Warnings[0].Changes, []string{"r"}) || !slices.Equal(b.Warnings[0].Settings, want) {
-		t.Errorf("%+v %v", b.Warnings, b.Blocked)
+// Two collisions say one sentence, which stands today only where both did.
+func TestComparisonWarnsOfASecondCollision(t *testing.T) {
+	both := func(more string) string {
+		one := func(name string) string {
+			return link(name, "addresses: [{address: 192.0.2.10/24}]\nroutes:\n  - {gateway: 192.0.2.1, metric: 100}\n"+more)
+		}
+		return one("eth0") + "---\n" + one("eth1")
+	}
+	second := "  - {gateway: 192.0.2.2, metric: 200}\n"
+	if got := warnedBetween(t, both(""), both(second)); !slices.Equal(got, []string{twoGatewaysSaid}) {
+		t.Errorf("a collision comes: %q", got)
+	}
+	if got := warnedBetween(t, both(second), both(second)); !slices.Equal(got, []string{twoGatewaysSaid + todaySaid}) {
+		t.Errorf("both stand: %q", got)
+	}
+}
+
+var caKey = regexp.MustCompile(`(ca:\n\s+crt: \S+\n\s+key: )\S+`)
+
+// referred is a comparison of a control plane whose CA keys are references, as an imported one is, with each
+// value that put names standing as a reference too.
+func referred(t *testing.T, s storedShape, put map[string]string) (string, comparisonBody) {
+	t.Helper()
+	m := s.build(t, shapeBase(t, "v1.14", machine.TypeControlPlane))
+	src := m.sources["ibr"]
+	if n := len(caKey.FindAllString(src.document, -1)); n < 2 {
+		t.Fatalf("%d CA keys", n)
+	}
+	src.declarations, src.generations = ingest.Declarations{References: map[string]ingest.Reference{}}, map[string]string{}
+	refer := func(name string, kind provider.Kind) string {
+		r := ingest.Reference{Kind: kind}
+		if kind != provider.KindCAKey { // the CA key's reference has no version
+			r.Version = 1
+		}
+		src.declarations.References[name], src.generations[name] = r, "gen/"+name
+		return "!bwref " + name
+	}
+	// The first is machine.ca.key, where the CA key's own reference stands.
+	n := 0
+	src.document = caKey.ReplaceAllStringFunc(src.document, func(at string) string {
+		before := caKey.FindStringSubmatch(at)[1]
+		if n++; n == 1 {
+			return before + refer(ingest.CAKeyName, provider.KindCAKey)
+		}
+		return before + refer(fmt.Sprintf("lab/ca-%d", n), provider.KindString)
+	})
+	for value, name := range put {
+		src.document = strings.ReplaceAll(src.document, value, refer(name, provider.KindString))
+	}
+	m.sources["ibr"] = src
+	b := comparisonBody{Settings: []comparisonSetting{}, Blocked: []comparisonBlocked{}, Compared: new(bool)}
+	if err := b.compare(m, "v1.14", nil, waitingItems{}, noReferences); err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(warned(b), "\n"), b
+}
+
+// The warnings read a text that holds references, and no message holds what stands for one.
+func TestComparisonWarnsWithReferences(t *testing.T) {
+	two := gateway("eth0", "") + "---\n" + gateway("eth1", "")
+	raw, b := referred(t, storedShape{extra: two}, nil)
+	if !*b.Compared || raw != twoGatewaysSaid+todaySaid {
+		t.Errorf("secret keys: compared %v %q %q", *b.Compared, b.Reason, raw)
+	}
+	raw, b = referred(t, storedShape{extra: cards("{interface: cardx, routes: [{gateway: 192.0.2.1}]}",
+		"{interface: eth1, routes: [{gateway: 192.0.2.2}]}")}, map[string]string{"cardx": "lab/card"})
+	want := "two-default-gateways: Two cards have a default gateway of the same priority (IPv4). " +
+		"Only one is used. Take one away or give one another metric." + todaySaid
+	if !*b.Compared || raw != want {
+		t.Errorf("a card named by a secret: compared %v %q %q", *b.Compared, b.Reason, raw)
 	}
 }
 
@@ -150,6 +239,10 @@ func TestComparisonWarnsOfEvictionLimits(t *testing.T) {
 	said := func(verb, missing string) string {
 		return "eviction-limits: This list of eviction limits " + verb + " others off: " + missing +
 			". Add them, or set mergeDefaultEvictionSettings to true." + todaySaid
+	}
+	argued := func(missing string) string {
+		return "eviction-limits: This list of eviction limits may switch others off: " + missing +
+			". Add them to the eviction-hard argument of the kubelet." + todaySaid
 	}
 	const four = "nodefs.available, nodefs.inodesFree, imagefs.available, imagefs.inodesFree"
 	image := "image: ghcr.io/siderolabs/kubelet:v1.38.0\n"
@@ -164,7 +257,9 @@ func TestComparisonWarnsOfEvictionLimits(t *testing.T) {
 		"an empty list":               {kubelet("config:\n  evictionHard: {}\n"), nil},
 		"none":                        {"", nil},
 		"the version it was read in":  {limits("") + image, []string{said("switches", four)}},
-		"the argument of the kubelet": {kubelet("extraArgs:\n  eviction-hard: \"memory.available<1Gi\"\n" + image), []string{said("may switch", four)}},
+		"the argument of the kubelet": {kubelet("extraArgs:\n  eviction-hard: \"memory.available<1Gi\"\n" + image), []string{argued(four)}},
+		"the argument over a merge": {kubelet("extraArgs:\n  eviction-hard: \"memory.available<1Gi\"\nconfig:\n  mergeDefaultEvictionSettings: true\n"),
+			[]string{argued(four)}},
 	}
 	for name, c := range cases {
 		_, b := comparedUnit(t, storedShape{extra: c.extra})
@@ -237,6 +332,9 @@ func TestAddressed(t *testing.T) {
 		"a VLAN of the old list":              {cards("{interface: eth0, vlans: [{vlanId: 5, addresses: [192.0.2.10/24]}]}") + "---\n" + link("eth1", "mtu: 1400\n"), true},
 		"an ignored card":                     {cards("{interface: eth0, ignore: true, addresses: [192.0.2.10/24]}") + "---\n" + link("eth1", "mtu: 1400\n"), false},
 		"a dummy of the old list":             {cards("{interface: dummy0, dummy: true, addresses: [192.0.2.10/24]}") + "---\n" + link("eth1", "mtu: 1400\n"), false},
+		"DHCP on lo":                          {yamlDoc("DHCPv4Config", "name: lo\n"), false},
+		"DHCP on a dummy card":                {yamlDoc("DummyLinkConfig", "name: dummy0\n") + "---\n" + yamlDoc("DHCPv4Config", "name: dummy0\n"), false},
+		"DHCP on a dummy of the old list":     {cards("{interface: dummy0, dummy: true}") + "---\n" + yamlDoc("DHCPv4Config", "name: dummy0\n"), false},
 	}
 	for name, c := range cases {
 		cfg, err := configloader.NewFromBytes([]byte(c.text))
@@ -245,6 +343,21 @@ func TestAddressed(t *testing.T) {
 		}
 		if got := addressed(cfg); got != c.want {
 			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
+// An argument that names no limit switches all five off where Talos passes it: an empty item of a list is a
+// flag with no value, an empty scalar is no flag (machinery meta.Args.ToMap). The comparison reads no empty
+// value, so the configuration is given to the check as Talos loads it.
+func TestEvictionLimitsOfAnEmptyArgument(t *testing.T) {
+	for value, want := range map[string]int{`[""]`: 1, `""`: 0} {
+		cfg, err := configloader.NewFromBytes([]byte(yamlDoc("KubeletConfig", "extraArgs:\n  eviction-hard: "+value+"\n")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := evictionFindings(cfg); len(got) != want || want == 1 && !strings.Contains(got[0].message, "memory.available, nodefs.available") {
+			t.Errorf("%s: %+v", value, got)
 		}
 	}
 }
