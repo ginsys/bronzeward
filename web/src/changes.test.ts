@@ -155,13 +155,25 @@ describe("the list", () => {
       "machine.kubelet extraArgs.max-pods | Set to 110",
       "KubeNodeConfig labels.tier | Removes this place's own setting",
       "machine.sysctls b | Left out here",
-      "none | Attaches a fragment",
-      "none | Detaches a profile",
+      "Fragment | Attaches it",
+      "Profile | Detaches it",
       "machine.sysctls c | A change this page cannot describe",
     ]));
     expect(box.innerHTML).not.toMatch(/frg_one|prf_one|chg_/);
     expect(rows()[0]!.textContent).toContain("Anna Example");
     expect(rows()[0]!.textContent).toContain(when(AT));
+  });
+
+  test("a row of an attach or a detach names the fragment, its version and whose it is", async () => {
+    const item = { value: undefined, document: undefined, pointer: undefined };
+    serve([
+      change("chg_1", { ...item, act: "attach", fragment: "frg_one", itemName: "time", itemRevision: "frv_t4", itemRevisionNumber: 4 }),
+      change("chg_2", { ...item, place: "worker", act: "detach", fragment: "frg_two", itemName: "disks" }),
+    ]);
+    served["/fragments"] = { items: [{ id: "frg_one", name: "time", cluster: null }, { id: "frg_two", name: "disks", cluster: CL }] };
+    await mount();
+    expect(cells()).toEqual([["Fragment time", "Attaches version 4 (library)"], ["Fragment disks", "Detaches it (this cluster's)"]]);
+    expect(undo(0).getAttribute("aria-label")).toBe('Undo the change "Attaches fragment time version 4 (library)", All machines');
   });
 
   test("a set without a value says it is not shown to you, and a value reaches no address and no storage", async () => {

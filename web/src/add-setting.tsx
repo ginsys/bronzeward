@@ -3,6 +3,7 @@
 // page names stands above the settings. A typed value or name goes to the write and nowhere else.
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useItemWaits } from "./attach.tsx";
 import { Changeable, type Editing, here, type Target, useChanging } from "./change-form.tsx";
 import { type Named, type Row, settingWords, sheets } from "./configuration-rows.ts";
 import { firstLine } from "./config-tree.ts";
@@ -269,6 +270,7 @@ export function Waiting({ onPage, wider, contract }: { onPage: ReadonlySet<strin
   const all = useSettings(contract, editing?.schema)?.all;
   // A line that the person acted on stays, with what it says, after its change is gone.
   const [kept, setKept] = useState<ReadonlyMap<string, Waits>>(new Map());
+  const items = useItemWaits(wider);
   if (editing === undefined) return null;
   const lines = new Map(kept);
   for (const c of editing.changes) {
@@ -280,10 +282,11 @@ export function Waiting({ onPage, wider, contract }: { onPage: ReadonlySet<strin
   const own = (r: Waits) => JSON.stringify(r.at) === JSON.stringify(editing.target);
   // This place's own line stands before a wider one of the same setting, so that Go to it opens what can be changed.
   const rows = [...lines.values()].filter((r) => !onPage.has(settingWords(r.document, r.pointer))).sort((a, b) => Number(own(b)) - Number(own(a)));
-  if (rows.length === 0) return null;
+  if (rows.length === 0 && items === null) return null;
   return (
     <section className="waits-here" aria-label="Waits here">
       <h3>Waits here</h3>
+      {items}
       {sheets(rows, editing.schema).map((g) => (
         <div className="sheet-group" key={g.group}>
           <h4>{g.group}</h4>

@@ -5,6 +5,7 @@
 
 import { Fragment, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { AddSetting, Waiting } from "./add-setting.tsx";
+import { Fragments } from "./attach.tsx";
 import type { components } from "./api/v1";
 import { Changing, RowChange } from "./change-form.tsx";
 import { type Answer, type Group, type MachineAnswer, type Named, type Outcome, placeRows, type Row, type Said, settingWords, sheets, widerRows } from "./configuration-rows.ts";
@@ -186,6 +187,7 @@ function PlaceItem({ cluster, place }: { cluster: string; place: Place }) {
           <Unread answer={here} what="What stands here" view={view} />
           <Refused answer={here} view={view} />
           <AddSetting onPage={onPage} contract={c.kind === "ok" ? c.data.contract : ""} />
+          <Fragments />
           <Waiting onPage={onPage} wider={place === "all" ? [] : [{ place: "all" }]} contract={c.kind === "ok" ? c.data.contract : ""} />
           {here.readable && (
             <section className="near" aria-label={place === "all" ? "For all machines" : `Only for ${TITLES[place]}`}>

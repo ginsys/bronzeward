@@ -4,6 +4,7 @@
 import type { components } from "./api/v1";
 import { settingName } from "./configuration-rows.ts";
 import { byName } from "./machine-name.ts";
+import { safeWord } from "./safe.ts";
 
 export type Change = components["schemas"]["ChangeBody"];
 
@@ -33,17 +34,30 @@ export function cardSets(c: Change): readonly string[] | undefined {
   return [...at, ...(c.gateways ?? []).map((g) => `gateway ${g}`), `DHCP ${c.dhcp ? "on" : "off"}`];
 }
 
-// What happens to the setting; a `set` is said by the page, with its value.
-export function what(c: Change): string {
-  const taken = c.fragment !== undefined ? "a fragment" : "a profile";
+// What happens to the setting; a `set` is said by the page, with its value. `owner` says whose the attached or detached
+// item is, where the page knows it.
+export function what(c: Change, owner?: string): string {
+  const kind = c.fragment !== undefined ? "fragment" : "profile";
+  const taken = c.itemName === undefined ? `a ${kind}` : `${kind} ${safeWord(c.itemName)}`;
+  const version = c.itemRevisionNumber === undefined ? "" : ` version ${c.itemRevisionNumber}`;
+  const whose = owner === undefined ? "" : ` (${owner})`;
   switch (c.act) {
     // Not "uses the wider value": a setting only this place says is absent afterwards, and a library item here may count.
     case "unset": return "Removes this place's own setting";
     case "leave-out": return "Left out here";
-    case "attach": return `Attaches ${taken}`;
-    case "detach": return `Detaches ${taken}`;
+    case "attach": return `Attaches ${taken}${version}${whose}`;
+    case "detach": return `Detaches ${taken}${whose}`;
     default: return "A change this page cannot describe";
   }
+}
+
+// An attach or a detach in the two columns of the table: what it is of, and what happens to that. Undefined for another act.
+export function itemCells(c: Change, owner?: string): readonly [string, string] | undefined {
+  if (c.act !== "attach" && c.act !== "detach") return undefined;
+  const kind = c.fragment !== undefined ? "Fragment" : "Profile";
+  const version = c.itemRevisionNumber === undefined ? " it" : ` version ${c.itemRevisionNumber}`;
+  const whose = owner === undefined ? "" : ` (${owner})`;
+  return [c.itemName === undefined ? kind : `${kind} ${safeWord(c.itemName)}`, `${c.act === "attach" ? `Attaches${version}` : "Detaches it"}${whose}`];
 }
 
 const WIDER_FIRST: readonly string[] = ["all", "controlplane", "worker", "machine"];

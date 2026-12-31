@@ -4,15 +4,19 @@
 
 import { $, browser, expect } from "@wdio/globals";
 import { CONTROL, FIXTURE_PAGE } from "../auth.conf.ts";
-import { disposable, fixtureSignIn, fromTitle, measure, type Seed, tabTo, writes } from "./helpers.ts";
+import { api, disposable, fixtureSignIn, fromTitle, measure, type Seed, tabTo, writes } from "./helpers.ts";
 
 const SERVER = /^Server .+, API revision \d+$/;
 // The synthetic secret of the seeded fragment (buildHeld in internal/api).
 const HELD = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
+// The deployment that the running case signed in to.
+let deployed = "";
+
 // Signs in to the seeded deployment and stands on the list of clusters.
 async function clusters(seed: string, who = "h-all") {
   const at = await disposable(`start=normal&seed=${seed}`);
+  deployed = at;
   const res = await fetch(`${CONTROL}/seeded`);
   expect(res.status).toBe(200);
   const { cluster } = (await res.json()) as Seed;
@@ -71,7 +75,7 @@ describe("the configuration of a cluster by place (#1730)", () => {
     const seen = await measure();
     expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
     expect(seen.small).toBe(0);
-    expect(await writes()).toEqual([]); // once: both places were read and shown above, and the page has no control that writes.
+    expect(await writes()).toEqual([]); // once: both places were read and shown above, and nothing on the page was pressed.
   });
 
   it("says what cannot be read and what a publication would refuse", async function () {
@@ -121,6 +125,73 @@ describe("adding a setting on the page Configuration (#1731)", () => {
     await tabTo((f) => f.tag === "BUTTON" && f.text === "Undo", "Undo");
     await browser.keys("Enter");
     await expect($("main")).toHaveText(expect.stringContaining("No change waits in this cluster."), { wait: 30_000 });
+  });
+});
+
+describe("attaching and detaching a fragment on the page Configuration (#1731)", () => {
+  it("says what each press does, names the fragment in what waits and on Changes, and gives the way out of a refusal", async function () {
+    this.timeout(240_000);
+    await open("places");
+    // The library holds a fragment of the same name as one of the cluster's own.
+    const shared = await api(deployed, "h-publisher", "PUT", "/library/fragments/gpu", { contract: "v1.14", document: "machine:\n  nodeLabels:\n    shelf: shared\n" });
+    expect(shared.status).toBeLessThan(300);
+    const at = async (place: string) => {
+      await $("main .places > ul").$(`a*=${place}`).click();
+      await expect($("main h2")).toHaveText(`Configuration of ${place}`, { wait: 30_000 });
+      await expect($("main section.fragments li.fragment")).toExist({ wait: 30_000 });
+    };
+    await at("Workers");
+    await expect($("main section.fragments")).toHaveText(expect.stringContaining("From other places"));
+
+    // A machine's page lists what that machine has for itself, and needs no line about where else to look.
+    await $("main .places").$("a=w-2").click();
+    await expect($("main h2")).toHaveText("Configuration of w-2", { wait: 30_000 });
+    await expect($("main section.fragments")).toHaveText(expect.stringContaining("gpu"), { wait: 30_000 });
+    expect(await $("main section.fragments").getText()).not.toContain("listed on that machine's page"); // once: the list was read just above.
+    await at("Workers");
+    await expect($("main section.fragments")).toHaveText(expect.stringContaining("A fragment that stands at one machine only is listed on that machine's page."));
+
+    await $(`main button[aria-label="Detach platform (this cluster's)"]`).click();
+    await expect($("main .press")).toHaveText(expect.stringContaining("platform (this cluster's) goes from every worker, wherever it stands now. The control planes keep it."));
+    const seen = await measure();
+    expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
+    expect(seen.small).toBe(0);
+    await $("main .press").$("button=Detach").click();
+    await expect($("main .waits-here")).toHaveText(expect.stringContaining("Detaches fragment platform (this cluster's)"), { wait: 30_000 });
+
+    await $("main section.fragments").$("button=Attach a fragment").click();
+    await $("main .finding input").setValue("gp");
+    await expect($("main .finding")).toHaveText(expect.stringContaining("library"), { wait: 30_000 });
+    await $("main .finding").$("button*=this cluster's").click();
+    await expect($("main .press")).toHaveText(expect.stringContaining("gpu version 1 (this cluster's) comes to every worker."));
+    await $("main .press").$("button=Attach").click();
+    await expect($("main .waits-here")).toHaveText(expect.stringContaining("Attaches fragment gpu version 1 (this cluster's)"), { wait: 30_000 });
+
+    // The row at the workers is in the way of the same fragment at all machines.
+    await at("All machines");
+    await $(`main button[aria-label="Detach platform (this cluster's)"]`).click();
+    await $("main .press").$("button=Detach").click();
+    await expect($("main .press")).toHaveText(expect.stringContaining("Undo it first."), { wait: 30_000 });
+    await $("main .press").$("button=Undo that change").click();
+    await expect($("main .press")).toHaveText(expect.stringContaining("Undone:"), { wait: 30_000 });
+
+    await $("main").$("a*=Changes (").click();
+    await expect($("main tbody")).toHaveText(expect.stringContaining("Attaches version 1 (this cluster's)"), { wait: 30_000 });
+    await expect($("main tbody")).toHaveText(expect.stringContaining("Fragment gpu"));
+    await $("main tbody button").click();
+    await expect($("main")).toHaveText(expect.stringContaining("No change waits in this cluster."), { wait: 30_000 });
+  });
+
+  it("lists with Detach what the server names as unreadable where a place cannot be read", async function () {
+    this.timeout(120_000);
+    await open("places-unread");
+    await $("main .places > ul").$("a*=Workers").click();
+    await expect($("main section.fragments")).toHaveText(expect.stringContaining("Other fragments cannot be listed now."), { wait: 30_000 });
+    await expect($("main section.fragments")).toHaveText(expect.stringContaining("stands at w-3"));
+    expect(await $(`main button[aria-label^="Attach legacy"]`).isExisting()).toBe(false); // once: the line was read just above.
+    await $(`main button[aria-label="Detach legacy (this cluster's)"]`).click();
+    await $("main .press").$("button=Detach").click();
+    await expect($("main .waits-here")).toHaveText(expect.stringContaining("Detaches fragment legacy (this cluster's)"), { wait: 30_000 });
   });
 });
 
@@ -192,7 +263,7 @@ describe("the configuration of one machine (#1730)", () => {
     const seen = await measure();
     expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
     expect(seen.small).toBe(0);
-    expect(await writes()).toEqual([]); // once: the page was read and shown above, and it has no control that writes.
+    expect(await writes()).toEqual([]); // once: the page was read and shown above, and nothing on it was pressed.
   });
 
   it("says which setting today's order decides, and does not leave it in a closed section", async function () {
@@ -226,6 +297,6 @@ describe("the configuration of one machine (#1730)", () => {
     await expect($("main .near")).toHaveText(expect.stringContaining("not shown to you"));
     expect(await $("main .near").$$("s").length).toBe(0); // once: the section's withheld row was read just above.
     expect(await browser.getPageSource()).not.toContain(OWN_VALUE); // once: the section's withheld row was read just above.
-    expect(await writes()).toEqual([]); // once: the page was read and shown above, and it has no control that writes.
+    expect(await writes()).toEqual([]); // once: the page was read and shown above, and nothing on it was pressed.
   });
 });

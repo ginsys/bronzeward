@@ -307,6 +307,35 @@ The change now waits under **Waits here**, above the settings, with **Undo**.
 - **Waits here** also shows what somebody else added. On the page of a role or a machine, a change
   that waits at a wider place says where it waits, and offers **Undo** only.
 
+## Attach or detach a fragment
+
+Use this to give a place a [fragment](shared-fragments.md), from the library or the cluster's own, or
+to take one away. A change that you make here waits. No machine gets it yet.
+
+1. Open the cluster, press **Configuration**, then a place or a machine.
+2. Read **Fragments here**: each fragment with its version and whose it is, `library` or
+   `this cluster's`. The fragments of the page's own place stand first, the others under
+   **From other places**, with the place where they stand.
+3. To attach one, press **Attach a fragment**, type part of its name and press it. To detach one,
+   press **Detach** beside it.
+4. Read what the press does, then press **Attach** or **Detach**. The change now stands under
+   **Waits here**, with **Undo**.
+
+- You need the role `author`. Without it the page shows the list and no buttons.
+- A press acts at the page's place. The sentence before the press says what stays at other places.
+- **Attach** gives the fragment to every machine of the place, in place of every other version of that
+  name. **Detach** takes it from every machine of the place, wherever it stands now.
+- "on 2 of 3 machines" means that not every machine of the place has it. **Attach** gives it to all
+  of them.
+- "Newer: version 4" stands where there is a newer version. **Attach** beside it takes that one.
+- A version that a profile brings stays, and its line names the profile.
+- Where the server refuses, the page says what stands in the way: press **Undo that change**, or
+  attach a newer profile.
+- A fragment that gives no setting is not listed. A fragment for one machine alone is listed on that
+  machine's page only.
+- Where the place cannot be read, the page lists the fragments that the server names as unreadable,
+  each with **Detach**.
+
 ## See the changes that wait, and undo one
 
 A change that waits has not been sent to a machine. On the command line, `changes show <cluster>`
@@ -315,7 +344,8 @@ lists them and `changes undo` takes one away, as
 
 1. Open the cluster and press **Changes**.
 2. Read the lines. Each stands under its place: all machines, the control planes, the workers or one
-   machine. It shows the setting, what happens to it, who wrote it and when.
+   machine. It shows the setting, what happens to it, who wrote it and when. For a fragment it shows
+   the fragment's name, then "Attaches version 2" or "Detaches it", and whose it is.
 3. Press **Undo** to take one change away. The page does not ask first.
 
 - You need the role `author` to press **Undo**.

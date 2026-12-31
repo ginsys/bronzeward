@@ -364,6 +364,22 @@ ul.approval-rows pre.diff { max-height: 14rem; }
 .waits-here, .adding { margin: 0 0 var(--s5); padding: var(--s4); border: 1px solid var(--border); border-radius: 0.375rem; }
 .waits-here > h3, .adding > h4 { margin: 0 0 var(--s4); }
 .add { margin: 0 0 var(--s5); }
+.fragments { margin: 0 0 var(--s5); padding: var(--s4); border: 1px solid var(--border); border-radius: 0.375rem; }
+.fragments > h3, .fragments > h4 { margin: 0 0 var(--s3); }
+.fragments ul, .item-waits { margin: 0 0 var(--s3); padding: 0; list-style: none; }
+.fragments li.fragment, .item-waits li { margin: 0; padding: var(--s2) 0; overflow-wrap: anywhere; }
+.fragments li.fragment + li.fragment { border-top: 1px solid var(--border); }
+.fragments p { margin: var(--s2) 0; }
+.fragments .acts { display: flex; flex-wrap: wrap; gap: var(--s2); margin-block: var(--s2) 0; }
+/* A fragment's presses stand at the end of its own line, small, as Change does in the settings below. */
+.fragments .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); }
+.fragments .row .acts { margin: 0; }
+.fragments .row button { margin: 0; min-height: 24px; padding-block: 0; }
+.fragments [data-testid="attach-answer"]:not(:empty) { margin-block-start: var(--s3); }
+.fragments .press { max-width: 44rem; padding-inline-start: var(--s4); border-inline-start: 3px solid var(--primary); }
+.finding input { display: block; width: 100%; max-width: 24rem; }
+.finding .hits li { margin-block-start: var(--s1); }
+.finding .hit { text-align: start; }
 .adding input { display: block; width: 100%; font-family: var(--font-mono, monospace); }
 .adding details > summary { cursor: pointer; padding-block: var(--s1); }
 .adding .hits { margin: var(--s2) 0; padding: 0; list-style: none; }
