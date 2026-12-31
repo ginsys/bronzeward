@@ -714,7 +714,8 @@ today is read as places, are
 [compilation §6.4](compilation.md#64-which-text-gives-a-setting).
 
 **The route.** `GET /clusters/{id}/configuration` with exactly one of
-`machine=<id>` and `place=all`, `controlplane` or `worker`; anything else
+`machine=<id>` and `place=all`, `controlplane` or `worker`; with `machine`
+also [`cards=true`](#the-network-cards-of-a-machine); anything else
 is `400 invalid-request`. It is a request, not an operation: it stores nothing,
 records no act, opens no secret, calls no node and writes none of the answer to a
 log. Every answer, refusals included, carries `Cache-Control: no-store`, and none
@@ -775,6 +776,36 @@ machine's role without its name, and `place=controlplane` and `place=worker`
 leave the machine out and name it in `withoutRole`. Every role reads it, as in
 `GET /machines`, also for a hidden base: a hide covers the text of the copy and
 not the facts recorded beside it (§3.2.1).
+
+#### The network cards of a machine
+
+With `machine=` and `cards=true` (API revision 67) the answer also has `cards`
+and `otherCards`, read from the same snapshot. A client asks for them when a
+person opens the cards, not with every page: the server may compose the machine
+once more for each card. Without the parameter neither member is there. Both
+are left out too where `ownText` is not `read`, and where the texts cannot be
+composed.
+
+`cards` is each card that a stored text of the machine names, in the order of
+the names: `name`, and `addresses`, `gateways` and `dhcp` in the words that a
+[write of the card](#the-address-of-a-network-card) takes. They are what the
+stored texts give; a waiting change is not in them. Each address has its length:
+one that the old list spells without it has `/32` or `/128`, as Talos takes it.
+The values are left out where a stored text holds a reference for the card, and
+where the own text tells Talos to leave it alone (`ignore`). `cards` is left out
+where no text names a card.
+
+`unchangeable` is there where the card cannot be changed, with the sentence that
+a write of it answers; the values are then only to read. A card is also
+`unchangeable` where a row cannot state what it has, as a default route without
+a gateway: a write takes other values, and that route goes. The server tries the
+write of what it read for at most 64 cards of a machine, and once for a new
+card; for the cards after those the write decides.
+
+`otherCards` is what holds for a card that no text names: `dhcp`, whether Talos
+1.15 runs DHCPv4 by itself on such a physical card, and `unchangeable` where no
+such card can be typed. The server answers `dhcp` from the texts alone: it does
+not see what the kernel's command line or the platform sets.
 
 #### One place
 
@@ -3052,7 +3083,7 @@ release reads it, and today's drafts work as before. Step 4 saves the list as a
 version and takes a typed secret; [§3.8](#38-versions-decided-not-built), not
 built, says what then changes here.
 
-**What is built** (API revision 66): the table, the list, Undo, the write of a
+**What is built** (API revision 67): the table, the list, Undo, the write of a
 `set`, `unset` or `leave-out` of a setting, the write of the
 [address of one network card](#the-address-of-a-network-card) at a machine,
 `attach` and `detach` of a fragment, and the [comparison](#the-comparison) of the
@@ -3159,6 +3190,10 @@ The body of the `POST`:
 | `addresses` | required: each address with its prefix length, as `192.0.2.10/24`; empty for none |
 | `gateways` | at most one default gateway for each address family; left out or empty for none |
 | `dhcp` | required: whether DHCPv4 runs on the card. Left out it would switch DHCP off without a word |
+
+A client reads what a card has now with
+[`cards=true`](#the-network-cards-of-a-machine). A form starts from the waiting
+row where there is one, and else from that.
 
 The row states the card whole, so a write replaces what the place's own text
 said of its addresses, default gateways and DHCPv4. A card with no address and
@@ -3310,14 +3345,13 @@ reference.
 | Case | Result |
 | --- | --- |
 | extraction would make a reference, or refuses what it found as one (of a value of several documents it reads the first 16); the value holds `!bwref`, as a tag or in a text, however it is written and in whichever of its documents; or a text that counts for a machine of the place holds a reference at, under or around the setting. The texts looked at are the attached fragments, the cluster's own and shared ones, those that a waiting `attach` brings to a machine of the place included, where its revision is still the one that its head holds (one with no reference is not read, so its size refuses nothing), and the import bases for which the caller passes, never another | `422` `secret-not-here` for `set`, `unset` and `leave-out`. The answer holds the rule and nothing of what was found. No generation is committed: nothing goes to OpenBao, there is no claim and no row, and no log holds the value |
-| for a card: what states its addresses, routes or DHCP, in a text that counts for the machine, holds a reference | `422` `secret-not-here`. A key elsewhere in the card stays as it is, and neither the row nor an answer holds anything of it |
+| for a card: what states its addresses, routes or DHCP, in a text that counts for the machine, those that a waiting `attach` brings included, holds a reference | `422` `secret-not-here`. A key elsewhere in the card stays as it is, and neither the row nor an answer holds anything of it |
 | a secret typed where nothing marks it | stored as text, as in any source today ([compilation §2.4](compilation.md#24-what-identification-does-not-promise)) |
 
 `attach` looks at no text. So a value typed first and a fragment with a
 reference attached over it are both stored, and the comparison marks the value
-`does-not-fit`. So is a card typed after an attached fragment that holds a
-reference for that card: the write looks at stored texts only for a card, and
-the comparison blocks the row.
+`does-not-fit`. The other order is refused: a card typed after a waiting
+`attach` that brings a reference for it is `secret-not-here`.
 
 Step 4 takes a typed secret before it removes today's way of giving one.
 
@@ -5601,6 +5635,7 @@ API revisions:
 | 64 | The address of a network card as one change (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `POST /clusters/{id}/changes` takes `card`, `addresses`, `gateways` and `dhcp` at one machine, with the rules `card-one-machine`, `network-address`, `broadcast-address`, `loopback-address`, `gateway-without-address` and `gateway-twice`; the list gives the three for a card's row to a caller who may read them, and the comparison compares it. A client of an earlier revision is unaffected: it sends no `card`, and reads a card's row as one without a value. No client minimum moves |
 | 65 | Attach and detach of a fragment as a change that waits (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `POST /clusters/{id}/changes` takes `fragment` and, with `attach`, `revision`, with the refusals `revision-not-current` and `comes-with-profile`; a row of the list and the answer to a write carry `itemName` and, for `attach`, `itemRevisionNumber`, and the comparison compares it. A client of an earlier revision is unaffected: it writes no such row, and reads one as a change with no value. No client minimum moves |
 | 66 | Warnings of the comparison (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `GET /clusters/{id}/changes/comparison` answers `warnings` where it compares, to a caller who reads the machine's own settings. A client of an earlier revision ignores the member. No client minimum moves |
+| 67 | The network cards of a machine (§3.1.2, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `GET /clusters/{id}/configuration?machine=&cards=true` adds `cards` and `otherCards`, and a card typed after a waiting `attach` that brings a reference for it is refused `secret-not-here`. A client reads `apiRevision` before it asks: an earlier server answers `400` for the parameter. No client minimum moves |
 
 ### 9.2 Resources and routes
 
@@ -5659,7 +5694,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `POST /clusters/{id}/kubeconfigs` (hand out an admin kubeconfig, §3.4; API revision 42; body `{}` or `lifetimeSeconds`); synchronous, no operation. The refusals and the idempotency record are those of the talosconfig route above, with the cause `no-kubernetes-ca` where the latest first key holds no Kubernetes CA | 201 with `kubeconfig`, `cluster`, `context`, `server`, `notAfter`, `serial`, `act`, `epoch`; an act (§10.5) | `warden`, human only |
 | `GET /clusters/{id}/talos-access` (whether Bronzeward holds the cluster's Talos CA key, §3.3 "Presence"; no query, no ETag; API revision 12): `present`, and `version` and `createdTime` when present, `reason` when not; `secretsMissing` where a first-key act names a set (API revision 41); never a key, a path or a policy | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `warden`; a service `author` and the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22) |
 | `GET /clusters/{id}/document-kinds` (the document kinds the cluster's machines already set, from what each machine's newest import base recorded, §3.2.5; no query, no ETag; API revision 48): `kinds`, the sorted kind names, and `legacy`, whether a document is the legacy configuration (no kind, and `machine`, `cluster`, `debug` or `persist`); names only, never document text, and it reads no stored copy | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `viewer` on the cluster |
-| `GET /clusters/{id}/configuration?machine=…` (what one machine gets, setting by setting, and from where, §3.1.2; no ETag; API revision 54), or `?place=` with `all`, `controlplane` or `worker` (what stands at a place, API revision 56); exactly one of the two: the members of §3.1.2. A caller who may not read the machine's own text is answered without its values | 200, `Cache-Control: no-store` | any role |
+| `GET /clusters/{id}/configuration?machine=…` (what one machine gets, setting by setting, and from where, §3.1.2; no ETag; API revision 54), or `?place=` with `all`, `controlplane` or `worker` (what stands at a place, API revision 56); exactly one of the two, and with `machine` also `cards=true` (the network cards, API revision 67): the members of §3.1.2. A caller who may not read the machine's own text is answered without its values | 200, `Cache-Control: no-store` | any role |
 | `POST /ingestions` (import or drift adoption of a machine's configuration), with `If-Match` carrying the named draft's ETag, which the operation binds | 202, `ingest`, created `running` with its staging claim (§5.1) | `warden`, human only (§10.3) |
 | `GET /ingestions/{id}/review` (the staged change of a paused ingestion, compilation §3.6) | 200, `Cache-Control: no-store` | `warden`, human only (§10.3) |
 | `GET /import-base-revisions/{id}` (the summary of an import base revision, §3.2; no query, no ETag): `id`; `machine`; `author`, the principal that wrote it; `createdAt`; `documentBytes`, the size of its sanitized document; `references`, how many reference rows it holds; `embedded`, how many embedded entries it holds; `parent` (API revision 37, §3.2.2), `null` for a revision an ingestion wrote, the identifier of the revision it was thinned from, and left out for a caller who may not read that revision's document. No document text, no digest, no reference name and no generation path **(choice §17.38)**; the read records no act. `hidden`: `null`, or `by` and `at`, with `reason` for a permitted reader alone (§3.2.1; API revision 26) | 200, `Cache-Control: no-store` | `author`, human only (§10.3) |

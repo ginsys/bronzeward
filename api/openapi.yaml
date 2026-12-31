@@ -760,6 +760,13 @@ paths:
           All machines of the cluster, or those of one role (API revision 56): what the fragments that stand there give,
           with no machine's own text and nothing composed.
         schema: {type: string, enum: [all, controlplane, worker]}
+      - name: cards
+        in: query
+        required: false
+        description: >-
+          With `machine` alone: add `cards` and `otherCards` to the answer (API revision 67). It costs more time, so ask when a
+          person opens the cards, not with every page.
+        schema: {type: string, enum: ['true']}
       responses:
         '200':
           description: OK.
@@ -5264,6 +5271,35 @@ components:
           - {$ref: '#/components/schemas/ConfigurationRelease'}
           - {type: 'null'}
         hostname: {type: [string, 'null'], description: The name that a release made now would fill in.}
+        cards:
+          description: 'Each network card that a stored text of the machine names, only with cards=true. Absent where ownText is
+            not read, and where the texts do not compose. API revision 67.'
+          type: array
+          items: {$ref: '#/components/schemas/ConfigurationCard'}
+        otherCards: {$ref: '#/components/schemas/ConfigurationOtherCards'}
+      additionalProperties: false
+    ConfigurationCard:
+      type: object
+      required: [name]
+      description: One network card, in the words that a change takes (persistence and API §3.1.2).
+      properties:
+        name: {type: string}
+        addresses:
+          description: Absent, as gateways and dhcp, where the texts hold a reference for them or Talos leaves the card alone.
+          type: array
+          items: {type: string}
+        gateways: {type: array, items: {type: string}}
+        dhcp: {type: boolean, description: Whether DHCPv4 runs on the card.}
+        unchangeable: {type: string, description: 'Why the card cannot be changed, in the sentence of the write. The values are
+            then for reading only.'}
+      additionalProperties: false
+    ConfigurationOtherCards:
+      type: object
+      required: [dhcp]
+      description: What holds for a card that no stored text names, only with cards=true and absent as cards is. API revision 67.
+      properties:
+        dhcp: {type: boolean, description: Whether Talos runs DHCPv4 by itself on a physical card that the settings do not name.}
+        unchangeable: {type: string, description: Why no card that no text names can be typed.}
       additionalProperties: false
     ConfigurationMachine:
       type: object

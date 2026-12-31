@@ -163,6 +163,7 @@ type options struct {
 	afterEffect        func()                                                                               // runs in the transaction, after the effect, act and record
 	deletionRead       func()                                                                               // runs in a cluster's deletion, after its refusals are read and before its deletes
 	beforeRead         func()                                                                               // runs when a read route starts, after routing
+	cardsRead          func(composed int)                                                                   // runs after a read of network cards, with the cards it composed a write of
 	beforeCommit       func(attempt int) error                                                              // fails an attempt before COMMIT
 	beforeLostRole     func() error                                                                         // runs in a lost role's transaction, before its locks (rules.go); an error fails it
 	inSnapshot         func(attempt int) error                                                              // fails a snapshot read's attempt after its first statement

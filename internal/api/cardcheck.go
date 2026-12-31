@@ -37,6 +37,7 @@ type cardCheck struct {
 	composed, readable bool
 	today, was         composedMachine
 	refused            []places.Key
+	kept               int // how many writes cardKeeps composed
 }
 
 // standing composes the stored texts, in today's order and by the place rules, and reports whether both can
@@ -82,6 +83,12 @@ func cardKeeps(k *cardCheck, c places.Card) string {
 		!reflect.DeepEqual(cardParts(besideCard(today.text, c)), cardParts(besideCard(was.text, c))) {
 		return cardOrdersDiffer
 	}
+	// A row that leaves the own text as it is changes nothing: only what the card gets now is asked.
+	if now := cardReads(was.config, c.Name); bytes.Equal(own.Documents(), k.texts[0].Body.Documents()) &&
+		sameSet(now.addresses, c.Addresses) && sameSet(now.gateways, c.Gateways) && now.dhcp4 == c.DHCP {
+		return ""
+	}
+	k.kept++
 	plain := k.plain()
 	plain[0].Body = own
 	is, edited, ok := machineGets(&k.preview, k.at, plain)
@@ -242,7 +249,12 @@ type cardState struct {
 // stands as the zero value, which no row states.
 func cardReads(cfg talos.Provider, name string) (out cardState) {
 	address := func(s string) {
-		p, _ := netip.ParsePrefix(s)
+		p, err := netip.ParsePrefix(s)
+		// The old list takes an address without a length as that one address (parseIPOrIPPrefix in
+		// address_config.go of Talos 1.15).
+		if a, bare := netip.ParseAddr(s); err != nil && bare == nil {
+			p = netip.PrefixFrom(a, a.BitLen())
+		}
 		out.addresses = append(out.addresses, p)
 	}
 	if m := cfg.Machine(); m != nil {

@@ -52,15 +52,31 @@ var linkKinds = []string{linkConfig, "BondConfig", "BridgeConfig", "DummyLinkCon
 // place's own text, the zero value where it has none. A text that cannot be read as settings says nothing
 // here: the comparison is to tell why it cannot be read.
 func CardUnsupported(own ingest.Sanitized, around []ingest.Sanitized, name string) string {
-	mine, _ := opened(own)
-	var others []*editor
-	for _, t := range around {
-		if e, ok := opened(t); ok {
-			others = append(others, e)
-		}
-	}
-	return unsupported(mine, others, name)
+	return OpenCards(own, around).Unsupported(name)
 }
+
+// CardTexts are a machine's texts, each parsed once, so that many cards can be asked of them.
+type CardTexts struct {
+	own           *editor
+	around, every []*editor // every is for references, which a text that cannot be read as settings still counts
+}
+
+// OpenCards parses own, the zero value where the machine has no text of its own, and around.
+func OpenCards(own ingest.Sanitized, around []ingest.Sanitized) CardTexts {
+	mine, _ := opened(own)
+	out := CardTexts{own: mine, every: []*editor{mine}}
+	for _, t := range around {
+		e, ok := opened(t)
+		if ok {
+			out.around = append(out.around, e)
+		}
+		out.every = append(out.every, e)
+	}
+	return out
+}
+
+// Unsupported is CardUnsupported over the opened texts.
+func (t CardTexts) Unsupported(name string) string { return unsupported(t.own, t.around, name) }
 
 // opened is a text that can be read as settings; the zero value is one with no document.
 func opened(t ingest.Sanitized) (*editor, bool) {
@@ -629,14 +645,18 @@ func CardKeys(name string, texts ...ingest.Sanitized) []Key {
 // CardReference reports whether one of texts holds a reference in what states the addresses, routes or
 // DHCP of the card name. The rest of the card's blocks stays as it is, so a key there is no matter.
 func CardReference(texts []ingest.Sanitized, name string) bool {
+	return len(texts) > 0 && OpenCards(texts[0], texts[1:]).Reference(name)
+}
+
+// Reference is CardReference over the opened texts.
+func (t CardTexts) Reference(name string) bool {
 	holds := func(block *yaml.Node, members ...string) bool {
 		return slices.ContainsFunc(members, func(m string) bool {
 			v := member(block, m)
 			return v != nil && referenceIn(v)
 		})
 	}
-	for _, t := range texts {
-		e, _ := opened(t)
+	for _, e := range t.every {
 		if _, covered := e.list(); covered {
 			return true
 		}

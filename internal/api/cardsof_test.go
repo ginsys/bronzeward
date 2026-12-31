@@ -1,0 +1,230 @@
+package api
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/ginsys/bronzeward/internal/compile"
+	"github.com/ginsys/bronzeward/internal/ingest"
+	"github.com/ginsys/bronzeward/internal/places"
+	"github.com/ginsys/bronzeward/internal/places/placestest"
+	"github.com/ginsys/bronzeward/internal/provider"
+)
+
+func builtContract(t *testing.T) string {
+	t.Helper()
+	for contract, decodes := range compile.DecodeData {
+		if _, links := decodes["LinkConfig"]; links {
+			return contract
+		}
+	}
+	t.Fatal("no contract")
+	return ""
+}
+
+// cardsStored is text as it is stored, false where it cannot be.
+func cardsStored(text string) (ingest.Sanitized, bool) {
+	decl := ingest.Declarations{References: map[string]ingest.Reference{}}
+	if strings.Contains(text, "!bwref r") {
+		decl.References["r"] = ingest.Reference{Kind: provider.KindString, Version: 1}
+	}
+	s, err := ingest.Stored(text, decl)
+	return s, err == nil
+}
+
+// talosReads is what Talos reads of the machine that gets own beside library by the place rules.
+func talosReads(t *testing.T, own, library ingest.Sanitized) (string, bool) {
+	t.Helper()
+	var texts []places.Text
+	for _, placed := range stored2(own, library) {
+		texts = append(texts, placed.Text)
+	}
+	res, err := places.Decide(places.Machine{Name: "walnut", Role: "worker"}, nil, texts)
+	if err != nil || len(res.Refusals) > 0 {
+		return "", false
+	}
+	text, keys, err := res.WriteOut()
+	if err != nil {
+		return "", false
+	}
+	var preview compile.Preview
+	out, err := preview.Compose([]compile.Part{{Text: text, Keys: keys}})
+	if err != nil {
+		return "", false
+	}
+	if _, err := out.Config(); err != nil {
+		return "", false
+	}
+	return placestest.TalosReads(t, out.Text), true
+}
+
+func checkOf(own, library ingest.Sanitized) *cardCheck {
+	return &cardCheck{at: places.Machine{Name: "walnut", Role: "worker"}, texts: stored2(own, library)}
+}
+
+// decided is what the write says of row for the card name, "" where it takes it.
+func decided(own, library ingest.Sanitized, name, contract string, row cardText) string {
+	around := []ingest.Sanitized{library}
+	if why := places.CardUnsupported(own, around, name); why != "" {
+		return why
+	}
+	c, err := admitCard(row, name, contract, own, around)
+	if err != nil {
+		return err.(*refusal).detail
+	}
+	return cardKeeps(checkOf(own, library), c)
+}
+
+// §3.1.2: over every spelling of a card's members, writing back what was read leaves what Talos reads as
+// it was, and a new card is refused with the sentence of otherCards where that stands, and for no such
+// reason where it does not.
+func TestCardsOfWriteBack(t *testing.T) {
+	contract := builtContract(t)
+	rows := []cardText{{list("203.0.113.10/24"), list(), false}, {list(), list(), true}, {list("203.0.113.10/24"), list("203.0.113.1"), false}}
+	every := map[string]bool{} // the sentences that hold for every card
+	written, unchangeable, others := 0, 0, 0
+	type newCard struct{ name, said, other string }
+	var later []newCard
+	for _, where := range []string{"own list", "own document", "library document", "library list"} {
+		fields := []string{"interface", "addresses", "routes", "network", "gateway", "dhcp", "ignore", "deviceSelector", "interfaces", "netblock"}
+		if strings.HasSuffix(where, "document") {
+			fields = []string{"name", "addresses", "address", "routes", "destination", "gateway", "table"}
+		}
+		for _, field := range fields {
+			for _, shape := range spellings {
+				s := &shapedText{field: field, shape: shape, second: "addresses"}
+				const worker = "version: v1alpha1\nmachine:\n  type: worker\n"
+				var ownText, libraryText string
+				switch where {
+				case "own list":
+					ownText = s.oldList()
+				case "own document":
+					ownText = worker + "---\n" + s.document()
+				case "library document":
+					ownText, libraryText = worker, s.document()
+				default:
+					ownText, libraryText = worker, s.oldList()
+				}
+				name := fmt.Sprintf("%s, %s, %s", where, field, shape)
+				own, ok := cardsStored(ownText)
+				library, libraryOK := ingest.Sanitized{}, true
+				if libraryText != "" {
+					library, libraryOK = cardsStored(libraryText)
+				}
+				if !ok || !libraryOK {
+					continue
+				}
+				cards, other := cardsOf(checkOf(own, library), contract, nil, nil)
+				if other == nil {
+					continue // the texts do not compose
+				}
+				before, readable := talosReads(t, own, library)
+				for _, card := range cards {
+					if card.Unchangeable != "" {
+						unchangeable++
+						continue
+					}
+					row := cardText{*card.Addresses, *card.Gateways, *card.DHCP}
+					c, err := parseCard(row)
+					if err != nil {
+						continue // a value rule refuses what stands there: the field says so
+					}
+					c.Name, c.Around, c.Documents = card.Name, []ingest.Sanitized{library}, true
+					out, unfit, err := places.Edit(own, []places.Change{{Act: places.ActSet, Key: places.CardList, Card: &c}})
+					if err != nil || len(unfit) > 0 {
+						t.Errorf("%s: %s: not written, %v %v", name, card.Name, unfit, err)
+						continue
+					}
+					after, ok := talosReads(t, out, library)
+					if readable && ok {
+						written++
+						if after != before {
+							t.Errorf("%s: %s read and written back:\n%s\nwas:\n%s", name, card.Name, after, before)
+						}
+					}
+				}
+				for _, row := range rows {
+					said := decided(own, library, "eth7", contract, row)
+					if other.Unchangeable != "" {
+						others++
+						every[other.Unchangeable] = true
+						if said != other.Unchangeable {
+							t.Errorf("%s: a new card: the read says %q, the write %q", name, other.Unchangeable, said)
+						}
+					} else {
+						later = append(later, newCard{name, said, other.Unchangeable})
+					}
+				}
+			}
+		}
+	}
+	for _, c := range later {
+		if c.said != cardNotKept && every[c.said] {
+			t.Errorf("%s: a new card is refused for %q, which the read did not say", c.name, c.said)
+		}
+	}
+	t.Log("written back", written, "unchangeable", unchangeable, "new refused", others)
+	if written < 100 || unchangeable < 10 || others < 10 {
+		t.Error("too few cases are reached")
+	}
+}
+
+// §3.7: an address of the old list without a length is that one address, as Talos takes it, in the read
+// and in the write's check alike.
+func TestCardBareAddress(t *testing.T) {
+	own, ok := cardsStored("version: v1alpha1\nmachine:\n  type: worker\n  network:\n    interfaces:\n" +
+		"      - interface: eth0\n        addresses: [192.0.2.11, \"2001:db8::11\"]\n")
+	if !ok {
+		t.Fatal("not stored")
+	}
+	cards, _ := cardsOf(checkOf(own, ingest.Sanitized{}), builtContract(t), nil, nil)
+	if len(cards) != 1 || cards[0].Unchangeable != "" || !slices.Equal(*cards[0].Addresses, []string{"192.0.2.11/32", "2001:db8::11/128"}) {
+		t.Fatalf("%+v", cards)
+	}
+	// Whatever is typed over it is judged by what is typed: the bare spelling moves no answer.
+	for _, row := range []cardText{{list("192.0.2.11/32"), list(), false}, {list("192.0.2.12/24"), list(), false}, {list(), list(), true}} {
+		if why := decided(own, ingest.Sanitized{}, "eth0", builtContract(t), row); why != "" {
+			t.Errorf("%v: %s", row, why)
+		}
+	}
+}
+
+// §3.1.2: the read composes the write of at most cardsChecked cards, and one new card; none for a card
+// whose write leaves the own text as it is.
+func TestCardsOfChecksSoMany(t *testing.T) {
+	of := func(setting string) ([]configurationCard, int) {
+		text := "version: v1alpha1\nmachine:\n  type: worker\n  network:\n    interfaces:\n"
+		for i := range cardsChecked + 2 {
+			text += fmt.Sprintf("      - interface: c%02d\n        "+setting+"\n", i, i+1)
+		}
+		text += "        ignore: true\n"
+		own, ok := cardsStored(text)
+		if !ok {
+			t.Fatal("not stored")
+		}
+		k := checkOf(own, ingest.Sanitized{})
+		cards, _ := cardsOf(k, builtContract(t), nil, nil)
+		if len(cards) != cardsChecked+2 {
+			t.Fatalf("%d cards", len(cards))
+		}
+		return cards, k.kept
+	}
+	// An address without a length is written back with one, so each takes a composition.
+	cards, composed := of("addresses: [192.0.2.%d]")
+	if composed != cardsChecked+1 {
+		t.Errorf("%d compositions", composed)
+	}
+	// Past the number a card still has its values, and what its texts say against it.
+	if past := cards[cardsChecked]; past.Unchangeable != "" || past.DHCP == nil || *past.DHCP {
+		t.Errorf("%+v", past)
+	}
+	if last := cards[cardsChecked+1]; !strings.Contains(last.Unchangeable, "leave this card alone") || last.DHCP != nil {
+		t.Errorf("%+v", last)
+	}
+	// A list as the write spells it, its address with a length, stands as it is: only the new card is composed.
+	if _, composed := of("addresses:\n          - 192.0.2.%d/24"); composed != 1 {
+		t.Errorf("%d compositions of cards that are written as they stand", composed)
+	}
+}

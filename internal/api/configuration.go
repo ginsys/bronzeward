@@ -31,6 +31,9 @@ type configurationBody struct {
 	Refused        []configurationFault   `json:"refused"`
 	Release        *configurationRelease  `json:"release"`
 	Hostname       *string                `json:"hostname"`
+	// Both are absent but for a caller who reads the own text, over texts that compose.
+	Cards      []configurationCard      `json:"cards,omitempty"`
+	OtherCards *configurationOtherCards `json:"otherCards,omitempty"`
 }
 
 type configurationMachine struct {
@@ -115,9 +118,10 @@ const (
 	noBase = "no-import-base"
 )
 
-// getConfiguration is GET /clusters/{id}/configuration with machine= or place= (§3.1.2). It opens no secret and writes
-// nothing. A caller who may not read the machine's own text gets an answer in which no value of it
-// changes anything beyond what the release shows.
+// getConfiguration is GET /clusters/{id}/configuration with machine= or place= (§3.1.2); cards=true adds the
+// machine's network cards, which costs a composition for each. It opens no secret and writes nothing. A
+// caller who may not read the machine's own text gets an answer in which no value of it changes anything
+// beyond what the release shows.
 func getConfiguration(a *API, w http.ResponseWriter, q *request) {
 	readInOn(readSnapshot, a, w, q, func(ctx context.Context, tx *sql.Tx) (string, any, error) {
 		query, err := url.ParseQuery(q.r.URL.RawQuery)
@@ -125,9 +129,14 @@ func getConfiguration(a *API, w http.ResponseWriter, q *request) {
 			body, err := configurationAt(ctx, tx, q.cluster, place[0])
 			return "", body, err
 		}
+		cards := slices.Equal(query["cards"], []string{"true"})
+		if cards {
+			delete(query, "cards")
+		}
 		if err != nil || len(query) != 1 || len(query["machine"]) != 1 || query["machine"][0] == "" {
 			return "", nil, refuse(http.StatusBadRequest, "invalid-request",
-				"the query is either machine, a machine of the cluster, or place: all, controlplane or worker; once")
+				"the query is either machine, a machine of the cluster, or place: all, controlplane or worker; once; "+
+					"cards=true stands with machine alone")
 		}
 		machine := query["machine"][0]
 		if id.MustHave(machine, id.Machine) != nil {
@@ -140,12 +149,13 @@ func getConfiguration(a *API, w http.ResponseWriter, q *request) {
 		if err != nil {
 			return "", nil, err
 		}
-		body, err := configurationOf(ctx, tx, q, m)
+		body, err := configurationOf(ctx, tx, q, m, cards, a.o.cardsRead)
 		return "", body, err
 	})
 }
 
-func configurationOf(ctx context.Context, tx *sql.Tx, q *request, m standingMachine) (configurationBody, error) {
+func configurationOf(ctx context.Context, tx *sql.Tx, q *request, m standingMachine, cards bool,
+	counted func(int)) (configurationBody, error) {
 	body := configurationBody{Machine: configurationMachine{ID: m.machine, Name: optional(m.name), Role: optional(m.role)},
 		Settings: []configurationSetting{}, Refused: []configurationFault{}}
 	for _, f := range m.faults {
@@ -205,6 +215,21 @@ func configurationOf(ctx context.Context, tx *sql.Tx, q *request, m standingMach
 	read, err := readAsPlaces(at, texts)
 	if err != nil {
 		return body, err
+	}
+	if cards {
+		contract, err := clusterContract(ctx, tx, q.cluster)
+		if err != nil {
+			return body, err
+		}
+		brought, broughtOver, err := broughtCardTexts(ctx, tx, q.cluster, m.machine)
+		if err != nil {
+			return body, err
+		}
+		k := &cardCheck{at: at, texts: texts}
+		body.Cards, body.OtherCards = cardsOf(k, contract, brought, broughtOver)
+		if counted != nil {
+			counted(k.kept)
+		}
 	}
 	if read.unread != unreadSecret && read.unread != unreadToday { // else the texts were not composed
 		body.TwoForms = a.forms(read)
