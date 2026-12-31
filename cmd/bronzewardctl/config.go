@@ -41,6 +41,10 @@ func (e *env) configCmd(args []string) error {
 		return e.configShow(rest)
 	case "attach", "detach":
 		return e.configItem(v, rest)
+	case "cards":
+		return e.configCards(rest)
+	case "card":
+		return e.configCard(rest)
 	}
 	return e.configWrite(v, rest)
 }

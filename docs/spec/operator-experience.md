@@ -455,6 +455,8 @@ bronzewardctl
   config show <cluster>               --place all|controlplane|worker or --machine <machine>: each setting, what gives it and what that beats (§5.12)
   config set | unset | leave-out <cluster> <setting>   a change that waits at a place or a machine (§5.13)
   config attach | detach <cluster> <fragment>          the same for a whole fragment (§5.13)
+  config cards <cluster> --machine <machine>           the machine's network cards and what waits for them (§5.13)
+  config card <cluster> <card> --machine <machine>     one card whole, as a change that waits (§5.13)
   changes show <cluster> | undo <cluster> <change>     what waits, what each machine would get, and undo of one (§5.13)
   drift show <machine>
   drift adopt <machine>               composite: drift-adoption import, publish, then plan create
@@ -2519,6 +2521,24 @@ does, that every other version of the name (`attach`) or the fragment (`detach`)
 place wherever it stood, that after a detach a version that a profile brings stays, and the commands that
 undo it and show one machine. A refusal adds, where it can, what stands in the way and the command to type
 next. Of a fragment of the cluster's own, only the version that it holds now can be attached.
+
+**`config cards <cluster> --machine <machine>`** lists the network cards of one machine
+([persistence and API §3.1.2](persistence-api.md#the-network-cards-of-a-machine)): each card's addresses,
+gateways, DHCPv4 and what waits for it, and below the table why a card cannot be changed. Where the answer
+holds no cards it says why, and prints no table. `-o json` and `-o yaml` print `{configuration, changes}`, the
+server's answer and the machine's waiting card changes as served.
+
+**`config card <cluster> <card>` writes one card as a change that waits,** and gives it whole: `--address`
+once for each address, or `--no-address`; `--gateway` once for each default gateway; and `--dhcp on|off`. It
+reads the card first: the change that waits where `--base` names its revision, else what the published texts
+give. Where the card has an address or a gateway that the command neither gives nor names with `--remove`, it
+sends nothing, exits 2 and prints what goes, what comes, the command that keeps it where one card can hold
+both, and the command that takes it away. Values are compared as addresses, not as text, and an address with
+another prefix length is another value. It also sends nothing where the card cannot be changed or its values
+are not shown. A value that is no address is sent as typed, and the server says what to type. A card that no
+text and no waiting change names is written, and the answer says that it is a new card and names the others;
+the answer also says where the write turns DHCPv4 on or off. A repeat of a write whose outcome was unknown
+reads no card. It needs API revision 67.
 
 **`changes show <cluster>`** prints CHANGE, REVISION, PLACE, DOCUMENT, SETTING, WHAT, WHO and WHEN, the
 wider places first. A row of a fragment has `-` for DOCUMENT and SETTING, and WHAT names the fragment, and
