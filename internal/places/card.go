@@ -650,50 +650,42 @@ func CardReference(texts []ingest.Sanitized, name string) bool {
 
 // Reference is CardReference over the opened texts.
 func (t CardTexts) Reference(name string) bool {
-	every := t.asRead()
+	// Where a text writes under a tag that is not of its kind, Talos reads other than what stands there, so
+	// what its references state cannot be told. unsupported refuses such a text only where it is stored.
+	if slices.ContainsFunc(t.every, func(e *editor) bool {
+		return slices.ContainsFunc(e.docs, disguised) &&
+			slices.ContainsFunc(e.docs, func(d *yaml.Node) bool { return d != nil && referenceIn(d) })
+	}) {
+		return true
+	}
 	// Under a second name, in whichever text it stands, what any setting states can be this card's.
-	aliased := slices.ContainsFunc(every, func(e *editor) bool {
+	aliased := slices.ContainsFunc(t.every, func(e *editor) bool {
 		return slices.ContainsFunc(e.docs, func(d *yaml.Node) bool { return d != nil && word(d, "kind") == aliasConfig })
 	})
-	return slices.ContainsFunc(every, func(e *editor) bool { return e.reference(name, aliased) })
+	return slices.ContainsFunc(t.every, func(e *editor) bool { return e.reference(name, aliased) })
 }
 
-// Mentions reports whether one of the texts holds name, as a key or a value of whatever.
-func (t CardTexts) Mentions(name string) bool {
-	var holds func(n *yaml.Node) bool
-	holds = func(n *yaml.Node) bool {
-		return n != nil && (n.Kind == yaml.ScalarNode && n.Value == name || slices.ContainsFunc(n.Content, holds))
-	}
-	return slices.ContainsFunc(t.asRead(), func(e *editor) bool { return slices.ContainsFunc(e.docs, holds) })
-}
-
-// asRead is every text as Talos reads it: a scalar or a key written in base64 stands decoded. The names,
-// kinds and numbers that a card is told by are compared over this, in a waiting text as in a stored one.
-func (t CardTexts) asRead() []*editor {
-	var read func(n *yaml.Node) *yaml.Node
-	read = func(n *yaml.Node) *yaml.Node {
+// Words is every scalar of the texts, key or value: a name that is none of them is one that no text holds.
+func (t CardTexts) Words() map[string]bool {
+	out := map[string]bool{}
+	var walk func(n *yaml.Node)
+	walk = func(n *yaml.Node) {
 		if n == nil {
-			return nil
+			return
 		}
-		out := *n
-		var s string
-		if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!binary" && n.Decode(&s) == nil {
-			out.Tag, out.Value = "!!str", s
+		if n.Kind == yaml.ScalarNode {
+			out[n.Value] = true
 		}
-		out.Content = make([]*yaml.Node, len(n.Content))
-		for i, c := range n.Content {
-			out.Content[i] = read(c)
+		for _, c := range n.Content {
+			walk(c)
 		}
-		return &out
 	}
-	every := make([]*editor, len(t.every))
-	for i, e := range t.every {
-		every[i] = &editor{}
+	for _, e := range t.every {
 		for _, d := range e.docs {
-			every[i].docs = append(every[i].docs, read(d))
+			walk(d)
 		}
 	}
-	return every
+	return out
 }
 
 // stated is the member of block at name where it can state something: not left out, null or empty, and of
@@ -704,7 +696,7 @@ func stated(block *yaml.Node, name string) *yaml.Node {
 		v = &yaml.Node{Kind: v.Kind, Tag: v.Tag, Content: slices.Clone(v.Content)}
 		remove(v, "duidv6")
 	}
-	if v == nil || v.Kind != yaml.ScalarNode && len(v.Content) == 0 {
+	if v == nil || v.Kind == yaml.ScalarNode && v.Value == "" || v.Kind != yaml.ScalarNode && len(v.Content) == 0 {
 		return nil
 	}
 	return v

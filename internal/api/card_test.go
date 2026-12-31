@@ -340,6 +340,9 @@ func TestChangeCardReferenceByAnotherWay(t *testing.T) {
 	c.waitingFragment(importer, "vlan", "version: v1alpha1\nmachine:\n  network:\n    interfaces:\n      - interface: eth0\n        vlans:\n"+
 		"          - vlanId: 10\n            addresses: [!bwref uplink]\n")
 	refused("eth0.10")
+	c.waitingFragment(importer, "tagged", "version: v1alpha1\nmachine:\n  network:\n    interfaces:\n      - interface: eth5\n"+
+		"        addresses: !!null [!bwref uplink]\n")
+	refused("eth5")
 	c.waitingFragment(importer, "second", "version: v1alpha1\nmachine:\n  env:\n    BW_KEY: !bwref uplink\n"+
 		"---\napiVersion: v1alpha1\nkind: LinkAliasConfig\nname: net0\nselector:\n  match: link.permanent_addr != ''\n")
 	refused("eth7")

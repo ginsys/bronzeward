@@ -131,8 +131,8 @@ func cardsOf(k *cardCheck, contract string, brought []ingest.Sanitized, over *re
 
 	// A new card is asked with a name that no text holds, a waiting one included, and one address of the
 	// documentation range.
-	name := "bw-new"
-	for i := 0; secrets.Mentions(name); i++ {
+	name, taken := "bw-new", secrets.Words()
+	for i := 0; taken[name]; i++ {
 		name = "bw-new" + strconv.Itoa(i)
 	}
 	other := &configurationOtherCards{DHCP: k.today.config.RunDefaultDHCPOperators(), Unchangeable: refused(name)}
