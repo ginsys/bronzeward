@@ -114,8 +114,15 @@ func TestComparisonOrderRules(t *testing.T) {
 			want: map[string]string{at: "together [mine a b] false"}, listed: "[c]"},
 
 		{name: "a value around what the order decides", fragments: []fragment{{"a", "role", "{child: a}"}, {"b", "role", "{child: b}"}},
-			rows: []row{mine("new")},
-			want: map[string]string{at: "undecided - true"}, blocked: "mine"},
+			rows: []row{mine("new")}, notCompared: "todays-order"},
+		// The order decides nothing in the stored texts, only in what the new item leaves of them.
+		{name: "a value of a new item around a block, where only the change brings in the order", own: "{child: old}",
+			fragments: []fragment{{"a", "cluster", "{child: old}"}, {"b", "machine", "{child: old}"}},
+			item:      version(0, "a", "machine", "new"), rows: []row{{"mine", "machine", "leave-out", other, ""}},
+			notCompared: "todays-order"},
+		// Nothing and an empty list are no value, so a text that holds one beside a block is compared.
+		{name: "an empty list against a block", fragments: []fragment{{"a", "role", "{child: []}"}, {"b", "role", "{child: {deeper: b}}"}},
+			rows: []row{set("mine", "machine", other, "new")}, want: map[string]string{other: "place new true"}},
 		{name: "a wider value inside, at a setting that the order decides", fragments: []fragment{{"a", "role", "{child: a}"}, {"b", "role", "{child: b}"}},
 			rows: []row{set("all", "all", child, "c")}, want: map[string]string{child: "order b false"}},
 		{name: "an empty block around what the order decides takes nothing", fragments: []fragment{{"a", "role", "{child: a}"}, {"b", "role", "{child: b}"}},
@@ -124,7 +131,7 @@ func TestComparisonOrderRules(t *testing.T) {
 			rows: []row{mine("{}")}, want: map[string]string{at: "place map[] false"}},
 		{name: "a refusal of another kind than the stored one blocks",
 			fragments: []fragment{{"a", "cluster", "{child: old}"}, {"b", "role", "{}"}, {"c", "role", "{$patch: delete}"}},
-			item:      detach(2, "c"), rows: []row{mine("[new]")}, want: map[string]string{at: "undecided - true"}, blocked: "mine"},
+			item:      detach(2, "c"), rows: []row{mine("[new]")}, notCompared: "todays-order"},
 		{name: "a setting beside, in the block around what the order decides", fragments: []fragment{{"a", "role", "{child: a}"}, {"b", "role", "{child: b}"}},
 			rows: []row{set("mine", "machine", other, "new")}, want: map[string]string{child: "order b false", other: "place new true"}},
 
@@ -225,6 +232,9 @@ func TestComparisonOrderRules(t *testing.T) {
 			}
 			if b.Reason != c.notCompared {
 				t.Fatalf("not compared: got %q %s, want %q, blocked %+v", b.Reason, b.Unreadable, c.notCompared, b.Blocked)
+			}
+			if b.Reason == "todays-order" && len(b.Settings) == 0 {
+				t.Errorf("no setting is listed")
 			}
 			find := func(pointer string) (comparisonSetting, bool) {
 				i := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return s.Document == "" && s.Pointer == pointer })

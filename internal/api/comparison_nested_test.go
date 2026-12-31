@@ -149,7 +149,8 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 		*n += by
 	}
 	// against is whether one of texts gives a value at pointer and another a block: a map, which is also
-	// what holds a setting inside it. A "$patch: delete" gives neither.
+	// what holds a setting inside it. A "$patch: delete" gives neither, and nothing or an empty list is
+	// no value.
 	against := func(texts []places.Text, pointer string) bool {
 		var value, block bool
 		for _, x := range texts {
@@ -166,7 +167,7 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 			switch m, is := v.(map[string]any); {
 			case is:
 				block = block || m["$patch"] == nil
-			case ok && v != nil:
+			case ok && !emptyValue(v):
 				value = true
 			}
 		}
@@ -430,12 +431,30 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 						return
 					}
 					// A value against a block at one setting, at or inside which or around which today's order
-					// decides and a row stands, is not compared. The three are read here from the texts
-					// themselves, and alone counts the cases that only one of them keeps compared.
+					// decides and a row stands, is not compared. The first and the third condition are read
+					// here from the texts themselves. Where today's order decides, in the stored texts or in
+					// what the item leaves of them, is read from the code (readAsPlaces): it is what the
+					// configuration read says. alone counts the cases that one condition alone keeps
+					// compared.
 					var clash bool
 					var alone [3]bool
+					var afterAt func(places.Key) (int, bool)
+					if item != nil {
+						after := make([]placedText, len(baseTexts))
+						for i, x := range baseTexts {
+							after[i] = placedText{Text: x}
+						}
+						based, err := readAsPlaces(machineAt, after)
+						if err != nil {
+							panic(fmt.Sprint(name, ": ", err))
+						}
+						afterAt = based.opened()
+					}
 					for _, pointer := range pointers {
 						_, byToday := orderedAt(key(pointer))
+						if !byToday && item != nil {
+							_, byToday = afterAt(key(pointer))
+						}
 						is := [3]bool{against(append(slices.Clone(storedPlain), plain...), pointer), byToday,
 							slices.ContainsFunc(waits, func(w waitingRow) bool {
 								if w.isItem() {
@@ -458,7 +477,7 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 						}
 					}
 					if clash {
-						if b.Unreadable != "" || slices.ContainsFunc(b.Settings, func(s comparisonSetting) bool { return s.Would != nil || s.Changed != nil }) {
+						if b.Unreadable != "" || len(b.Settings) == 0 || slices.ContainsFunc(b.Settings, func(s comparisonSetting) bool { return s.Would != nil || s.Changed != nil }) {
 							fault("answered", "%q, %+v", b.Unreadable, b.Settings)
 						}
 						mu.Lock()
