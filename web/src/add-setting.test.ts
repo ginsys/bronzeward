@@ -220,7 +220,7 @@ describe("finding and adding a setting", () => {
   test.each<[string, string, string]>([
     ["machine token", "v1alpha1 · machine.token", "A password or key cannot be typed here yet."],
     ["volumeconfig encryption.keys", "VolumeConfig · encryption.keys", "This list holds a password or key, so it cannot be typed here yet."],
-    ["linkconfig mtu", "LinkConfig · mtu", "A network card cannot be changed here yet."],
+    ["linkconfig mtu", "LinkConfig · mtu", "A network card is changed on a machine's page, under Network cards."],
     ["machine.type", "v1alpha1 · machine.type", "A machine's role is not changed here."],
     ["kubeletconfig config", "KubeletConfig · config", "A block of settings cannot be typed here."],
     ["kubespanendpoints", "KubeSpanEndpoints · extraAnnouncedEndpoints", "A setting of this kind of document cannot be added here."],

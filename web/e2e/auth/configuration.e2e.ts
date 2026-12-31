@@ -196,6 +196,54 @@ describe("attaching and detaching a fragment on the page Configuration (#1731)",
   });
 });
 
+describe("the network cards of one machine (#1731)", () => {
+  it("shows what each card has, refuses a wrong address beside its field, and changes a card, which Changes undoes", async function () {
+    this.timeout(240_000);
+    const cluster = await open("places-cards");
+    await press(cluster, "cp-1");
+    await $("main .cards").$("button=Show network cards").click();
+    const cards = $("main .cards");
+    await expect(cards).toHaveText(expect.stringContaining("192.0.2.10/24 · IPv4 gateway 192.0.2.1 · no IPv6 gateway · DHCP off"), { wait: 30_000 });
+    await expect(cards).toHaveText(expect.stringContaining("Set by: one machine, fragment links"));
+    await expect(cards).toHaveText(expect.stringContaining("A library item gives this card more than plain addresses and a plain gateway, so the card cannot be changed here yet. Change it in that item."));
+    let seen = await measure();
+    expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
+    expect(seen.small).toBe(0);
+
+    // The form starts with what the card has.
+    const eth0 = () => $("main .cards").$("li.card*=eth0");
+    await eth0().$("button=Change").click();
+    await expect(eth0().$("textarea")).toBeFocused();
+    await expect(eth0().$("textarea")).toHaveValue("192.0.2.10/24");
+    await expect(eth0().$("label*=Gateway IPv4").$("input")).toHaveValue("192.0.2.1");
+
+    await eth0().$("textarea").setValue("192.0.2.300/24");
+    await eth0().$("button=Change").click();
+    await expect(eth0()).toHaveText(expect.stringContaining("Line 1: Type an address with its prefix length"), { wait: 30_000 });
+    seen = await measure();
+    expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
+    expect(seen.small).toBe(0);
+    await eth0().$("button=Cancel").click();
+
+    const eth1 = () => $("main .cards").$("li.card*=eth1");
+    await eth1().$("button=Change").click();
+    const addresses = () => eth1().$("textarea");
+    await expect(addresses()).toBeFocused();
+    await addresses().setValue("192.0.2.20/24");
+    await eth1().$("label*=Gateway IPv4").$("input").setValue("192.0.2.254");
+    await eth1().$("label*=Off").$("input").click();
+    await eth1().$("button=Change").click();
+    await expect(eth1()).toHaveText(expect.stringContaining("Waits:"), { wait: 30_000 });
+    await expect($("main .waits-here")).toHaveText(expect.stringContaining("Network card eth1"));
+
+    await $("main").$("a*=Changes (1 waits)").click();
+    await expect($("main tbody")).toHaveText(expect.stringContaining("eth1"), { wait: 30_000 });
+    await expect($("main .comparisons")).toHaveText(expect.stringContaining("Warning:"), { wait: 60_000 });
+    await $("main tbody").$("button=Undo").click();
+    await expect($("main")).toHaveText(expect.stringContaining("No change waits in this cluster."), { wait: 30_000 });
+  });
+});
+
 // The link to share settings comes into the header once the machines' positions are read. It moved "Configuration" from
 // under a press: onto its place in a narrow window, and the whole row down at 1280 pixels.
 describe("the cluster page's header (#1730)", () => {
