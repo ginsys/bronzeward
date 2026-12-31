@@ -138,7 +138,8 @@ describe("attaching and detaching a fragment on the page Configuration (#1731)",
     const at = async (place: string) => {
       await $("main .places > ul").$(`a*=${place}`).click();
       await expect($("main h2")).toHaveText(`Configuration of ${place}`, { wait: 30_000 });
-      await expect($("main section.fragments li.fragment")).toExist({ wait: 30_000 });
+      // At least one line: a place lists several fragments, and a single element refuses the second.
+      await expect($$("main section.fragments li.fragment")).toBeElementsArrayOfSize({ gte: 1 }, { wait: 30_000 });
     };
     await at("Workers");
     await expect($("main section.fragments")).toHaveText(expect.stringContaining("From other places"));
