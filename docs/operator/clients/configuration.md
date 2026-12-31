@@ -244,7 +244,7 @@ library, or one of the cluster's own. This writes a change that waits: at the wo
 fragment `base`.
 
 ```bash
-bronzewardctl config attach <cluster> base --place worker
+bronzewardctl config attach <cluster> base --place worker --from library
 ```
 
 ```text
@@ -255,14 +255,16 @@ Undo it: bronzewardctl --context <context> changes undo <cluster ID> <change> --
 See what one machine would get: bronzewardctl --context <context> changes show <cluster ID> --machine <machine>
 ```
 
-This takes it away again from the workers:
+To take back an attach that still waits, use `changes undo`. `config detach` takes away a fragment
+that stands at the place already: here the library fragment `ntp`, at the workers.
 
 ```bash
-bronzewardctl config detach <cluster> base --place worker --base <revision>
+bronzewardctl config detach <cluster> ntp --place worker --from library
 ```
 
 ```text
-Detaches library fragment base at the workers.
+Detaches library fragment ntp at the workers.
+It goes from each of these machines, wherever it stood.
 A version that a profile brings stays.
 It waits; no machine gets it yet.
 Undo it: bronzewardctl --context <context> changes undo <cluster ID> <change> --base <revision>
