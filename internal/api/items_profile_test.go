@@ -1079,8 +1079,9 @@ func TestProfileAsStored(t *testing.T) {
 	// What a row attaches stands at the row's place, not at its layer's, so two layers of one profile are
 	// two texts at one place, which refuses them where they differ, though the stored result's order
 	// decides them (compilation.md §6.3 rule 4, way-of-working.md "Two fragments attached at one place
-	// say different things"). The case says which two the refusal names.
-	refusedAtK := map[string][]string{"an attach in two layers": {"c", "s"}}
+	// say different things"). The case says which the refusal names: the profile's two, and the fragment
+	// that is attached there directly.
+	refusedAtK := map[string][]string{"an attach in two layers": {"c", "s", "z"}}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			e := newItemEnv(t)

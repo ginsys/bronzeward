@@ -69,6 +69,8 @@ func TestComparisonValueTodaysOrderLeavesOut(t *testing.T) {
 				r := waitingRow{id: "item", place: "all", act: "attach", fragment: "f", itemRevision: "new"}
 				r.keys = namesOf(texts[1])
 				items.gone[id] = true
+				items.composed = slices.Clone(m.fragments)
+				items.composed[0] = "new" // the new version stands where the old one of its name does
 				n, err := revisionText("new", storedSource{name: "f", layer: "cluster", document: c.newer})
 				if err != nil {
 					t.Fatal(err)
@@ -297,6 +299,13 @@ func TestComparisonOrderRules(t *testing.T) {
 						t.Fatal(err)
 					}
 					n.At = placeOfRow(c.item.place, "m")
+					// A version of a name stands in the composition where the one that it replaces did.
+					items.composed = slices.Clone(m.fragments)
+					for _, i := range c.item.gone {
+						if texts[i+1].At == n.At {
+							items.composed[i] = "new"
+						}
+					}
 					r.act, r.itemRevision = "attach", "new"
 					r.keys = append(r.keys, namesOf(n)...)
 					items.attach[r.id] = []placedText{n}
