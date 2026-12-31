@@ -196,7 +196,9 @@ export function Filter({ label, value, options, onChange }: { label: string; val
 function RowState({ m, reading, seen }: { m: Machine; reading: boolean; seen: Seen }) {
   const state = badgeOf(seen);
   const step = state.key === "drift" ? rowStep(seen) : undefined;
-  const frozen = m.frozen && state.key !== "frozen";
+  // The position is its own read: what stands beside the badge comes from the same one as the badge.
+  const of = seen?.position.machine ?? m;
+  const frozen = of.frozen && state.key !== "frozen";
   return (
     <div className="machine-state">
       <div>{reading ? "Reading state" : <StateBadge of={state} />}</div>
@@ -204,7 +206,7 @@ function RowState({ m, reading, seen }: { m: Machine; reading: boolean; seen: Se
         {step?.to !== undefined && <><Ref to={step.to}>{step.text}</Ref>{" "}</>}
         {frozen && <StateBadge of={{ word: "Frozen", tone: "grey" }} />}
       </div>
-      {m.formOnly && <small className="muted">{DIFFERS_IN_FORM_ONLY}</small>}
+      {of.formOnly && <small className="muted">{DIFFERS_IN_FORM_ONLY}</small>}
     </div>
   );
 }
@@ -234,10 +236,11 @@ export function Machines({ query, go }: { query: string; go: (to: string) => voi
   if (list.kind === "ok" && matching !== undefined) {
     const now = Date.now();
     const shared = sharedAddresses(list.data.items);
-    // Counted once every row has its answer; until then a picked count filters nothing.
-    const counted = matching.every((m) => m.id in positions) ? chips({ positions: matching.map((m) => positions[m.id]) }) : [];
+    // Counted once every row has its answer; a picked count stands, over the answered rows, while Show more's are read.
+    const read = matching.filter((m) => m.id in positions);
+    const counted = read.length === matching.length || picked !== undefined ? chips({ positions: read.map((m) => positions[m.id]) }) : [];
     const on = counted.some((c) => c.key === picked) ? picked : undefined;
-    const shown = on === undefined ? matching : matching.filter((m) => badgeOf(positions[m.id]).key === on);
+    const shown = on === undefined ? matching : read.filter((m) => badgeOf(positions[m.id]).key === on);
     body = matching.length === 0 && more === undefined
       ? <EmptyList list={list.data} text={cluster === "" && state === undefined ? "No machines recorded yet." : "No machine matches this filter."} />
       : (
