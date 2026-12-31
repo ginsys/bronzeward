@@ -183,6 +183,9 @@ func TestComparisonWarnsOfNoAddress(t *testing.T) {
 		"a WireGuard entry takes no DHCP":  {asks, cards("{interface: wg0, wireguard: {listenPort: 51820}, addresses: [192.0.2.10/24]}"), nil},
 		"the address is deleted":           {addressed, addressed + "---\n" + link("eth0", "$patch: delete\n") + "---\n" + bare, []string{noAddressSaid}},
 		"ignored and listed, then no card": {cards("{interface: eth0, ignore: true}"), bare, []string{noAddressSaid}},
+		// The first link document stops Talos's own DHCP on every card.
+		"a WireGuard document alone":   {asks, yamlDoc("WireguardConfig", "name: wg0\n"+written), []string{noAddressSaid}},
+		"an mtu in a document for one": {asks, bare, []string{noAddressSaid}},
 	} {
 		if got := warnedBetween(t, c.today, c.would); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %q", name, got)

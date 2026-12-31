@@ -3535,7 +3535,7 @@ says no card's name.
   card, DHCP of the old list after an ignored entry of the same name, a VLAN on a
   card that is down, and a member of a bond or bridge with an address of its own.
   Where Talos still asks by itself and the old list has no entry, nothing says which
-  cards there are, and there is no warning.
+  cards there are, and as long as that stays so there is no warning.
 - `warnings` is `[]` where there is none. It is absent where nothing is compared,
   and where Talos does not load that configuration. With entries
   under `blocked`, the warnings are of what the comparison shows.
