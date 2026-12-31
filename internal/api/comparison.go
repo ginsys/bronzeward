@@ -721,7 +721,13 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 // gives neither a value nor a block, so what leaves out inside a value takes nothing.
 func clashes(at places.Machine, texts []placedText, open func(places.Key) bool, rows []waitingRow) (bool, error) {
 	values, blocks := map[places.Key]bool{}, map[places.Key]bool{}
+	read := map[string]bool{} // a text that no change touches stands in both lists
 	for _, t := range texts {
+		body := string(t.Body.Documents())
+		if read[body] {
+			continue
+		}
+		read[body] = true
 		alone := t.Text
 		alone.At = places.Place{}
 		r, err := places.Decide(at, nil, []places.Text{alone})
