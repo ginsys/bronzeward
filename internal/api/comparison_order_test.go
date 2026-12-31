@@ -11,6 +11,30 @@ import (
 	"github.com/ginsys/bronzeward/internal/places"
 )
 
+// A value against a block is a text, number or boolean, or a list with something in it. Nothing, an empty
+// list or block and a delete are no value: many texts hold one.
+func TestClashesValue(t *testing.T) {
+	const x = "/machine/kubelet/extraConfig/X"
+	for value, want := range map[string]bool{"a": true, "0": true, "false": true, "[a]": true,
+		"[]": false, "null": false, "{}": false, "{$patch: delete}": false} {
+		var texts []placedText
+		for _, v := range []string{"{child: b}", value} {
+			text, err := revisionText(v, storedSource{name: v, layer: "cluster",
+				document: "version: v1alpha1\nmachine:\n  kubelet: {extraConfig: {X: " + v + "}}\n"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			texts = append(texts, text)
+		}
+		row := waitingRow{id: "r", place: "machine", act: "set", key: places.Key{Pointer: x}, text: "x"}
+		got, err := clashes(places.Machine{Name: "m", Role: "worker"}, texts,
+			func(places.Key) bool { return true }, []waitingRow{row})
+		if err != nil || got != want {
+			t.Errorf("%s beside a block: %v %v, want %v", value, got, err, want)
+		}
+	}
+}
+
 // TestComparisonOrderRules: each rule for a setting that today's order still decides
 // (persistence-api.md), with a change at it, around it and inside it. Every answer is written by hand.
 //
@@ -118,11 +142,8 @@ func TestComparisonOrderRules(t *testing.T) {
 		// The order decides nothing in the stored texts, only in what the new item leaves of them.
 		{name: "a value of a new item around a block, where only the change brings in the order", own: "{child: old}",
 			fragments: []fragment{{"a", "cluster", "{child: old}"}, {"b", "machine", "{child: old}"}},
-			item:      version(0, "a", "machine", "new"), rows: []row{{"mine", "machine", "leave-out", other, ""}},
+			item:      version(1, "b", "machine", "new"), rows: []row{{"mine", "machine", "leave-out", other, ""}},
 			notCompared: "todays-order"},
-		// Nothing and an empty list are no value, so a text that holds one beside a block is compared.
-		{name: "an empty list against a block", fragments: []fragment{{"a", "role", "{child: []}"}, {"b", "role", "{child: {deeper: b}}"}},
-			rows: []row{set("mine", "machine", other, "new")}, want: map[string]string{other: "place new true"}},
 		{name: "a wider value inside, at a setting that the order decides", fragments: []fragment{{"a", "role", "{child: a}"}, {"b", "role", "{child: b}"}},
 			rows: []row{set("all", "all", child, "c")}, want: map[string]string{child: "order b false"}},
 		{name: "an empty block around what the order decides takes nothing", fragments: []fragment{{"a", "role", "{child: a}"}, {"b", "role", "{child: b}"}},

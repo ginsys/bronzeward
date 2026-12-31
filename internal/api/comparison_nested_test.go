@@ -83,15 +83,17 @@ func TestComparisonNested(t *testing.T) {
 		enough: [6]int{2000, 900, 1000, 1500, 1200, 100},
 		emptyApart: map[string]int{
 			"would <nil>, composed map[string]interface {}{}, a change writes {}: false": 10,
-			"would <nil>, composed map[string]interface {}{}, a change writes {}: true":  43,
-			"would map[string]interface {}{}, composed <nil>, a change writes {}: false": 26,
+			"would <nil>, composed map[string]interface {}{}, a change writes {}: true":  30,
+			"would map[string]interface {}{}, composed <nil>, a change writes {}: false": 22,
 		},
+		without: [3]int{5250, 1917, 6},
 		// Counted by which of the three compositions fails.
 		notCompared: map[string]int{
 			"not-composed changes: after the item false, with the own rows false, with all false": 3152,
 			"not-composed changes: after the item false, with the own rows true, with all false":  94,
 			"not-composed changes: after the item false, with the own rows true, with all true":   545,
-			"not-composed changes: after the item true, with the own rows false, with all false":  54,
+			"not-composed changes: after the item true, with the own rows false, with all false":  21,
+			"todays-order": 6794,
 		}})
 }
 
@@ -118,6 +120,13 @@ func TestComparisonNestedValue(t *testing.T) {
 				return ""
 			}
 			return yamlDoc("KubeAuditPolicyConfig", "configuration: {X: "+x+"}\n")
+		},
+		enough:  [6]int{3000, 150, 1400, 9000, 8500, 600},
+		without: [3]int{294, 1700, 17},
+		notCompared: map[string]int{
+			"not-composed changes: after the item false, with the own rows false, with all false": 11,
+			"not-composed changes: after the item false, with the own rows true, with all true":   110,
+			"todays-order": 4898,
 		}})
 }
 
@@ -149,8 +158,8 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 		*n += by
 	}
 	// against is whether one of texts gives a value at pointer and another a block: a map, which is also
-	// what holds a setting inside it. A "$patch: delete" gives neither, and nothing or an empty list is
-	// no value.
+	// what holds a setting inside it. A "$patch: delete" gives neither, a map that only deletes is no
+	// block, and nothing or an empty list is no value.
 	against := func(texts []places.Text, pointer string) bool {
 		var value, block bool
 		for _, x := range texts {
@@ -166,7 +175,7 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 			}
 			switch m, is := v.(map[string]any); {
 			case is:
-				block = block || m["$patch"] == nil
+				block = block || setsInside(m)
 			case ok && !emptyValue(v):
 				value = true
 			}
@@ -822,6 +831,19 @@ func decodedYAML(t *testing.T, text string) (out any) {
 		t.Error(err)
 	}
 	return out
+}
+
+// setsInside is whether a map is a block that gives something: empty, or with more than deletes in it.
+func setsInside(m map[string]any) bool {
+	if m["$patch"] != nil {
+		return false
+	}
+	for _, v := range m {
+		if inner, ok := v.(map[string]any); !ok || setsInside(inner) {
+			return true
+		}
+	}
+	return len(m) == 0
 }
 
 // emptyValue is nothing, or a block or a list with nothing in it.
