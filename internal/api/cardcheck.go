@@ -77,8 +77,7 @@ func cardKeeps(k *cardCheck, c places.Card) string {
 		return ""
 	}
 	today, was := k.today, k.was
-	// A row cannot state a default route without a gateway, or a value that does not read: the write of
-	// the card would drop it, whatever is typed.
+	// The write of the card would drop what a row cannot state, whatever is typed.
 	if !cardReads(today.config, c.Name).stated() {
 		return cardNotKept
 	}
@@ -245,19 +244,26 @@ func cardParts(docs []any) (out []any) {
 // cardState is what Talos reads of one card that a row states, and whether it runs DHCPv6, which no write
 // of a row may move.
 type cardState struct {
-	addresses    []netip.Prefix
-	gateways     []netip.Addr
-	dhcp4, dhcp6 bool
+	addresses         []netip.Prefix
+	gateways, sources []netip.Addr // sources of the default routes
+	dhcp4, dhcp6      bool
 }
 
-// stated reports whether a row can state every address and gateway of s.
+// stated reports whether a row can state what s has: every address and gateway, where Talos takes the
+// unspecified gateway for none, and the source of a default route only as an address of the card, because a
+// write takes every other source out.
 func (s cardState) stated() bool {
+	own := func(a netip.Addr) bool {
+		return slices.ContainsFunc(s.addresses, func(p netip.Prefix) bool { return p.Addr() == a })
+	}
 	return !slices.ContainsFunc(s.addresses, func(p netip.Prefix) bool { return !p.IsValid() }) &&
-		!slices.ContainsFunc(s.gateways, func(g netip.Addr) bool { return !g.IsValid() })
+		!slices.ContainsFunc(s.gateways, func(g netip.Addr) bool { return !g.IsValid() || g.IsUnspecified() }) &&
+		!slices.ContainsFunc(s.sources, func(a netip.Addr) bool { return !own(a) })
 }
 
 // cardReads reads the card name in whatever form states it. An address or a gateway that does not read
-// stands as the zero value, which no row states.
+// stands as the zero value, which no row states; so does the gateway of an old list's route whose source
+// does not read, because Talos skips that route.
 func cardReads(cfg talos.Provider, name string) (out cardState) {
 	address := func(s string) {
 		p, err := netip.ParsePrefix(s)
@@ -277,10 +283,20 @@ func cardReads(cfg talos.Provider, name string) (out cardState) {
 				address(a)
 			}
 			for _, r := range d.Routes() {
-				if n := r.Network(); n == "" || strings.HasSuffix(n, "/0") {
-					g, _ := netip.ParseAddr(r.Gateway())
-					out.gateways = append(out.gateways, g)
+				// Talos skips a route whose destination it cannot read (route_config.go of Talos 1.15).
+				if to, err := netip.ParsePrefix(r.Network()); r.Network() != "" && (err != nil || to.Bits() != 0) {
+					continue
 				}
+				g, _ := netip.ParseAddr(r.Gateway())
+				if s := r.Source(); s != "" {
+					source, err := netip.ParseAddr(s)
+					if err != nil {
+						g = netip.Addr{}
+					} else {
+						out.sources = append(out.sources, source)
+					}
+				}
+				out.gateways = append(out.gateways, g)
 			}
 			out.dhcp4 = out.dhcp4 || d.DHCP() && d.DHCPOptions().IPv4()
 			out.dhcp6 = out.dhcp6 || d.DHCP() && d.DHCPOptions().IPv6()
@@ -297,6 +313,9 @@ func cardReads(cfg talos.Provider, name string) (out cardState) {
 			if d, ok := r.Destination().Get(); (!ok || d.Bits() == 0) && routeTable(r) == nethelpers.TableMain {
 				g, _ := r.Gateway().Get()
 				out.gateways = append(out.gateways, g)
+				if source, ok := r.Source().Get(); ok {
+					out.sources = append(out.sources, source)
+				}
 			}
 		}
 	}

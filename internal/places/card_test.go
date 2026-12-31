@@ -444,6 +444,11 @@ func TestCardReference(t *testing.T) {
 			t.Errorf("%s: no reference found", name)
 		}
 	}
+	// The other end of a virtual pair states its addresses in the pair's document.
+	pair := storedOwn(t, "apiVersion: v1alpha1\nkind: VethConfig\nname: veth0\npeer:\n  name: veth1\n  addresses:\n    - address: !bwref a\n")
+	if !CardReference([]ingest.Sanitized{pair}, "veth1") || CardReference([]ingest.Sanitized{pair}, "veth2") {
+		t.Error("the reference of a virtual pair's other end")
+	}
 }
 
 func TestCardKeys(t *testing.T) {

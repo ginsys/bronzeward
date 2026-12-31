@@ -226,7 +226,11 @@ func configurationOf(ctx context.Context, tx *sql.Tx, q *request, m standingMach
 			return body, err
 		}
 		k := &cardCheck{at: at, texts: texts}
-		body.Cards, body.OtherCards = cardsOf(k, contract, brought, broughtOver)
+		held, err := cardListHeldAt(ctx, tx, q.cluster, m.machine)
+		if err != nil {
+			return body, err
+		}
+		body.Cards, body.OtherCards = cardsOf(k, contract, brought, broughtOver, held)
 		if counted != nil {
 			counted(k.kept)
 		}

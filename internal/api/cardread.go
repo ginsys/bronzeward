@@ -41,8 +41,9 @@ const cardsChecked = 64
 
 // cardsOf is each card that a text of k names, and what holds for the others; nil, nil where the texts do
 // not compose. brought are the texts that a waiting attach brings, and over says why one of them cannot be
-// read; they give no value, only the refusal of a card.
-func cardsOf(k *cardCheck, contract string, brought []ingest.Sanitized, over *refusal) ([]configurationCard, *configurationOtherCards) {
+// read; they give no value, only the refusal of a card. held says that a waiting row holds the list of
+// cards.
+func cardsOf(k *cardCheck, contract string, brought []ingest.Sanitized, over *refusal, held bool) ([]configurationCard, *configurationOtherCards) {
 	if !k.standing() {
 		return nil, nil
 	}
@@ -58,6 +59,8 @@ func cardsOf(k *cardCheck, contract string, brought []ingest.Sanitized, over *re
 	refused := func(name string) string {
 		why := stored.Unsupported(name)
 		switch {
+		case held:
+			return cardListHeld
 		case !rendered:
 			return contractUnbuilt
 		case why != "":
@@ -97,7 +100,7 @@ func cardsOf(k *cardCheck, contract string, brought []ingest.Sanitized, over *re
 		for _, g := range today.gateways {
 			s := g.String()
 			switch {
-			case !g.IsValid():
+			case !g.IsValid() || g.IsUnspecified():
 			case k.today.hides(s):
 				hidden = true
 			case !slices.Contains(c.Gateways, g):
@@ -161,13 +164,32 @@ func cardNames(composed ...composedMachine) []string {
 		out = slices.DeleteFunc(out, c.hides) // a name that is a reference
 	}
 	slices.Sort(out)
-	return slices.DeleteFunc(slices.Compact(out), func(name string) bool { return name == "" })
+	return slices.DeleteFunc(slices.Compact(out), func(name string) bool { return !cardName(name) })
 }
 
 // ignored reports whether the old list tells Talos to leave the card name alone.
 func ignored(cfg talos.Provider, name string) bool {
 	m := cfg.Machine()
 	return m != nil && slices.ContainsFunc(m.Network().Devices(), func(d config.Device) bool { return d.Interface() == name && d.Ignore() })
+}
+
+// cardListHeldAt reports whether a row that waits at the machine holds the list of network cards, which
+// refuses the write of every card.
+func cardListHeldAt(ctx context.Context, tx *sql.Tx, cluster, machine string) (bool, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT document, pointer FROM waiting_change WHERE cluster = $1 AND machine = $2`, cluster, machine)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	held := false
+	for rows.Next() {
+		var document, pointer *string
+		if err := rows.Scan(&document, &pointer); err != nil {
+			return false, err
+		}
+		held = held || holdsCardList(document, pointer)
+	}
+	return held, errors.Join(rows.Err(), rows.Close())
 }
 
 // broughtCardTexts is the texts that waiting rows attach to the machine and that hold a reference: a
