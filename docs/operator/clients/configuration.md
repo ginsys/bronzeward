@@ -315,7 +315,8 @@ machine gets it yet.
 
 1. Open the cluster, press **Configuration**, then the machine.
 2. Under **Network cards**, press **Show network cards**. Each card has one line with its addresses,
-   its gateway for IPv4 and for IPv6, and DHCPv4. **Set by** names the texts that say so.
+   its gateway for IPv4 and for IPv6, and DHCPv4. **Set by** names the texts that say so, where the
+   page can name every one of them.
 3. Press **Change** beside a card. For a card that no text names, press **Add a card** and type its
    name.
 4. The form starts with what the card has, or with what the change that waits gives it. Type one address on each line, with its prefix length,
@@ -336,7 +337,7 @@ machine gets it yet.
 - Where the server refuses an address or a gateway, its sentence stands below that field, and your
   text stays.
 - Where a card cannot be changed here, the page says why before you type. Change it in the
-  configuration text that **Set by** names.
+  configuration text that gives it. **Set by** names that text where the page has the line.
 - On **Changes**, open the machine under **What each machine would get** to read its warnings, such
   as a second default gateway.
 - The server takes a change of a card for one machine only. A setting of a network card on the page

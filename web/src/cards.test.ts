@@ -131,10 +131,10 @@ const type = async (field: HTMLInputElement | HTMLTextAreaElement, value: string
     field.dispatchEvent(new Event("input", { bubbles: true }));
   });
 };
-// The page reads again, as after a reconnect.
+// The page reads again, as after a reconnect, or under `over`.
 let regained = 0;
-const newer = async () => {
-  await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author"], offline: false, revision: 67 } as never }, h(ReadsProvider, { value: { ...reads, again: ++regained } }, view(AT, "machine=mch_2", () => {}))))));
+const newer = async (over: Partial<Reads> = { again: ++regained }) => {
+  await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author"], offline: false, revision: 67 } as never }, h(ReadsProvider, { value: { ...reads, ...over } }, view(AT, "machine=mch_2", () => {}))))));
   await settle();
 };
 const submit = async (label = "Change") => press(button(label, form()));
@@ -298,13 +298,19 @@ describe("the form of a card", () => {
     await show();
     await change1("eth0");
     await type(input("Gateway IPv4"), "");
-    served[LIST] = { items: [change("chg_1")] };
+    const left = change("chg_1", { addresses: ["192.0.2.10/24"] });
+    served[LIST] = { items: [left] };
     answers = [made()];
     await submit();
     await change1("eth1");
     await type(input("Gateway IPv4"), "192.0.2.1");
+    served[LIST] = { items: [left, change("chg_2", { card: "eth1", addresses: ["192.0.2.20/24"], gateways: ["192.0.2.1"], revision: 8 })] };
     await submit();
     expect(sent.map((s) => (s.body as { card: string; gateways: string[] }))).toMatchObject([{ card: "eth0", gateways: [] }, { card: "eth1", gateways: ["192.0.2.1"] }]);
+    // Both waiting rows stand, the gateway under the card that it moved to.
+    expect(item("eth0").querySelector(".waiting")!.textContent).not.toContain("192.0.2.1,");
+    expect(item("eth0").querySelector(".waiting")!.textContent).toContain("Set to 192.0.2.10/24, DHCPv4 off");
+    expect(item("eth1").querySelector(".waiting")!.textContent).toContain("192.0.2.1,");
   });
 
   test("starts from the change that waits, names its revision, and Undo takes it away", async () => {
@@ -480,6 +486,23 @@ describe("the form of a card", () => {
     expect(button("Change", form()).disabled).toBe(true);
     await forceSubmit();
     expect(sent.map((s) => s.method)).toEqual(["DELETE"]);
+  });
+
+  test.each<[string, () => Partial<Reads>]>([
+    ["the page reads again, as after a reconnect", () => ({ again: ++regained })],
+    ["the view changes", () => ({ view: "w" })],
+  ])("writes nothing before the cards are read where %s", async (_, over) => {
+    serve([card("eth0")]);
+    await mount();
+    await show();
+    await change1("eth0");
+    await type(input("Gateway IPv6"), "2001:db8::1");
+    served[CARDS] = () => new Promise(() => {});
+    answers = [made()];
+    await newer(over());
+    expect(button("Change", form()).disabled).toBe(true);
+    await forceSubmit();
+    expect(sent).toEqual([]);
   });
 
   test("shows none of what was read before where the server then refuses the cards", async () => {
