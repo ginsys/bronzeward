@@ -138,6 +138,10 @@ func TestComparisonOrderRules(t *testing.T) {
 			rows: []row{{"mine", "machine", "unset", child, ""}, set("new", "machine", other, "new")}, notCompared: "not-composed"},
 		{name: "the unset alone, under a delete and a block", own: "{child: mine}", fragments: deleted,
 			rows: []row{{"mine", "machine", "unset", child, ""}}, notCompared: "not-composed"},
+		{name: "what the rules refuse is listed also where nothing is compared", own: "{child: mine}",
+			fragments: []fragment{{"a", "cluster", "{$patch: delete}"}, {"b", "cluster", "{child: b, other: [lib]}"}},
+			rows:      []row{{"mine", "machine", "unset", child, ""}, set("new", "machine", other, "[typed]")},
+			blocked:   "new", notCompared: "not-composed"},
 
 		{name: "a leave-out at all around what the order decides takes nothing", fragments: under,
 			rows: []row{{"mine", "all", "leave-out", at, ""}}, want: map[string]string{at: "not listed", child: "order b false"}},
@@ -221,9 +225,6 @@ func TestComparisonOrderRules(t *testing.T) {
 			}
 			if b.Reason != c.notCompared {
 				t.Fatalf("not compared: got %q %s, want %q, blocked %+v", b.Reason, b.Unreadable, c.notCompared, b.Blocked)
-			}
-			if !*b.Compared {
-				return
 			}
 			find := func(pointer string) (comparisonSetting, bool) {
 				i := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return s.Document == "" && s.Pointer == pointer })
