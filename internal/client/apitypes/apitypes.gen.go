@@ -4427,9 +4427,18 @@ type MachineBody struct {
 	Platform           string `json:"platform"`
 
 	// Role The machine's Talos type as the document of the newest import base revision written for it names it, published or not; null when the machine has no import base, that one was imported before the role was stored, or its document names neither type or names two different types (persistence and API §3.2, choice §17.49, API revision 14).
-	Role          *MachineBodyRole `json:"role"`
-	ScopeState    string           `json:"scopeState"`
-	TalosEndpoint string           `json:"talosEndpoint"`
+	Role *MachineBodyRole `json:"role"`
+
+	// RunsAsImported True when the Applied state is an adoption and pendingConvergence is true: the machine runs what it was imported with, and no version (persistence and API §3.8, API revision 68).
+	RunsAsImported bool `json:"runsAsImported"`
+
+	// RunsVersion The number of the version the machine runs: the Desired release's where pendingConvergence is false, else the Applied release's; null with no Applied state, and where runsAsImported is true (persistence and API §3.8, API revision 68).
+	RunsVersion *int   `json:"runsVersion"`
+	ScopeState  string `json:"scopeState"`
+
+	// ShouldRunVersion The number of the version that is the Desired release; null with no Desired release (persistence and API §3.8, API revision 68).
+	ShouldRunVersion *int   `json:"shouldRunVersion"`
+	TalosEndpoint    string `json:"talosEndpoint"`
 }
 
 // MachineBodyRole The machine's Talos type as the document of the newest import base revision written for it names it, published or not; null when the machine has no import base, that one was imported before the role was stored, or its document names neither type or names two different types (persistence and API §3.2, choice §17.49, API revision 14).
@@ -5563,6 +5572,22 @@ type UnreadValue struct {
 	Code  *string `json:"code,omitempty"`
 }
 
+// VersionBody defines model for VersionBody.
+type VersionBody struct {
+	// MadeBy What made the version: `publication` in this revision. A save and going back are not built.
+	MadeBy      string    `json:"madeBy"`
+	Number      int       `json:"number"`
+	PublishedAt time.Time `json:"publishedAt"`
+	PublishedBy CreatedBy `json:"publishedBy"`
+	Release     string    `json:"release"`
+}
+
+// VersionPage defines model for VersionPage.
+type VersionPage struct {
+	Items []VersionBody `json:"items"`
+	Next  *string       `json:"next,omitempty"`
+}
+
 // AdoptedRevision defines model for AdoptedRevision.
 type AdoptedRevision = string
 
@@ -5780,6 +5805,15 @@ type PostClustersIdTalosconfigsParams struct {
 
 	// BronzewardExpectedEpoch Optional; the epoch identity the client expects. When the key has no record and this names another epoch, the request is refused 412 epoch-mismatch and its own transaction commits nothing. An empty one or two of them are 400 invalid-request (API revision 2; persistence and API §7.2, §9.1).
 	BronzewardExpectedEpoch *ExpectedEpoch `json:"Bronzeward-Expected-Epoch,omitempty"`
+}
+
+// GetClustersIdVersionsParams defines parameters for GetClustersIdVersions.
+type GetClustersIdVersionsParams struct {
+	// Limit 1 to 500; 50 when absent.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next member of the previous page, opaque, valid in the epoch that issued it.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
 // GetDependenciesParams defines parameters for GetDependencies.

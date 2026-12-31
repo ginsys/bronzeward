@@ -56,6 +56,7 @@ var specRoutes = []string{
 	"POST /clusters/{id}/kubeconfigs" + fromWarden + " human",
 	"POST /discoveries" + fromWarden + " permission:inventory",
 	"POST /drafts" + fromAuthor,
+	"GET /clusters/{id}/versions any",
 	"GET /clusters/{id}/changes any", "GET /clusters/{id}/changes/comparison any", "POST /clusters/{id}/changes" + fromAuthor,
 	"DELETE /clusters/{id}/changes/{change}" + fromAuthor,
 	"GET /clusters/{id}/deletion admin human", "POST /clusters/{id}/deletions admin human",

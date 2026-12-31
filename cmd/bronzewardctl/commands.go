@@ -206,6 +206,10 @@ func (e *env) contextAdd(args []string) error {
 // versionCmd prints both versions and the served API revision. The server's is "unknown" while
 // it cannot be read, and the command then fails with the reason (client-contracts.md §7 item 5).
 func (e *env) versionCmd(args []string) error {
+	// version list is the versions of a cluster, not this command's version.
+	if a, err := e.parse("version", args, -1, nil); err == nil && len(a) > 0 && a[0] == "list" {
+		return e.versionList(a[1:])
+	}
 	if _, err := e.parse("version", args, 0, nil); err != nil {
 		return err
 	}

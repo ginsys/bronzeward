@@ -491,6 +491,34 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ClusterBody'}
         default: {$ref: '#/components/responses/Problem'}
+  /clusters/{id}/versions:
+    get:
+      operationId: getClustersIdVersions
+      tags: [clusters]
+      description: >-
+        The versions of the cluster, newest first (persistence and API §3.8). Each release of the cluster is a
+        version; its number is its place in the order of the publication times, from 1. The answer holds no text.
+        API revision 68.
+      x-bronzeward-roles: [viewer, author, publisher, warden, admin]
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      - {$ref: '#/components/parameters/Limit'}
+      - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VersionPage'}
+        default: {$ref: '#/components/responses/Problem'}
   /clusters/{id}/changes:
     get:
       operationId: getClustersIdChanges
@@ -4167,6 +4195,26 @@ components:
           items: {$ref: '#/components/schemas/ChangeBody'}
         next: {type: string}
       additionalProperties: false
+    VersionPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/VersionBody'}
+        next: {type: string}
+      additionalProperties: false
+    VersionBody:
+      type: object
+      required: [release, number, publishedBy, publishedAt, madeBy]
+      properties:
+        release: {type: string}
+        number: {type: integer, minimum: 1}
+        publishedBy: {$ref: '#/components/schemas/CreatedBy'}
+        publishedAt: {type: string, format: date-time}
+        madeBy: {type: string, description: 'What made the version: `publication` in this revision. A save and going back are
+            not built.'}
+      additionalProperties: false
     AdoptResult:
       type: object
       description: 'An adopt operation''s result: the adoption record, named by its plan (adoption.go).'
@@ -6213,6 +6261,9 @@ components:
       - pendingConvergence
       - formOnly
       - contentEqual
+      - shouldRunVersion
+      - runsVersion
+      - runsAsImported
       - observed
       - frozen
       - scopeState
@@ -6240,6 +6291,13 @@ components:
         contentEqual: {type: boolean, description: 'True when the Desired release''s artifact differs in bytes from the Applied one and
             publication recorded that it equals it in content, with the same sources: the machine is then not pending convergence. False
             otherwise, and always for a machine with no Desired release (persistence and API §9.3, choice §17.87, API revision 49).'}
+        shouldRunVersion: {type: [integer, 'null'], description: 'The number of the version that is the Desired release; null
+            with no Desired release (persistence and API §3.8, API revision 68).'}
+        runsVersion: {type: [integer, 'null'], description: 'The number of the version the machine runs: the Desired release''s
+            where pendingConvergence is false, else the Applied release''s; null with no Applied state, and where runsAsImported
+            is true (persistence and API §3.8, API revision 68).'}
+        runsAsImported: {type: boolean, description: 'True when the Applied state is an adoption and pendingConvergence is true:
+            the machine runs what it was imported with, and no version (persistence and API §3.8, API revision 68).'}
         observed:
           oneOf:
           - {$ref: '#/components/schemas/ObservedBody'}

@@ -48,8 +48,10 @@ func newCompModel() (*compModel, error) {
 	m := &compModel{tops: topLevel(), verbs: map[string][]string{}, flags: map[string][]*flag.Flag{}}
 	for i := range cmdTable {
 		x := &cmdTable[i]
+		if verbs := verbsOf(x.path); len(verbs) > 0 { // a group, or a command that also holds verbs
+			m.verbs[x.path] = verbs
+		}
 		if x.synopsis == "" {
-			m.verbs[x.path] = verbsOf(x.path)
 			continue
 		}
 		fs, err := probeFlags(x.path)

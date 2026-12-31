@@ -246,6 +246,7 @@ func routes() []*route {
 		kubeconfigHandout().on(scopedTo(fromCluster, human(m(post, "/clusters/{id}/kubeconfigs", warden)))),
 		read(inventory(readOnlyPost(m(post, "/discoveries", warden), func() input { return &discoveryInput{} })), postDiscovery),
 		draftCreation().on(scopedTo(fromBodyCluster, m(post, "/drafts", author))),
+		scopedTo(fromCluster, list("/clusters/{id}/versions", listVersions)),
 		scopedTo(fromCluster, list("/clusters/{id}/changes", listChanges)),
 		scopedTo(fromCluster, batch("/clusters/{id}/changes/comparison", getComparison, "machine")),
 		changeWrite().on(scopedTo(fromCluster, m(post, "/clusters/{id}/changes", author))),

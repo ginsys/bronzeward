@@ -1468,7 +1468,7 @@ This departs from design §6.9's stated preference for late resolution, which SR
 rules out on this evidence.
 
 **Decided, not built** ([persistence and API
-§3.8](persistence-api.md#38-versions-decided-not-built)): from step 4 a release
+§3.8](persistence-api.md#38-versions)): from step 4 a release
 takes its sources from the places of a version and not from assignments, and an
 own text is a source beside the import base and the fragment revisions, in
 provenance (§8.2) too.

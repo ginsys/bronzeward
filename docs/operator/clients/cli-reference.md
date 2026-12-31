@@ -13,7 +13,7 @@ commands:
   help         this index, a group's leaves, or one command's flags, notes and roles
   completion   print the shell completion script for bash, zsh or fish
   context      list, use, add, remove
-  version      this client's version, the server's and its API revision
+  version      this client's version, the server's and its API revision; version list: the versions of a cluster
   whoami       the identity, roles and epoch the server sees
   login        sign in to an oidc context
   logout       remove an oidc context's stored sign-in
@@ -185,7 +185,25 @@ usage: bronzewardctl version
 
 this client's version, the server's and its API revision.
 
+version list lists the versions of a cluster, which are not this client's.
+
 Roles: any.
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+### version list
+
+```text
+usage: bronzewardctl version list --cluster <cluster>
+
+the versions of a cluster.
+
+--cluster is a cluster's name or ID. The newest version is first.
+
+Roles: any.
+
+Flags: --all, --cluster, --cursor, --limit
 
 Global flags and exit codes: bronzewardctl help global.
 ```

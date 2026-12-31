@@ -71,6 +71,7 @@ var clusterLeaves = map[string]clusterLeaf{
 	"draft list":    {args: "draft list --cluster {c}", says: "drf_a", not: "drf_b"},
 	"draft create":  {args: "draft create --cluster {c} --title t", sends: `"cluster":"{a}"`},
 	"release list":  {args: "release list --cluster {c}", says: "rel_a", not: "rel_b"},
+	"version list":  {args: "version list --cluster {c}", sends: "/api/v1/clusters/{a}/versions"},
 	"proposal list": {args: "proposal list --cluster {c}", sends: "/api/v1/clusters/{a}/proposals"},
 	// proposal show and accept refuse here without a terminal, before any lookup: what they send is asserted by
 	// TestProposalClusterByNameAndIdentifier on a terminal.
