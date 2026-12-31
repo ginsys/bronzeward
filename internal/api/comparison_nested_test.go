@@ -1,7 +1,9 @@
 package api
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"reflect"
 	"runtime"
@@ -25,31 +27,109 @@ type nestedItem struct {
 	x, place string
 }
 
+// nestedStored is a stored shape of the table: the own value of X, and the fragments' values.
+type nestedStored struct {
+	own       string
+	fragments []shapeText // the values of X, not yet texts
+}
+
+type nestedChange struct{ act, pointer, text string }
+
+// nestedSetting is the setting X on which the table runs, the shapes and typed rows that it runs there,
+// and what it counts: at least enough cases of each kind, and exactly emptyApart and notCompared.
+type nestedSetting struct {
+	document, at            string
+	kind                    machine.Type
+	text                    func(x string) string // a stored text with x at X, "" for none
+	shapes                  []nestedStored
+	rows                    []nestedChange
+	enough                  [6]int
+	emptyApart, notCompared map[string]int
+}
+
 // TestComparisonNested: whatever stands at a setting and inside it, in the texts, in the rows and in what
 // an item row attaches and takes away, the comparison says what the places decide where a change wins and
 // what today's order gives everywhere else, and a refusal names the first row that takes part. All that is
 // read here with places.Decide and the composition alone, with no help from the comparison.
 func TestComparisonNested(t *testing.T) {
 	const at = "/machine/kubelet/extraConfig/X"
-	const child, grand, other = at + "/child", at + "/child/grand", at + "/other"
-	pointers := []string{at, child, grand, other} // each before what is inside it
-	text := func(x string) string {
-		if x == "" {
-			return ""
-		}
-		return "version: v1alpha1\nmachine:\n  kubelet: {extraConfig: {X: " + x + "}}\n"
-	}
 	// Nothing, a value, a list, an empty block, a block with content, a leave-out.
 	stands := []string{"", "old", "[old]", "{}", "{child: old}", "{$patch: delete}",
 		"{child: [old]}", "{child: {}}", "{child: {$patch: delete}}"}
-	type change struct{ act, pointer, text string }
-	rows := []change{{}, {"set", at, "new"}, {"set", at, "[new]"}, {"set", at, "{}"}, {"set", at, "{child: new}"},
+	var shapes []nestedStored
+	for _, own := range stands {
+		for _, f := range stands {
+			shapes = append(shapes, nestedStored{own, []shapeText{{"cluster", f}}})
+		}
+	}
+	// Two fragments at one place that can differ, over nothing or over something weaker.
+	for _, own := range []string{"", "old", "{child: old}", "{$patch: delete}"} {
+		for _, weaker := range []string{"", "{}", "{child: old}", "{child: {grand: old}}"} {
+			for _, two := range [][2]string{{"old", "other"}, {"[old]", "[other]"}, {"{$patch: delete}", "other"},
+				{"{child: old}", "{child: other}"}, {"{child: [old]}", "{child: [other]}"}, {"{}", "{$patch: delete}"},
+				{"{child: old}", "{child: {$patch: delete}}"}, {"{child: old}", "{$patch: delete}"}, {"old", "{child: old}"}} {
+				shapes = append(shapes, nestedStored{own, []shapeText{{"cluster", weaker}, {"role", two[0]}, {"role", two[1]}}})
+			}
+		}
+	}
+	comparisonNested(t, nestedSetting{at: at, kind: machine.TypeWorker, shapes: shapes, rows: nestedRows(at),
+		text: func(x string) string {
+			if x == "" {
+				return ""
+			}
+			return "version: v1alpha1\nmachine:\n  kubelet: {extraConfig: {X: " + x + "}}\n"
+		},
+		enough: [6]int{2000, 900, 1000, 1500, 1200, 100},
+		emptyApart: map[string]int{
+			"would <nil>, composed map[string]interface {}{}, a change writes {}: false": 10,
+			"would <nil>, composed map[string]interface {}{}, a change writes {}: true":  43,
+			"would map[string]interface {}{}, composed <nil>, a change writes {}: false": 26,
+		},
+		notCompared: map[string]int{"not-composed changes": 3845}})
+}
+
+// TestComparisonNestedValue is the table over a block against a value: an own block with a child and a
+// value of a fragment at the same place, both ways round, and a weaker fragment of either. Talos merges
+// the two in an audit policy, and in no setting of the machine configuration that TestComparisonNested
+// uses, where such a shape cannot be stored.
+func TestComparisonNestedValue(t *testing.T) {
+	const at = "/configuration/X"
+	var shapes []nestedStored
+	for _, own := range []string{"", "old", "{child: old}"} {
+		for _, f := range []string{"", "old", "[old]", "{child: old}"} {
+			for _, weaker := range []string{"", "old", "{child: old}"} {
+				shapes = append(shapes, nestedStored{own, []shapeText{{"cluster", weaker}, {"machine", f}}})
+			}
+		}
+	}
+	comparisonNested(t, nestedSetting{document: "KubeAuditPolicyConfig", at: at, kind: machine.TypeControlPlane,
+		shapes: shapes,
+		rows: append(nestedRows(at), nestedChange{"unset", at + "/other", ""},
+			nestedChange{"leave-out", at + "/other", ""}),
+		text: func(x string) string {
+			if x == "" {
+				return ""
+			}
+			return yamlDoc("KubeAuditPolicyConfig", "configuration: {X: "+x+"}\n")
+		}})
+}
+
+func nestedRows(at string) []nestedChange {
+	child, other := at+"/child", at+"/other"
+	return []nestedChange{{}, {"set", at, "new"}, {"set", at, "[new]"}, {"set", at, "{}"}, {"set", at, "{child: new}"},
 		{"unset", at, ""}, {"leave-out", at, ""}, {"set", child, "new"}, {"set", child, "[new]"}, {"set", child, "{}"},
 		{"set", child, "{grand: new}"}, {"unset", child, ""}, {"leave-out", child, ""}, {"set", other, "new"}}
+}
+
+func comparisonNested(t *testing.T, setting nestedSetting) {
+	at, doc, text, rows := setting.at, setting.document, setting.text, setting.rows
+	child, grand, other := at+"/child", at+"/child/grand", at+"/other"
+	pointers := []string{at, child, grand, other} // each before what is inside it
+	key := func(pointer string) places.Key { return places.Key{Document: doc, Pointer: pointer} }
 	// What an item row attaches.
 	attached := []string{"new", "[new]", "{child: new}", "{$patch: delete}"}
 
-	base := shapeBase(t, "v1.14", machine.TypeWorker)
+	base := shapeBase(t, "v1.14", setting.kind)
 	var mu sync.Mutex
 	var counted, ordered, structural, refusedByWrite, unplaced, decidedKeys, changedKeys, refusals int
 	emptyApart := map[string]int{}
@@ -60,27 +140,6 @@ func TestComparisonNested(t *testing.T) {
 		defer mu.Unlock()
 		*n += by
 	}
-	type stored struct {
-		own       string
-		fragments []shapeText // the values of X, not yet texts
-	}
-	var shapes []stored
-	for _, own := range stands {
-		for _, f := range stands {
-			shapes = append(shapes, stored{own, []shapeText{{"cluster", f}}})
-		}
-	}
-	// Two fragments at one place that can differ, over nothing or over something weaker.
-	for _, own := range []string{"", "old", "{child: old}", "{$patch: delete}"} {
-		for _, weaker := range []string{"", "{}", "{child: old}", "{child: {grand: old}}"} {
-			for _, two := range [][2]string{{"old", "other"}, {"[old]", "[other]"}, {"{$patch: delete}", "other"},
-				{"{child: old}", "{child: other}"}, {"{child: [old]}", "{child: [other]}"}, {"{}", "{$patch: delete}"},
-				{"{child: old}", "{child: {$patch: delete}}"}, {"{child: old}", "{$patch: delete}"}, {"old", "{child: old}"}} {
-				shapes = append(shapes, stored{own, []shapeText{{"cluster", weaker}, {"role", two[0]}, {"role", two[1]}}})
-			}
-		}
-	}
-
 	// what a text, finished or one setting of a decision, holds at a pointer: nil for nothing and for a
 	// block with content, which the settings inside it tell.
 	leaf := func(v any) any {
@@ -98,7 +157,7 @@ func TestComparisonNested(t *testing.T) {
 		return leaf(x)
 	}
 	placeAt := func(r places.Result, pointer string) (places.Setting, any) {
-		i := slices.IndexFunc(r.Settings, func(s places.Setting) bool { return s.Key == places.Key{Pointer: pointer} })
+		i := slices.IndexFunc(r.Settings, func(s places.Setting) bool { return s.Key == key(pointer) })
 		if i < 0 {
 			return places.Setting{}, nil
 		}
@@ -122,11 +181,11 @@ func TestComparisonNested(t *testing.T) {
 		if err != nil {
 			return nil, false
 		}
-		return extraX(t, c.Text), true
+		return readX(t, c.Text, doc), true
 	}
 	same := func(a, b any) bool { return emptyValue(a) && emptyValue(b) || reflect.DeepEqual(a, b) }
 
-	queue := make(chan stored)
+	queue := make(chan nestedStored)
 	var wg sync.WaitGroup
 	for range runtime.GOMAXPROCS(0) {
 		wg.Go(func() {
@@ -171,7 +230,7 @@ func TestComparisonNested(t *testing.T) {
 				storedDecided = storedDecided.Lift()
 				refusedAround := func(r places.Result, pointer string) (places.Refusal, bool) {
 					i := slices.IndexFunc(r.Refusals, func(f places.Refusal) bool {
-						return f.Key.Document == "" && (pointer == f.Key.Pointer || strings.HasPrefix(pointer, f.Key.Pointer+"/"))
+						return f.Key.Document == doc && (pointer == f.Key.Pointer || strings.HasPrefix(pointer, f.Key.Pointer+"/"))
 					})
 					if i < 0 {
 						return places.Refusal{}, false
@@ -183,18 +242,18 @@ func TestComparisonNested(t *testing.T) {
 					return slices.ContainsFunc(storedDecided.Refusals, func(f places.Refusal) bool { return f.Key.Meets(k) }) ||
 						slices.ContainsFunc(pointers, func(pointer string) bool {
 							_, v := placeAt(storedDecided, pointer)
-							return k.Meets(places.Key{Pointer: pointer}) && !same(v, composedAt(storedToday, pointer))
+							return k.Meets(key(pointer)) && !same(v, composedAt(storedToday, pointer))
 						})
 				}
 
-				run := func(all, mine change, item *nestedItem) {
+				run := func(all, mine nestedChange, item *nestedItem) {
 					var waits []waitingRow
 					for _, r := range []struct {
 						id, place string
-						c         change
+						c         nestedChange
 					}{{"all", "all", all}, {"mine", "machine", mine}} {
 						if r.c.act != "" {
-							waits = append(waits, waitingRow{id: r.id, place: r.place, act: r.c.act, key: places.Key{Pointer: r.c.pointer}, text: r.c.text})
+							waits = append(waits, waitingRow{id: r.id, place: r.place, act: r.c.act, key: key(r.c.pointer), text: r.c.text})
 						}
 					}
 					name := fmt.Sprintf("own %q fragments %v all %v machine %v", p.own, p.fragments, all, mine)
@@ -310,13 +369,15 @@ func TestComparisonNested(t *testing.T) {
 					edited, editedOK := compose(append([]places.Text{plain[0]}, list...))
 					// Texts that do not compose with the item are not compared, whatever the rows do.
 					if !*b.Compared && b.Reason == "not-composed" && b.Unreadable == unreadableChanges {
-						if _, all := compose(plain); baseOK && editedOK && all {
+						_, all := compose(plain)
+						if baseOK && editedOK && all {
 							fault("not compared", "not-composed, and the texts compose")
 							return
 						}
 						mu.Lock()
 						defer mu.Unlock()
-						notCompared[b.Reason+" "+b.Unreadable]++
+						notCompared[fmt.Sprintf("%s %s: after the item %v, with the own rows %v, with all %v",
+							b.Reason, b.Unreadable, baseOK, editedOK, all)]++
 						return
 					}
 					// A row that the write takes can still have no place in the stored text.
@@ -425,14 +486,14 @@ func TestComparisonNested(t *testing.T) {
 
 					listed := map[string]comparisonSetting{}
 					for _, s := range b.Settings {
-						if s.Document == "" && (s.Pointer == at || strings.HasPrefix(s.Pointer, at+"/")) {
+						if s.Document == doc && (s.Pointer == at || strings.HasPrefix(s.Pointer, at+"/")) {
 							listed[s.Pointer] = s
 						}
 					}
 					blocked := func(pointer string) bool {
 						return slices.ContainsFunc(b.Blocked, func(x comparisonBlocked) bool {
 							return slices.ContainsFunc(x.Settings, func(k configurationKey) bool {
-								return places.Key(k).Meets(places.Key{Pointer: pointer})
+								return places.Key(k).Meets(key(pointer))
 							})
 						})
 					}
@@ -479,7 +540,7 @@ func TestComparisonNested(t *testing.T) {
 						// its setting.
 						left := v == nil && slices.ContainsFunc(decided.Settings, func(o places.Setting) bool {
 							k := o.Key.Pointer
-							return o.Key.Document == "" && (pointer == k || strings.HasPrefix(pointer, k+"/")) && o.Winner.Deletes() &&
+							return o.Key.Document == doc && (pointer == k || strings.HasPrefix(pointer, k+"/")) && o.Winner.Deletes() &&
 								slices.ContainsFunc(waits, func(w waitingRow) bool {
 									n, holds := in[w.id]
 									return holds && o.Winner.Text == n && (w.isItem() && len(added) > 0 ||
@@ -512,9 +573,9 @@ func TestComparisonNested(t *testing.T) {
 					for _, s := range decided.Settings {
 						k := s.Key
 						stays := slices.ContainsFunc(decided.Settings, func(o places.Setting) bool {
-							return o.Key.Document == "" && strings.HasPrefix(o.Key.Pointer, k.Pointer+"/") && !o.Winner.Deletes()
+							return o.Key.Document == doc && strings.HasPrefix(o.Key.Pointer, k.Pointer+"/") && !o.Winner.Deletes()
 						})
-						if k.Document != "" || !s.Winner.Deletes() || stays || blocked(k.Pointer) || byOrder(k) ||
+						if k.Document != doc || !s.Winner.Deletes() || stays || blocked(k.Pointer) || byOrder(k) ||
 							!slices.ContainsFunc(waits, func(w waitingRow) bool { return w.key == k && w.act == string(places.ActLeaveOut) }) {
 							continue
 						}
@@ -535,7 +596,7 @@ func TestComparisonNested(t *testing.T) {
 						given := want[pointer]
 						// A setting that no row meets is not listed, and then there is nothing to read.
 						met := ok || slices.ContainsFunc(waits, func(w waitingRow) bool {
-							k := places.Key{Pointer: pointer}
+							k := key(pointer)
 							if w.isItem() {
 								return slices.ContainsFunc(w.keys, k.Meets)
 							}
@@ -612,22 +673,22 @@ func TestComparisonNested(t *testing.T) {
 				// The item rows: a new text of the name at the old one's place, one at another place, and
 				// a detach, each alone and beside one typed row.
 				for old := 1; old < len(texts); old++ {
-					here := map[places.Kind]string{places.All: "all", places.Role: "worker"}[texts[old].At.Kind]
-					there := map[string]string{"all": "machine", "worker": "all"}[here]
+					here := map[places.Kind]string{places.All: "all", places.Role: "worker", places.One: "machine"}[texts[old].At.Kind]
+					there := map[string]string{"all": "machine", "worker": "all", "machine": "all"}[here]
 					cases := []nestedItem{{old: old}}
 					for _, x := range attached {
 						cases = append(cases, nestedItem{old, x, here}, nestedItem{old, x, there})
 					}
 					for _, c := range cases {
 						for _, mine := range rows {
-							run(change{}, mine, &c)
+							run(nestedChange{}, mine, &c)
 						}
 					}
 				}
 			}
 		})
 	}
-	for _, s := range shapes {
+	for _, s := range setting.shapes {
 		queue <- s
 	}
 	close(queue)
@@ -638,21 +699,17 @@ func TestComparisonNested(t *testing.T) {
 	for _, reason := range slices.Sorted(maps.Keys(notCompared)) {
 		t.Logf("not compared, %s: %d", reason, notCompared[reason])
 	}
-	if counted < 2000 || ordered < 900 || structural < 1000 || decidedKeys < 1500 || changedKeys < 1200 || refusals < 100 {
-		t.Errorf("too few cases: the table runs nearly empty")
+	for i, n := range []int{counted, ordered, structural, decidedKeys, changedKeys, refusals} {
+		if n < setting.enough[i] {
+			t.Errorf("too few cases, count %d: %d", i, n)
+		}
 	}
-	want := map[string]int{
-		"would <nil>, composed map[string]interface {}{}, a change writes {}: false": 10,
-		"would <nil>, composed map[string]interface {}{}, a change writes {}: true":  43,
-		"would map[string]interface {}{}, composed <nil>, a change writes {}: false": 26,
-	}
-	if !maps.Equal(emptyApart, want) {
-		t.Errorf("nothing against an empty block at a setting that a row names: %#v, want %#v", emptyApart, want)
+	if !maps.Equal(emptyApart, setting.emptyApart) {
+		t.Errorf("nothing against an empty block at a setting that a row names: %#v, want %#v", emptyApart, setting.emptyApart)
 	}
 	// Every reason that the table accepts, with how often.
-	reasons := map[string]int{"not-composed changes": 3845}
-	if !maps.Equal(notCompared, reasons) {
-		t.Errorf("not compared: %#v, want %#v", notCompared, reasons)
+	if !maps.Equal(notCompared, setting.notCompared) {
+		t.Errorf("not compared: %#v, want %#v", notCompared, setting.notCompared)
 	}
 	for kind, all := range faults {
 		slices.Sort(all)
@@ -680,19 +737,33 @@ func emptyValue(v any) bool {
 	return false
 }
 
-// extraX is what a machine configuration holds at the setting of TestComparisonNested.
-func extraX(t *testing.T, s ingest.Sanitized) any {
-	var doc struct {
-		Machine struct {
-			Kubelet struct {
-				ExtraConfig map[string]any `yaml:"extraConfig"`
-			} `yaml:"kubelet"`
-		} `yaml:"machine"`
+// readX is what a finished text holds at X of TestComparisonNested: in the document of the kind, "" for
+// the machine configuration.
+func readX(t *testing.T, s ingest.Sanitized, kind string) any {
+	for in := yaml.NewDecoder(strings.NewReader(string(s.Documents()))); ; {
+		var doc struct {
+			Kind          string
+			Configuration map[string]any
+			Machine       struct {
+				Kubelet struct {
+					ExtraConfig map[string]any `yaml:"extraConfig"`
+				} `yaml:"kubelet"`
+			} `yaml:"machine"`
+		}
+		if err := in.Decode(&doc); err != nil {
+			if !errors.Is(err, io.EOF) {
+				t.Error(err)
+			}
+			return nil
+		}
+		if doc.Kind != kind {
+			continue
+		}
+		if kind == "" {
+			return doc.Machine.Kubelet.ExtraConfig["X"]
+		}
+		return doc.Configuration["X"]
 	}
-	if err := yaml.NewDecoder(strings.NewReader(string(s.Documents()))).Decode(&doc); err != nil {
-		t.Error(err)
-	}
-	return doc.Machine.Kubelet.ExtraConfig["X"]
 }
 
 func inside(v any, name string) any {
