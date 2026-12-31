@@ -552,7 +552,9 @@ func TestComparisonNested(t *testing.T) {
 							continue
 						}
 						holds := slices.ContainsFunc(pointers, func(in string) bool { return strings.HasPrefix(in, pointer+"/") && want[in] != nil })
-						if (!named || holds) && emptyValue(given) && emptyValue(got) {
+						// Where today's order decides, it says nothing and an empty block alike: the machine gets the
+						// same.
+						if (!named || holds || byOrder(places.Key{Pointer: pointer})) && emptyValue(given) && emptyValue(got) {
 							given, got = nil, nil
 						}
 						count(&decidedKeys, 1)
