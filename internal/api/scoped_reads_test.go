@@ -25,7 +25,7 @@ var scopedReadOps = []scopedOp{
 	{"GET /clusters/{id}", "cluster"}, {"GET /clusters/{id}/document-kinds", "cluster"},
 	{"GET /clusters/{id}/configuration", "cluster"},
 	{"GET /clusters/{id}/changes", "cluster"}, {"GET /clusters/{id}/changes/comparison", "cluster"},
-	{"GET /clusters/{id}/versions", "cluster"},
+	{"GET /clusters/{id}/versions", "cluster"}, {"GET /clusters/{id}/versions/{release}", "cluster"},
 	{"GET /machines/{id}", "machine"}, {"GET /machines/{id}/position", "machine"},
 	{"GET /machines/{id}/observations", "machine"}, {"GET /machines/{id}/timeline", "machine"},
 	{"GET /drafts/{id}", "draft"}, {"GET /drafts/{id}/impact", "openDraft"}, {"GET /ingestions/{id}", "ingestion"},
@@ -123,7 +123,7 @@ func (s *env) roleless() string {
 // readRequest is op as a GET on the resource res, with the machine the release review names.
 func (s *scopedEnv) readRequest(op, res, token string) call {
 	method, pattern, _ := strings.Cut(op, " ")
-	p := strings.NewReplacer("{id}", res, "{m}", s.machine).Replace(pattern)
+	p := strings.NewReplacer("{id}", res, "{m}", s.machine, "{release}", s.ids["release"]).Replace(pattern)
 	if strings.HasSuffix(p, "/configuration") || strings.HasSuffix(p, "/comparison") {
 		p += "?machine=" + s.machine
 	}
