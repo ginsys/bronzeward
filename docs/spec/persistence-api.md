@@ -3390,8 +3390,9 @@ all.
   ([which one does](#a-setting-that-todays-order-still-decides)), the setting
   reads `would.decidedBy: undecided` and stands under `blocked`, also where the
   typed value is the stored one. Its `change` is the first row, in the order of
-  the list, whose own value, leave-out or attached text takes part, a row that
-  writes a value before one that leaves out. Where no row takes part, as where a
+  the list, whose own value or leave-out, or a text that it attaches and that
+  did not stand there, takes part, a row that writes a value before one that
+  leaves out. Where no row takes part, as where a
   change removes what hid the refusal, there is no `change`, and the setting's
   `changes` in `settings` list the rows that stand there. A setting below a
   refused one is not itself said to be refused, and can read as it is stored.
@@ -3499,8 +3500,9 @@ row's own value, leave-out or attached text is a side of it. Where no row is a
 side, it blocks where today's order did not decide the setting before. A refusal
 of another kind than the stored one at that setting counts as one that the stored
 texts did not have. Every other refusal blocks nothing: the setting stays with
-today's order, and nothing at or inside it is taken. An `unset` there gives what
-that order says without the value that is unset.
+today's order, and nothing at or inside it is taken, nor is a block around a
+value that stays there left out or emptied. An `unset` there gives what that
+order says without the value that is unset.
 
 At an empty block `would` can differ from a composition of the texts with the
 changes: where a change writes or leaves an empty block that wins nothing else,
