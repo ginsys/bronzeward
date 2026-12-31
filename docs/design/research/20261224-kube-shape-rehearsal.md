@@ -203,7 +203,7 @@ a wrong API path in one script; and a browser step that failed on an element it 
 
 ## Several pods, an update and a rollback
 
-The second release was `main` with a test-only migration on top, built locally and unsigned, as `v0.1.0-alpha.2`. An update between two published releases has not run.
+The second release was `main` with a test-only migration on top, built locally and unsigned, as `v0.1.0-alpha.2`. An update between two published releases had not run then.
 
 - With `replicas: 2` both pods were [ready endpoints](evidence/20261224-kube-shape-rehearsal/release/two-endpoints.txt) of the Service.
 - **Update under a request loop.** 241 reads of `/api/v1/clusters` and as many of `/`: one API read answered `503`,
@@ -476,9 +476,9 @@ set by hand on the CloudNativePG `Cluster`, which the ResourceSet left in place.
 - All private authorities. OpenBao and the identity provider with public certificates and a private database
   authority were not run.
 - [The later run](#two-pods-behind-one-service) does not show pods on two nodes answering.
-- **Not run:** an update between two published releases; the backup options of the included database and
-  OpenBao; a graceful stop during a send; an apply over a slow or cut network;
-  Bronzeward over a Talos cluster in use.
+- **Not run:** the backup options of the included database and OpenBao; a graceful stop during a send; an apply
+  over a slow or cut network; Bronzeward over a Talos cluster in use.
+- **Not in this record:** an update between two published releases.
 - [The update to the next release](#the-update-to-the-next-release): one run of each, two machines of synthetic
   data, one database pod except where two are named, and both of those on one node. No gateway, no node loss or
   network cut, and no update from one signed artifact to another.
