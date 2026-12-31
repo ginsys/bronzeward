@@ -11,7 +11,6 @@ spec:
     matchOIDCIdentity:
       - issuer: '^https://token\.actions\.githubusercontent\.com$'
         subject: '^https://github\.com/ginsys/bronzeward/\.github/workflows/release\.yml@refs/heads/main$'
-# the patch of each change: kubectl patch ocirepositories.source.toolkit.fluxcd.io bronzeward --type merge -p {"spec":{"ref":{"tag":"<version>"}}}
 # the lab's own way in:
 # The lab's own way in: no gateway, a NodePort to the pods.
 apiVersion: v1
@@ -27,3 +26,33 @@ bronzeward-65b7fcd49f-bkzbd   2/2     Running   0          13s   10.244.0.18   b
 bronzeward-65b7fcd49f-cd287   2/2     Running   0          13s   10.244.0.19   bw-w337-worker-1   <none>           <none>
 bronzeward-db-1               1/1     Running   0          72s   10.244.0.17   bw-w337-worker-1   <none>           <none>
 bronzeward-openbao-0          1/1     Running   0          73s   10.244.0.16   bw-w337-worker-1   <none>           <none>
+# each change of version (change.sh VERSION; k is kubectl with the lab's kubeconfig):
+k() { kubectl --kubeconfig "$E/kubeconfig" "$@"; }
+echo "tag set to $V at $(date -u +%H:%M:%S) UTC" >>"$E/ev/versions-$L.txt"
+k -n bronzeward patch ocirepositories.source.toolkit.fluxcd.io bronzeward --type merge -p "{\"spec\":{\"ref\":{\"tag\":\"$V\"}}}"
+# the watch for its end. It sleeps 2 s between looks, and each look takes its own time on top: a time in
+# versions-{update,back,forward}.txt is that of the first look that found the rollout complete.
+server_image() { k -n bronzeward get deployment bronzeward -o json | jq -r '.spec.template.spec.containers[] | select(.name == "server") | .image'; }
+rolled() {
+	k -n bronzeward get deployment bronzeward -o json | jq -e '.metadata.generation == .status.observedGeneration
+		and .status.replicas == 2 and .status.updatedReplicas == 2 and .status.readyReplicas == 2' >/dev/null
+}
+before=$(server_image)
+done=
+for _ in $(seq 300); do
+	if [ "$(server_image)" != "$before" ] && rolled; then
+		done=1
+		break
+	fi
+	sleep 2
+done
+[ -n "$done" ] || say "NOT rolled out after 10 minutes"
+echo "Deployment rolled out: ${done:-no}, at $(date -u +%H:%M:%S) UTC" >>"$E/ev/versions-$L.txt"
+# component versions, as pinned in the files the set-up read (the repository's, and the release's manifests):
+TALOS_IMAGE=ghcr.io/siderolabs/talos:v1.14.7@sha256:cf23135c4dc42f4031f6e68af92e312f2a1540c4071005d47ed82dbd58201cc3
+KUBERNETES_VERSION=1.36.2
+CNPG_CRDS_URL=https://github.com/cloudnative-pg/cloudnative-pg/releases/download/v1.31.0/cnpg-1.31.0.yaml
+FLUX_OPERATOR_CRDS_URL=https://github.com/controlplaneio-fluxcd/flux-operator/releases/download/v0.65.0/install.yaml
+FLUX_CRDS_URL=https://github.com/fluxcd/flux2/releases/download/v2.10.2/install.yaml
+imageName: ghcr.io/cloudnative-pg/postgresql:17.11-standard-trixie@sha256:b310491521ece4ec0f5a44008ac607352e96bff20883833d0acd833d80d26c5b
+image: ghcr.io/openbao/openbao:2.6.6@sha256:91f37e006ca5a1ea274b146c5406e2abfb67e5338267ce56c0874285879d9e2d

@@ -4,3 +4,19 @@ read: 102 requests, 0 refused {}, 2 with no answer {'ConnectionRefusedError': 1,
 save: 21 requests, 0 refused {}, 1 with no answer {'BrokenPipeError': 1}, longest time between two successes 1.0 s, slowest 0.0 s
 draft-read: 1 requests, 0 refused {}, 1 with no answer {'TimeoutError': 1}, longest time between two successes 0.0 s, slowest 30.1 s
 ready/replicas of the Deployment, one sample a second: {'2/2': 20, '0/0': 10, '0/2': 2}
+# the commands of this control. The script sleeps 10 s between the two scale commands: that is its own wait,
+# not a measured time without pods.
+	say "control: no pod for 10 seconds shows as failures and a gap"
+	rm -f "$E/ev/control.stop"
+	local cluster load
+	cluster=$(cd "$E" && python3 -c 'import api; print(api.call("GET", "/api/v1/clusters")[2]["items"][0]["id"])')
+	(cd "$E" && exec python3 load.py control "$cluster") &
+	load=$!
+	sleep 10
+	k -n bronzeward scale deployment bronzeward --replicas=0
+	sleep 10
+	k -n bronzeward scale deployment bronzeward --replicas=2
+	k -n bronzeward wait --for=jsonpath='{.status.readyReplicas}'=2 deployment/bronzeward --timeout=5m
+	sleep 10
+	touch "$E/ev/control.stop"
+	wait "$load"
