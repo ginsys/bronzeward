@@ -29,11 +29,11 @@ const (
 	warnNoAddress = "no-address"
 )
 
-// finding is a warning of one configuration. same tells it from the others of its kind, and times counts
-// the collisions that say it.
+// finding is a warning of one configuration. same tells apart what it is said of, one for each thing: two
+// collisions can read as one sentence, and a name that is not said still tells them apart.
 type finding struct {
-	kind, same, message string
-	times               int
+	kind, message string
+	same          []string
 }
 
 // warn gives the warnings of the two configurations that the comparison shows: today's, as Talos composed
@@ -43,25 +43,34 @@ func (b *comparisonBody) warn(today compile.Composed, would places.Result) {
 	if err != nil {
 		return
 	}
-	var preview compile.Preview
-	is, ok := composedBy(&preview, []compile.Part{{Text: text, Keys: keys}})
 	was, err := today.Config()
-	if !ok || err != nil {
+	if err != nil {
+		return
+	}
+	is, ok := composedBy(today.Preview(), []compile.Part{{Text: text, Keys: keys}})
+	if !ok {
 		return
 	}
 	stood := map[string]int{}
-	for _, f := range append(gatewayFindings(was, today.Hides), evictionFindings(was)...) {
-		stood[f.kind+f.same] = f.times
+	for _, f := range append(gatewayFindings(was, today.Hides), evictionFindings(was, today.Hides)...) {
+		for _, s := range f.same {
+			stood[f.kind+s]++
+		}
 	}
-	found := append(gatewayFindings(is.config, is.hides), evictionFindings(is.config)...)
+	found := append(gatewayFindings(is.config, is.hides), evictionFindings(is.config, is.hides)...)
 	// A machine that no card gives an address today is reached by something that no text shows.
 	if addressed(was) && !addressed(is.config) {
-		found = append(found, finding{kind: warnNoAddress, times: 1,
+		found = append(found, finding{kind: warnNoAddress, same: []string{""},
 			message: "No card gets an address from these settings: this machine would leave the network."})
 	}
 	b.Warnings = []comparisonWarning{}
 	for _, f := range found {
-		if stood[f.kind+f.same] >= f.times {
+		today := true
+		for _, s := range f.same {
+			stood[f.kind+s]--
+			today = today && stood[f.kind+s] >= 0
+		}
+		if today {
 			f.message += " This is so today already."
 		}
 		b.Warnings = append(b.Warnings, comparisonWarning{Kind: f.kind, Message: f.message})
@@ -146,6 +155,7 @@ func gatewayFindings(cfg talos.Provider, hides func(string) bool) []finding {
 		if routes[key][0].gateway.Is6() {
 			family = "IPv6"
 		}
+		same := family + " " + strings.Join(cards, "\x00")
 		var message string
 		switch n := len(cards); n {
 		case 1:
@@ -169,11 +179,11 @@ func gatewayFindings(cfg talos.Provider, hides func(string) bool) []finding {
 		}
 		message += " Only one is used. Take one away or give one another metric."
 		if i, ok := said[message]; ok {
-			out[i].times++
+			out[i].same = append(out[i].same, same)
 			continue
 		}
 		said[message] = len(out)
-		out = append(out, finding{kind: warnGateways, same: message, message: message, times: 1})
+		out = append(out, finding{kind: warnGateways, message: message, same: []string{same}})
 	}
 	return out
 }
@@ -227,9 +237,10 @@ var hardEvictionDefaults = []string{"memory.available", "nodefs.available", "nod
 // evictionReadIn is the minor version that hardEvictionDefaults and their merging were read in.
 const evictionReadIn = "v1.38."
 
-func evictionFindings(cfg talos.Provider) []finding {
+func evictionFindings(cfg talos.Provider, hides func(string) bool) []finding {
 	k := cfg.K8sKubeletConfig()
-	if k == nil {
+	// What an argument from a secret names is not known, so nothing is said of the limits.
+	if k == nil || slices.ContainsFunc(k.ExtraArgs()["eviction-hard"], hides) {
 		return nil
 	}
 	// The kubelet's argument replaces the whole list of its configuration, the merged defaults with it, also
@@ -261,6 +272,6 @@ func evictionFindings(cfg talos.Provider) []finding {
 	if argument {
 		remedy = "Add them to the eviction-hard argument of the kubelet."
 	}
-	return []finding{{kind: warnEviction, same: missing, times: 1,
+	return []finding{{kind: warnEviction, same: []string{missing},
 		message: fmt.Sprintf("This list of eviction limits %s others off: %s. %s", verb, missing, remedy)}}
 }

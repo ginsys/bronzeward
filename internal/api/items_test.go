@@ -1028,8 +1028,9 @@ func TestItemBlockedWarns(t *testing.T) {
 	shown := slices.ContainsFunc(b.Settings, func(s comparisonSetting) bool {
 		return s.Document == "LinkConfig/eth1" && s.Pointer == "/routes" && s.Would != nil
 	})
-	if len(b.Blocked) == 0 || shown != (len(b.Warnings) == 1) {
+	// A blocked attach is still in what the comparison shows, so its route is warned of. No case here has a
+	// blocked change that the comparison leaves out.
+	if len(b.Blocked) == 0 || !shown || len(b.Warnings) != 1 {
 		t.Errorf("shown %v, warned %q, blocked %+v", shown, warned(b), b.Blocked)
 	}
-	t.Logf("the blocked route is shown: %v", shown)
 }
