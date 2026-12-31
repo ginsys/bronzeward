@@ -299,19 +299,24 @@ type machineBody struct {
 	// import base revision written for it names it, published or not; null for a machine with no
 	// import base, or where that one was imported before the role was stored or its document names
 	// neither type or names two different types (API revision 14).
-	Role               *string        `json:"role"`
-	Hardware           hardware       `json:"hardware"`
-	Platform           string         `json:"platform"`
-	TalosEndpoint      string         `json:"talosEndpoint"`
-	Desired            *string        `json:"desired"`
-	Applied            *applied       `json:"applied"`
-	PendingConvergence bool           `json:"pendingConvergence"`
-	FormOnly           bool           `json:"formOnly"`
-	ContentEqual       bool           `json:"contentEqual"`
-	Observed           *observedBody  `json:"observed"`
-	Frozen             bool           `json:"frozen"`
-	ScopeState         string         `json:"scopeState"`
-	OpenDrift          *openDriftBody `json:"openDrift"`
+	Role               *string  `json:"role"`
+	Hardware           hardware `json:"hardware"`
+	Platform           string   `json:"platform"`
+	TalosEndpoint      string   `json:"talosEndpoint"`
+	Desired            *string  `json:"desired"`
+	Applied            *applied `json:"applied"`
+	PendingConvergence bool     `json:"pendingConvergence"`
+	FormOnly           bool     `json:"formOnly"`
+	ContentEqual       bool     `json:"contentEqual"`
+	// The version numbers of §3.8: the Desired release's; what the machine runs, null where nothing
+	// is Applied or where it runs what it was imported with, which RunsAsImported says.
+	ShouldRunVersion *int           `json:"shouldRunVersion"`
+	RunsVersion      *int           `json:"runsVersion"`
+	RunsAsImported   bool           `json:"runsAsImported"`
+	Observed         *observedBody  `json:"observed"`
+	Frozen           bool           `json:"frozen"`
+	ScopeState       string         `json:"scopeState"`
+	OpenDrift        *openDriftBody `json:"openDrift"`
 }
 
 // inventoryMachine records a machine with its MachineState. The unique indexes on the SMBIOS UUID and

@@ -444,6 +444,7 @@ bronzewardctl
 
   publish <draft>                     waits for the publish operation unless --no-wait
   release list | show | review | provenance
+  version list                        --cluster: the versions of a cluster, newest first (API revision 68); `version` alone stays this client's
   plan create | list | show | cancel
   approve <plan>                      shows the plan evidence and asks Approve it? [y/N]
   approve <plan>... | --cluster <a,b> | --all [--start [--from <time> --until <time>]]   the same for several plans, approved in one act; the window is the one of plan apply, the same for every start
@@ -2965,6 +2966,7 @@ floor: every role above it qualifies too ([§3](#3-roles-humans-and-automation))
 | `proposal accept` (web: **Accept**; makes a draft with `POST /drafts` where none is offered) | `POST /drafts/{id}/proposal-acceptances` | warden | yes | yes |
 | `publish` | `POST /drafts/{id}/publications` | publisher | no | yes |
 | `release review` / `provenance` | `GET /releases/{id}/machines/{m}/review` | any | no | no |
+| `version list` (API revision 68; [persistence and API §3.8](persistence-api.md#38-versions)) | `GET /clusters/{id}/versions` | any | no | no |
 | `release compare` (web: the review page's **Compare with the applied configuration**; API revision 34) | `POST /releases/{id}/machines/{m}/equivalence-checks`, a `POST` that only reads | any | yes | no |
 | `plan create`, `drift revert` | `POST /plans` | publisher | no | no |
 | `plan cancel` | `POST /plans/{id}/cancellations` | publisher (own), else warden | no | no |

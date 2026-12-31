@@ -55,6 +55,8 @@ which page shows it at work. Nothing here is a command; the command pages are li
   refused, so nobody overwrites a change they have not seen.
 - **Release**: an immutable build of the configuration of every machine a draft covers. Publishing
   it makes it each machine's Desired release. See [publication](publication.md).
+- **Version**: a release of a cluster, numbered from 1 in the order of publication. A machine has
+  two version numbers: the one it should run and the one it runs.
 - **Desired, Applied, Observed**: Desired is the release the installation wants a machine to run.
   Applied is the configuration Bronzeward last verified or adopted, and the release it came
   from. Observed is the recorded read of the machine's configuration that the installation counts, and

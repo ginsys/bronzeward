@@ -290,7 +290,7 @@ not, is stored as an immutable revision first; design §7.2's "mutable drafts
 remain distinct from releases" is met by the draft being the only mutable
 record of unpublished work.
 
-**Decided, not built** ([§3.8](#38-versions-decided-not-built)): from step 4 no
+**Decided, not built** ([§3.8](#38-versions)): from step 4 no
 draft is published and no assignment selects; versions replace both.
 
 A head is created by the publication that first introduces its name. There is
@@ -3086,8 +3086,8 @@ The read of the cluster as it stands is
 
 **One list for each cluster,** shared by everybody. No publication, plan or
 release reads it, and today's drafts work as before. Step 4 saves the list as a
-version and takes a typed secret; [§3.8](#38-versions-decided-not-built), not
-built, says what then changes here.
+version and takes a typed secret; [§3.8](#38-versions), not
+built in this part, says what then changes here.
 
 **What is built** (API revision 69): the table, the list, Undo, the write of a
 `set`, `unset` or `leave-out` of a setting, the write of the
@@ -3706,13 +3706,16 @@ Each with a control that can fail.
 | typing at a machine needs the right to read its text | letting every author type: `unset`, the secret refusal and the result would answer guesses about that text |
 | no order among rows | the order of writing: a result that depends on it cannot be read from the list |
 
-### 3.8 Versions (decided, not built)
+### 3.8 Versions
 
-**Decided, not built** (ginsys/bronzeward#1733). It is
+**Decided** (ginsys/bronzeward#1733). It is
 [step 4](../design/way-of-working.md#step-4-save-a-version) of the way of
 working: a person saves the changes that wait (§3.7) as a version, reads all
-versions and goes back to one. Today's plan and approval send a version. Until
-this is built, drafts and publication (§3.1, §6) work as written there. Places,
+versions and goes back to one. Today's plan and approval send a version.
+**Built:** the list of versions and the two numbers of a machine (API revision
+68). The rest is **decided, not built**: until it is built, drafts and
+publication (§3.1, §6) work as written there, and a release is made by a
+publication only. Places,
 and which text wins, are
 [compilation §6.4](compilation.md#64-which-text-gives-a-setting).
 
@@ -3721,7 +3724,7 @@ and which text wins, are
 | Rule | Test |
 | --- | --- |
 | A version is a release that has places. Every release of a cluster is a version, one made before this step too | the list of a cluster with older releases holds each |
-| Its number is its position among the cluster's releases, from 1, in the order of their publication times: each commit gives a later time than the cluster's last. The number is not stored | releases of both kinds; later saves move no earlier number |
+| Its number is its position among the cluster's releases, from 1, in the order of their publication times: each commit gives a later time than the cluster's last. The number is not stored. Releases made before that rule may share a time; they keep one order | releases of both kinds; later saves move no earlier number |
 | A version never changes | the database refuses an update of its rows |
 | A save sends nothing. The version becomes the `Desired` release of each machine it covers, as a publication does | a save creates no plan and no operation that reaches a machine |
 | It covers each machine of the newest version and each machine with a waiting import | a machine never imported is in no version |
@@ -5703,6 +5706,7 @@ API revisions:
 | 67 | The network cards of a machine (§3.1.2, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `GET /clusters/{id}/configuration?machine=&cards=true` adds `cards` and `otherCards`, and a card typed after a waiting `attach` that brings a reference for it is refused `secret-not-here`. A client reads `apiRevision` before it asks: an earlier server answers `400` for the parameter. No client minimum moves |
 | 68 | The warning of the comparison that a machine loses its address (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `warnings` can hold the kind `no-address`. A client shows the `message` and needs no rule for a kind that it does not know. No client minimum moves |
 | 69 | Attach and detach of a profile as a change that waits (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `POST /clusters/{id}/changes` takes `profile`, which an earlier server answers `422` `rule: not-built`, and `revision-not-current` also refuses a profile of the cluster's own whose pins of its own fragments are not what those hold. The comparison compares such a row. A client of an earlier revision writes no such row, and lists one as it lists a fragment's. No client minimum moves |
+| 70 | The versions of a cluster, the first read (§3.8, [ginsys/bronzeward#1733](https://github.com/ginsys/bronzeward/issues/1733)): `GET /clusters/{id}/versions`, for any role on the cluster, and a machine gains `shouldRunVersion`, `runsVersion` and `runsAsImported`. A client of an earlier revision is unaffected. No client minimum moves |
 
 ### 9.2 Resources and routes
 
@@ -5738,6 +5742,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | --- | --- | --- |
 | `GET /clusters`, `/clusters/{id}`, `/machines`, `/machines/{id}`, `/machines/{id}/observations`, `/machines/{id}/timeline` | 200 | any role |
 | `GET /machines/{id}/position` (where one machine stands in import, publish, plan, approve and apply, read in one snapshot; no query, no ETag, not paged; API revision 6, §9.3) | 200 | any role |
+| `GET /clusters/{id}/versions` (the cluster's versions, paged, newest first, §3.8; no text; API revision 68) | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | any role |
 | `GET /clusters/{id}/changes` (the changes that wait, paged, oldest first, §3.7; API revision 55); a value only for a caller who may read it | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | any role |
 | `GET /clusters/{id}/changes/comparison?machine=…` (the stored cluster against the cluster with the changes that wait, for one machine, §3.7; no ETag; API revision 62); a value only for a caller who may read it | 200, `Cache-Control: no-store`; `404 not-found` for no such machine in the cluster | any role |
 | `POST /clusters/{id}/changes` (writes a change, §3.7; keyed, §7.1; API revision 55, `unset` and `leave-out` 58, `attach` and `detach` of a fragment 65) | 201 for a new row, 200 for a replaced one; the refusals of §3.7 | `author` |
@@ -7844,7 +7849,8 @@ ladder, required; a route added since says that it did not exist.
 | `admin`, human only | the route did not exist (API revision 50, §9.2) | `GET /identities` | 1 |
 | human `author`; service `publisher` | the routes did not exist (API revision 57, §3.1.3) | `PUT /library/fragments/{name}`, `DELETE /library/fragments/{name}` | 2 |
 | human `author`; service `publisher` | the routes did not exist (API revision 59, §3.1.3) | `PUT /library/profiles/{name}`, `DELETE /library/profiles/{name}` | 2 |
-| **All** | | | **120** |
+| `viewer` | the route did not exist (API revision 68, §3.8) | `GET /clusters/{id}/versions` | 1 |
+| **All** | | | **121** |
 
 **What a person loses.** On the thirteen operations of the three rows from
 `POST /ingestions` to `GET /clusters/{id}/talos-access`, an `author` or a
@@ -7923,7 +7929,7 @@ file corrected its comment that said library scope is refused, which it is not
 
 **Tests the contract requires.** Each with a control that can fail.
 
-1. For all 120 operations, from a table of floors written in the test and not
+1. For all 121 operations, from a table of floors written in the test and not
    derived from the server's route table: a human granted each single role, and
    a service granted each of `viewer`, `author` and `publisher`, with and
    without each permission. Admitted at the floor and above; refused `403` with
@@ -8450,12 +8456,12 @@ without running the request's transaction body, so a check made there would
 answer a person who lost the role. Not chosen: the check inside each
 transaction; `404` for another cluster's resource.
 
-**Where each of the 120 operations of §10.3.4 finds its cluster.** The route's
+**Where each of the 121 operations of §10.3.4 finds its cluster.** The route's
 floor does not change; it is checked on the cluster named here.
 
 | Cluster read from | Operations | Count |
 | --- | --- | ---: |
-| the path | `GET /clusters/{id}`, `POST /clusters/{id}/first-keys`, `GET /clusters/{id}/talos-access`, `GET /clusters/{id}/proposals`, `GET /clusters/{id}/document-kinds`, `GET /clusters/{id}/configuration`, `POST /clusters/{id}/talosconfigs`, `POST /clusters/{id}/kubeconfigs`, `GET /clusters/{id}/changes`, `POST /clusters/{id}/changes`, `DELETE /clusters/{id}/changes/{change}`, `GET /clusters/{id}/changes/comparison` | 12 |
+| the path | `GET /clusters/{id}`, `POST /clusters/{id}/first-keys`, `GET /clusters/{id}/talos-access`, `GET /clusters/{id}/proposals`, `GET /clusters/{id}/document-kinds`, `GET /clusters/{id}/configuration`, `POST /clusters/{id}/talosconfigs`, `POST /clusters/{id}/kubeconfigs`, `GET /clusters/{id}/changes`, `POST /clusters/{id}/changes`, `DELETE /clusters/{id}/changes/{change}`, `GET /clusters/{id}/changes/comparison`, `GET /clusters/{id}/versions` | 13 |
 | the machine | `GET /machines/{id}`, `GET /machines/{id}/observations`, `GET /machines/{id}/position`, `GET /machines/{id}/timeline`, `POST /machines/{id}/talos-endpoints`, `POST /machines/{id}/names`, `POST /machines/{id}/freezes`, `POST /machines/{id}/unfreezes`, `GET /import-base-revisions/{id}`, `GET /import-base-revisions/{id}/document`, `POST /import-base-revisions/{id}/hides` | 11 |
 | the draft | `GET /drafts/{id}`, `GET /drafts/{id}/impact`, `PUT /drafts/{id}/fragments/{name}`, `DELETE /drafts/{id}/fragments/{name}`, `PUT /drafts/{id}/profiles/{name}`, `DELETE /drafts/{id}/profiles/{name}`, `PUT /drafts/{id}/assignments/{machine}`, `DELETE /drafts/{id}/assignments/{machine}`, `PUT /drafts/{id}/adoptions/{kind}/{name}`, `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `POST /drafts/{id}/adoptions/{kind}/{name}/detachments`, `POST /drafts/{id}/discard`, `POST /drafts/{id}/publications`, `PUT /drafts/{id}/import-bases/{machine}`, `POST /drafts/{id}/proposal-acceptances` | 15 |
 | the ingestion: the cluster its staging claim records, for an import and a draft update alike | `GET /ingestions/{id}`, `GET /ingestions/{id}/review`, `POST /ingestions/{id}/marks`, `POST /ingestions/{id}/continuations`, `POST /ingestions/{id}/takeovers`, `POST /ingestions/{id}/abandonments` | 6 |
@@ -8473,7 +8479,7 @@ floor does not change; it is checked on the cluster named here.
 | none | `GET /identity`, `POST /identity/token-renewals`, `GET /server`, `GET /principals`, `GET /acts`, `GET /recovery`, `POST /clusters`, `POST /discoveries`, `GET /grants`, `GET /grants/{id}`, `GET /cluster-deletions`, `GET /cluster-deletions/{id}` | 12 |
 | none: `admin`, which is installation-wide only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations`, `POST /grants`, `POST /grants/{id}/revocations`, `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions`, `GET /identities` | 14 |
 | none: the library spans clusters, so installation-wide only (§10.6 "The library") | `PUT /library/fragments/{name}`, `DELETE /library/fragments/{name}`, `PUT /library/profiles/{name}`, `DELETE /library/profiles/{name}` | 4 |
-| **All** | | **120** |
+| **All** | | **121** |
 
 `GET /identity` needs no role, as today. A service's roles are
 installation-wide, so nothing here changes what a service may do.

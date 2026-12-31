@@ -67,7 +67,10 @@ var cmdTable = []cmdEntry{
 			"            [--oidc-certificate-authority <file>] [--oidc-token-file <path>]",
 		notes: "--from reads the issuer, audience, CLI client ID and scopes from <url>/bronzeward-client.json."},
 	{path: "context remove", line: "remove a context", synopsis: "context remove <name>", roles: "any"},
-	{path: "version", line: "this client's version, the server's and its API revision", synopsis: "version", roles: "any"},
+	{path: "version", line: "this client's version, the server's and its API revision", synopsis: "version", roles: "any",
+		notes: "version list lists the versions of a cluster, which are not this client's."},
+	{path: "version list", line: "the versions of a cluster", synopsis: "version list --cluster <cluster>", roles: "any",
+		notes: "--cluster is a cluster's name or ID. The newest version is first."},
 	{path: "whoami", line: "the identity, roles and epoch the server sees", synopsis: "whoami", roles: "any",
 		notes: "also shows this client's reading of a sign-in."},
 	{path: "login", line: "sign in to an oidc context", synopsis: "login [--device]", roles: "any",
@@ -636,8 +639,14 @@ func indexText() string {
 	for _, name := range topLevel() {
 		x := lookup(name)
 		what := x.line
-		if verbs := verbsOf(name); len(verbs) > 0 {
+		switch verbs := verbsOf(name); {
+		case len(verbs) == 0:
+		case x.synopsis == "":
 			what = strings.Join(verbs, ", ")
+		default: // a command that also holds verbs says what each is, after its own line
+			for _, v := range verbs {
+				what += "; " + name + " " + v + ": " + lookup(name+" "+v).line
+			}
 		}
 		b.WriteString("  " + pad(name, 13) + what + "\n")
 	}
