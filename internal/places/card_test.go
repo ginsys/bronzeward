@@ -449,6 +449,18 @@ func TestCardReference(t *testing.T) {
 	if !CardReference([]ingest.Sanitized{pair}, "veth1") || CardReference([]ingest.Sanitized{pair}, "veth2") {
 		t.Error("the reference of a virtual pair's other end")
 	}
+	// Which card an other end named by a reference is cannot be told: with addresses or routes it counts for
+	// every card.
+	for text, want := range map[string]bool{
+		"addresses:\n    - address: 192.0.2.5/24\n": true,
+		"routes:\n    - gateway: 192.0.2.1\n":       true,
+		"mtu: 1400\n":                               false,
+	} {
+		pair = storedOwn(t, "apiVersion: v1alpha1\nkind: VethConfig\nname: veth0\npeer:\n  name: !bwref a\n  "+text)
+		if got := CardReference([]ingest.Sanitized{pair}, "eth0"); got != want {
+			t.Errorf("an other end named by a reference, %q: %v", text, got)
+		}
+	}
 }
 
 func TestCardKeys(t *testing.T) {
