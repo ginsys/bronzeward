@@ -266,6 +266,26 @@ func TestComparisonWarnsByTodaysOrder(t *testing.T) {
 	}
 }
 
+// A setting that today's order decides takes a waiting value where its place wins, and the warnings read
+// what it then says.
+func TestComparisonWarnsOfAChangeAtTodaysOrder(t *testing.T) {
+	const at = "/config/mergeDefaultEvictionSettings"
+	merge := func(v string) string {
+		return yamlDoc("KubeletConfig", "config:\n  mergeDefaultEvictionSettings: "+v+"\n")
+	}
+	shape := storedShape{extra: merge("false") + "  evictionHard: {memory.available: 1Gi}\n", fragments: []shapeText{{"cluster", merge("true")}}}
+	if _, b := comparedUnit(t, shape); !*b.Compared || len(b.Warnings) != 0 {
+		t.Fatalf("today: compared %v %q", *b.Compared, warned(b))
+	}
+	raw, b := comparedUnit(t, shape, waitingRow{id: "r", place: "machine", act: "set",
+		key: places.Key{Document: "KubeletConfig", Pointer: at}, text: "false"})
+	i := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return s.Document == "KubeletConfig" && s.Pointer == at })
+	if !*b.Compared || i < 0 || b.Settings[i].Stored.DecidedBy != "order" || b.Settings[i].Would.DecidedBy != "place" ||
+		len(b.Warnings) != 1 || b.Warnings[0].Kind != warnEviction {
+		t.Errorf("compared %v %q %q\n%s", *b.Compared, b.Reason, warned(b), raw)
+	}
+}
+
 // An argument that names no limit switches all five off where Talos passes it: an empty item of a list is a
 // flag with no value, an empty scalar is no flag (machinery meta.Args.ToMap). The comparison reads no empty
 // value, so the configuration is given to the check as Talos loads it.
