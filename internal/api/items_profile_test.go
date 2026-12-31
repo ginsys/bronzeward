@@ -255,6 +255,96 @@ func TestProfileTakesAway(t *testing.T) {
 	e.assign([]string{"base"}, "cluster/ntp")
 	check("ntp", "l1 l1", detachesProfile("all", base))
 	check("logs", "g1 -", detachesProfile("all", base))
+	// It goes only with both of its sources.
+	check("ntp", "l1 -", detachesProfile("all", base), detaches("all", ntp))
+	check("ntp", "l1 -", detaches("all", ntp), detachesProfile("all", base))
+}
+
+// §3.7 test 9: a profile of three layers detached at the workers goes whole from a worker, and a
+// control plane keeps all of it.
+func TestProfileThreeLayers(t *testing.T) {
+	e := newItemEnv(t)
+	base := e.sharedProfile("base", e.item(true, "ntp", "cluster", labels("ntp", "l1")).revision,
+		e.item(true, "logs", "site", labels("logs", "g1")).revision,
+		e.item(true, "disks", "role", labels("disks", "d1")).revision)
+	e.assign([]string{"base"})
+	for role, gone := range map[string]bool{"worker": true, "controlplane": false} {
+		e.role(role)
+		for name, value := range map[string]string{"ntp": "l1", "logs": "g1", "disks": "d1"} {
+			want := value + " " + value
+			if gone {
+				want = value + " -"
+			}
+			if got := e.labelWith(name, detachesProfile("worker", base)); got != want {
+				t.Errorf("%s of a %s: %q; want %q", name, role, got, want)
+			}
+		}
+	}
+}
+
+// A version that loses one of its two sources stands where the other one composes it, and today's
+// order decides from there.
+func TestProfileSourceLeft(t *testing.T) {
+	e := newItemEnv(t)
+	ntp := e.item(true, "ntp", "cluster", labels("k", "n1"))
+	other := e.item(true, "other", "cluster", labels("k", "o1"))
+	base := e.sharedProfile("base", ntp.revision)
+	e.adopt("fragment", "ntp", ntp.head, ntp.revision, 1)
+	e.adopt("fragment", "other", other.head, other.revision, 1)
+	e.assign([]string{"base"}, "cluster/other", "cluster/ntp")
+	// The profile composes ntp before other: without it, ntp comes after.
+	if got := e.labelWith("k", detachesProfile("all", base)); got != "o1 n1" {
+		t.Errorf("without the profile: %q", got)
+	}
+	if got := e.labelWith("k", detaches("all", ntp)); got != "" && got != "o1 o1" {
+		t.Errorf("without the assignment's own: %q", got)
+	}
+}
+
+// The comparison with a waiting attach of a profile gives what a machine that is assigned the profile
+// has, at each setting that the imported text does not give: there a newly attached item and an
+// assigned one differ, because the attached one does not win over that text (§3.7, "A setting that
+// today's order still decides"). The rows give one answer in every order of writing.
+func TestProfileAsAssigned(t *testing.T) {
+	e := newItemEnv(t)
+	tier := yamlDoc(comparedTier, "labels:\n  tier: profile\n")
+	base := e.sharedProfile("base", e.item(true, "ntp", "cluster", labels("ntp", "l1")).revision,
+		e.item(true, "logs", "site", labels("logs", "g1")).revision, e.item(true, "tier", "cluster", "version: v1alpha1\n---\n"+tier).revision)
+	old := e.sharedProfile("old", e.item(true, "disks", "cluster", labels("disks", "d1")).revision)
+	names := []string{"ntp", "logs", "disks"}
+	answers := func(bodies ...string) (out []string) {
+		t.Helper()
+		for _, name := range names {
+			out = append(out, e.labelWith(name, bodies...))
+		}
+		return out
+	}
+	e.assign([]string{"old"})
+	rows := []string{attachesProfile("all", base), detachesProfile("worker", old)}
+	got := answers(rows...)
+	if other := answers(rows[1], rows[0]); !slices.Equal(got, other) {
+		t.Errorf("in the other order %v; want %v", other, got)
+	}
+	b := e.waiting()
+	i := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return strings.HasSuffix(s.Pointer, "/tier") })
+	if i < 0 || b.Settings[i].Would == nil || outcome(b.Settings[i].Would.configurationValue) != "mine" {
+		t.Errorf("the imported text's own setting: %d %+v", i, b.Settings)
+	}
+	e.empty()
+	e.assign([]string{"base"})
+	assigned := e.read(e.human("h-importer"))
+	for j, name := range names {
+		want := assigned.line("", nodeLabel(name))
+		_, would, _ := strings.Cut(got[j], " ")
+		if want == "" {
+			want = "-"
+		} else {
+			_, want, _ = strings.Cut(want, " ")
+		}
+		if would != want {
+			t.Errorf("%s: attached %q; assigned %q", name, got[j], want)
+		}
+	}
 }
 
 // Two rows that bring two versions of a name are both taken and both blocked, each naming what

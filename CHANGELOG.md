@@ -37,8 +37,7 @@ on `ghcr.io`.
   Refs ginsys/bronzeward#1731.
 - The API attaches a shared or own fragment to a place, or takes it off, as a change that waits (API
   revision 65), compares each machine with it and undoes it. The page **Changes** and
-  `bronzewardctl changes show` list it. No page writes it yet. Refs
-  ginsys/bronzeward#1731.
+  `bronzewardctl changes show` list it. Refs ginsys/bronzeward#1731.
 - `bronzewardctl config attach` and `config detach` write a change that waits for a whole fragment, at all machines, one role or one machine. Where the cluster and the library both have the name, `--from` says which is meant. `changes show` names the fragment and its version. Nothing is sent to a machine. Refs ginsys/bronzeward#1731.
 - On a cluster's **Configuration** page you can attach a fragment to all machines, the control planes, the workers or one
   machine, and detach it. The page says what the press does before you press. The change waits; no machine gets it yet.

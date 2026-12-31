@@ -3092,11 +3092,10 @@ built, says what then changes here.
 **What is built** (API revision 67): the table, the list, Undo, the write of a
 `set`, `unset` or `leave-out` of a setting, the write of the
 [address of one network card](#the-address-of-a-network-card) at a machine,
-`attach` and `detach` of a fragment, and the [comparison](#the-comparison) of the
-stored cluster with the cluster that has the waiting changes, with its
-`warnings`. `attach` and
-`detach` of a `profile`, DHCP for a card at another place than a machine, and a
-change by its path in a document that configures a network card (or in
+`attach` and `detach` of a fragment or a profile, and the
+[comparison](#the-comparison) of the stored cluster with the cluster that has the
+waiting changes, with its `warnings`. DHCP for a card at another place than a
+machine, and a change by its path in a document that configures a network card (or in
 `machine.network.interfaces`, or an `unset` or `leave-out` of the whole
 `machine.network`) answer `422 validation-failed`, `rule: not-built`. Of the
 comparison, what the machine `runs`, `published` and `configuration`
@@ -3106,7 +3105,7 @@ those of one card's address are built. The web client and the command line write
 list, compare and undo changes of settings. The web client also types a card's
 address, on a machine's page; the command line does not. Both
 write an `attach` and a `detach` of a fragment and list such a row, and
-`changes undo` takes it away. A row stored before a rule exists stays: the comparison and the
+`changes undo` takes it away. Neither writes one of a profile; both list it. A row stored before a rule exists stays: the comparison and the
 typed-value rules must judge it too, and no later part may trust that a stored
 row passed them.
 
@@ -3170,6 +3169,15 @@ The body of the `POST`:
   A revision of a shared name can be attached where an adoption could take it
   (§3.1.1), adopted or not; of the cluster's own, the revision that the head
   holds now.
+- An attached profile brings every fragment that its revision pins, each at the
+  place of the row. Of its own fragments, a cluster's profile can be attached
+  only while each pin is what that fragment holds now.
+- An attach of a profile takes away every other revision of the profile. A
+  fragment that the old and the new revision both pin, and that stands at the
+  place of the row, stays where it is.
+- A version of a fragment stays while something still brings it: the assignment
+  by its name, or a profile. What stays keeps the order in which what still
+  brings it composes it.
 - A machine **with no recorded role** (§3.2, choice §17.49) is in neither
   `controlplane` nor `worker`, so a row at those places does not reach it. Its
   comparison says "This machine's role is not recorded: changes at Control
@@ -3299,19 +3307,22 @@ a hide or a publication cannot change them between two of its checks. `attach`
 and `detach` then hold the item's head `FOR SHARE` to their commit, so a save, a
 taking out (§3.1.3) or a publication of the name waits for them, or they wait
 for it and judge the head it left. The library's two routes take no lock of a
-cluster or a machine, so neither order can deadlock.
+cluster or a machine, so neither order can deadlock. An `attach` of a profile
+holds the profile's head and not the heads of the fragments that it pins: a save
+of one can follow the write, and the comparison then says that the row does not
+fit.
 
 | Answer | When | The page says |
 | --- | --- | --- |
 | `403 forbidden` | no `author` on the cluster | the roles that would do (§9.4) |
 | `404 not-found` | no such cluster or machine; a fragment or profile that is neither this cluster's nor in the library, also where another cluster has it; a `revision` that is not that item's | not found |
 | `403 forbidden`, `rule: own-text` | `set`, `unset` or `leave-out` at a machine by a caller who does not pass. One fixed answer, given before anything looks at a text | "You may not read this machine's own settings, so you cannot type here." |
-| `422 validation-failed`, `rule: revision-not-current` | `attach` of a fragment of the cluster's own at another revision than the head holds, a removed head included | |
+| `422 validation-failed`, `rule: revision-not-current` | `attach` of a fragment or profile of the cluster's own at another revision than the head holds, a removed head included; `attach` of a profile of the cluster's own that pins a fragment of the cluster's own at another revision than that fragment's head holds, a removed head included, and the detail names the fragment | "Save the profile with the newer version first." |
 | `422 validation-failed`, `rule: library-removed` or `library-reference`, or with no rule | `attach` of a shared revision that no adoption could take (§3.1.1): a removed name, a secret reference, another layer than its name | |
 | `409 conflict`, `rule: stale-base` | `baseRevision` is not the revision of the row that is there now: the row changed, went or appeared | "NAME changed this at TIME. Read it again." |
 | `409 conflict`, `rule: overlaps` | at one place, a path that holds, or is held by, the path of another row, or a card and a setting of that card | "Undo CHANGE first." |
 | `409 conflict`, `rule: overlaps` | two rows of one fragment name or of one profile name, the cluster's own and the library's counted as one, at places that share a machine. Control planes and workers share none | "Undo CHANGE first." |
-| `409 conflict`, `rule: comes-with-profile` | `attach` of another version of a fragment that a profile brings to a machine of the place, judged with the waiting changes counted in. The refusal gives the profile as `profile`, with `id` and `name` | "PROFILE brings it. Attach a newer PROFILE or detach it." |
+| `409 conflict`, `rule: comes-with-profile` | `attach` of another version of a fragment that a profile brings to a machine of the place, judged with the waiting changes counted in: a stored profile that a waiting change replaces or detaches does not count, and one that waits to be attached does. Two profiles that bring two versions are both taken, and the comparison blocks them. The refusal gives the profile as `profile`, with `id` and `name` | "PROFILE brings it. Attach a newer PROFILE or detach it." |
 | `422 validation-failed`, `rule: role-not-here` | `set`, `unset` or `leave-out` of `machine.type`, or of a block that holds it | "A machine's role is not changed here." |
 | `422 validation-failed`, `rule: secret-not-here` | see [Secrets](#secrets) | "Passwords and keys cannot be typed here yet." |
 | `422 validation-failed`, `rule: text-too-large` or `text-too-deep` | a stored text that counts for the place is over a bound (§3.1.2, API revision 60), and no other of them holds a reference there. The source is not named | "A stored text that counts here is too large or too deeply nested to be read, so this change cannot be checked." |
@@ -3424,14 +3435,17 @@ all.
   fragment and revision.
 - The settings of a row of an item are those of the texts that it attaches and
   takes away, never of the machine's own text; a row that changes none of them
-  is listed in `changes` only. The attached texts count towards the 2 MiB below.
+  is listed in `changes` only. The attached texts, those of every fragment of an
+  attached profile, count towards the 2 MiB below.
 - A row of an item that the write would no longer take stands under `blocked` as
   `does-not-fit` and is not applied. So does a `detach` that reaches the machine
   beside an `attach` of its name, which a role recorded after both were written
   can bring about.
 - Where an attach leaves a machine with two versions of one fragment, because a
   profile brings one or a row at another place attaches one, it stands under
-  `blocked` with `kind` `place` and that row as its `change`.
+  `blocked` with `kind` `place` and that row as its `change`, once for each row
+  and fragment name. The `message` names the fragment, and the profile that
+  brings one of the versions where one does.
 - Where a refusal of the place rules blocks
   ([which one does](#a-setting-that-todays-order-still-decides)), the setting
   reads `would.decidedBy: undecided` and stands under `blocked`, also where the
@@ -3637,8 +3651,8 @@ reads the value.
   `unset` and `leave-out` is API revision 58, the comparison is API revision 62,
   the address of a card is API revision 64, `attach` and `detach` of a fragment
   API revision 65, the comparison's `warnings` are API revision 66, their kind `no-address`
-  API revision 68 (§9.1). The list shows a machine's value under the same test as the read of
-  its import base (§3.2.1).
+  API revision 68, `attach` and `detach` of a profile API revision 69 (§9.1). The list shows a
+  machine's value under the same test as the read of its import base (§3.2.1).
 
 #### Tests the contract requires
 
@@ -5681,6 +5695,7 @@ API revisions:
 | 66 | Warnings of the comparison (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `GET /clusters/{id}/changes/comparison` answers `warnings` where it compares, to a caller who reads the machine's own settings. A client of an earlier revision ignores the member. No client minimum moves |
 | 67 | The network cards of a machine (§3.1.2, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `GET /clusters/{id}/configuration?machine=&cards=true` adds `cards` and `otherCards`, and a card typed after a waiting `attach` that brings a reference for it is refused `secret-not-here`. A client reads `apiRevision` before it asks: an earlier server answers `400` for the parameter. No client minimum moves |
 | 68 | The warning of the comparison that a machine loses its address (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `warnings` can hold the kind `no-address`. A client shows the `message` and needs no rule for a kind that it does not know. No client minimum moves |
+| 69 | Attach and detach of a profile as a change that waits (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `POST /clusters/{id}/changes` takes `profile`, which an earlier server answers `422` `rule: not-built`, and `revision-not-current` also refuses a profile of the cluster's own whose pins of its own fragments are not what those hold. The comparison compares such a row. A client of an earlier revision writes no such row, and lists one as it lists a fragment's. No client minimum moves |
 
 ### 9.2 Resources and routes
 
