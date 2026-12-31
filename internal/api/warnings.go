@@ -29,17 +29,10 @@ const (
 	warnNoAddress = "no-address"
 )
 
-// finding is a warning of one configuration. same tells it from the others of its kind, and times counts
-// the collisions that say it. unnamed says that a card of it has no plain written name, so the same
-// sentence can be about another card: it is never taken for the warning of another configuration.
-type finding struct {
-	kind, same, message string
-	times               int
-	unnamed             bool
-}
-
-// warn gives the warnings of the two configurations that the comparison shows: today's, as Talos composed
-// it, and would. Where Talos does not load one of them, the answer has no warnings member.
+// warn gives the warnings of what the comparison shows as would, one for each sentence. Today's
+// configuration, as Talos composed it, says whether a card gets an address now. Where Talos does not load one
+// of the two, the answer has no warnings member. A warning says nothing of whether it is so today: a sentence
+// about cards can read the same and be about other routes.
 func (b *comparisonBody) warn(today compile.Composed, would places.Result) {
 	text, keys, err := would.WriteOut()
 	if err != nil {
@@ -51,47 +44,35 @@ func (b *comparisonBody) warn(today compile.Composed, would places.Result) {
 	if !ok || err != nil {
 		return
 	}
-	stood := map[string]int{}
-	for _, f := range append(gatewayFindings(was, today.Hides), evictionFindings(was, today.Hides)...) {
-		if !f.unnamed {
-			stood[f.kind+f.same] = f.times
-		}
-	}
-	found := append(gatewayFindings(is.config, is.hides), evictionFindings(is.config, is.hides)...)
+	b.Warnings = append([]comparisonWarning{}, gatewayFindings(is.config, is.hides)...)
+	b.Warnings = append(b.Warnings, evictionFindings(is.config, is.hides)...)
 	// A machine that no card gives an address today is reached by something that no text shows.
 	if addressed(was) && !addressed(is.config) {
-		found = append(found, finding{kind: warnNoAddress, times: 1,
-			message: "No card gets an address from these settings: this machine would leave the network."})
-	}
-	b.Warnings = []comparisonWarning{}
-	for _, f := range found {
-		if !f.unnamed && stood[f.kind+f.same] >= f.times {
-			f.message += " This is so today already."
-		}
-		b.Warnings = append(b.Warnings, comparisonWarning{Kind: f.kind, Message: f.message})
+		b.Warnings = append(b.Warnings, comparisonWarning{Kind: warnNoAddress,
+			Message: "No card gets an address from these settings: this machine would leave the network."})
 	}
 }
 
 // defaultGateway is one default route with a gateway in the main table. secret says that the card's name
-// comes from a secret, chosen that a selector picks the card.
+// comes from a secret.
 type defaultGateway struct {
-	card           string
-	gateway        netip.Addr
-	secret, chosen bool
+	card    string
+	gateway netip.Addr
+	secret  bool
 }
 
 // gatewayFindings names the default gateways that Talos keys as one route, of which one is installed: by
 // its RouteID, with its default metric. Talos's own validation says this of link documents alone, so the
 // old list is read here too. A gateway that a DHCP server gives stands in no text and is not counted.
-func gatewayFindings(cfg talos.Provider, hides func(string) bool) []finding {
+func gatewayFindings(cfg talos.Provider, hides func(string) bool) []comparisonWarning {
 	routes := map[string][]defaultGateway{} // by the key of the route, which starts with the family
-	add := func(card string, secret, chosen bool, g netip.Addr, metric uint32) {
+	add := func(card string, secret bool, g netip.Addr, metric uint32) {
 		family := nethelpers.FamilyInet4
 		if g.Is6() {
 			family = nethelpers.FamilyInet6
 		}
 		key := network.RouteID(nethelpers.TableMain, family, netip.Prefix{}, metric)
-		if r := (defaultGateway{card, g, secret, chosen}); !slices.Contains(routes[key], r) {
+		if r := (defaultGateway{card, g, secret}); !slices.Contains(routes[key], r) {
 			routes[key] = append(routes[key], r)
 		}
 	}
@@ -99,11 +80,11 @@ func gatewayFindings(cfg talos.Provider, hides func(string) bool) []finding {
 		for _, r := range l.Routes() {
 			g, has := r.Gateway().Get()
 			if to, _ := r.Destination().Get(); has && to.Bits() <= 0 && routeTable(r) == nethelpers.TableMain {
-				add(l.Name(), hides(l.Name()), false, g, r.Metric().ValueOr(network.DefaultRouteMetric))
+				add(l.Name(), hides(l.Name()), g, r.Metric().ValueOr(network.DefaultRouteMetric))
 			}
 		}
 	}
-	old := func(card string, secret, chosen bool, list []config.Route) {
+	old := func(card string, secret bool, list []config.Route) {
 		for _, r := range list {
 			g, err := netip.ParseAddr(r.Gateway())
 			if to := r.Network(); err != nil || to != "" && !strings.HasSuffix(to, "/0") {
@@ -113,36 +94,36 @@ func gatewayFindings(cfg talos.Provider, hides func(string) bool) []finding {
 			if metric == 0 {
 				metric = network.DefaultRouteMetric
 			}
-			add(card, secret, chosen, g, metric)
+			add(card, secret, g, metric)
 		}
 	}
 	for i, d := range devices(cfg) {
 		if d.Ignore() {
 			continue
 		}
-		name, secret, chosen := d.Interface(), hides(d.Interface()), d.Interface() == ""
-		if chosen { // a card that a selector chooses
+		name, secret := d.Interface(), hides(d.Interface())
+		if name == "" { // a card that a selector chooses
 			name = fmt.Sprintf("entry %d of the old list", i+1)
 		}
-		old(name, secret, chosen, d.Routes())
+		old(name, secret, d.Routes())
 		for _, v := range d.Vlans() {
 			vlan := fmt.Sprintf("%s.%d", name, v.ID())
 			if d.Interface() != "" {
 				vlan = nethelpers.VLANLinkName(name, v.ID())
 			}
-			old(vlan, secret, chosen, v.Routes())
+			old(vlan, secret, v.Routes())
 		}
 	}
-	var out []finding
-	said := map[string]int{} // where a sentence stands in out
+	var out []comparisonWarning
+	said := map[string]bool{}
 	for _, key := range slices.Sorted(maps.Keys(routes)) {
 		if len(routes[key]) < 2 {
 			continue
 		}
 		var cards []string
-		secret, unnamed := false, len(cfg.NetworkLinkAliasConfigs()) > 0 // a link alias is a selector's name
+		secret := false
 		for _, r := range routes[key] {
-			cards, secret, unnamed = append(cards, r.card), secret || r.secret, unnamed || r.secret || r.chosen
+			cards, secret = append(cards, r.card), secret || r.secret
 		}
 		slices.Sort(cards)
 		cards = slices.Compact(cards)
@@ -172,13 +153,10 @@ func gatewayFindings(cfg talos.Provider, hides func(string) bool) []finding {
 				strings.Join(cards[:n-1], ", "), cards[n-1], family)
 		}
 		message += " Only one is used. Take one away or give one another metric."
-		if i, ok := said[message]; ok {
-			out[i].times++
-			out[i].unnamed = out[i].unnamed || unnamed
-			continue
+		if !said[message] { // two priorities of the same cards read as one sentence
+			said[message] = true
+			out = append(out, comparisonWarning{Kind: warnGateways, Message: message})
 		}
-		said[message] = len(out)
-		out = append(out, finding{kind: warnGateways, same: message, message: message, times: 1, unnamed: unnamed})
 	}
 	return out
 }
@@ -209,8 +187,12 @@ func addressed(cfg talos.Provider) bool {
 		}
 	}
 	dhcp := func(on bool, o config.DHCPOptions) bool { return on && (o.IPv4() || o.IPv6()) }
+	// Talos skips an ignored entry whole, and the DHCP of each later entry of its name. Which cards a selector
+	// matches, no text says.
+	ignored := map[string]bool{}
 	for _, d := range devices(cfg) {
-		if d.Ignore() { // Talos skips the whole entry
+		if d.Ignore() {
+			ignored[d.Interface()] = d.Interface() != ""
 			continue
 		}
 		if d.Dummy() || d.WireguardConfig() != nil {
@@ -219,8 +201,9 @@ func addressed(cfg talos.Provider) bool {
 		if inside[d.Interface()] {
 			continue
 		}
-		if len(d.Addresses()) > 0 || dhcp(d.DHCP(), d.DHCPOptions()) || slices.ContainsFunc(d.Vlans(), func(v config.Vlan) bool {
-			return len(v.Addresses()) > 0 || dhcp(v.DHCP(), v.DHCPOptions())
+		asks := !ignored[d.Interface()]
+		if len(d.Addresses()) > 0 || asks && dhcp(d.DHCP(), d.DHCPOptions()) || slices.ContainsFunc(d.Vlans(), func(v config.Vlan) bool {
+			return len(v.Addresses()) > 0 || asks && dhcp(v.DHCP(), v.DHCPOptions())
 		}) {
 			return true
 		}
@@ -235,7 +218,7 @@ var hardEvictionDefaults = []string{"memory.available", "nodefs.available", "nod
 // evictionReadIn is the minor version that hardEvictionDefaults and their merging were read in.
 const evictionReadIn = "v1.38."
 
-func evictionFindings(cfg talos.Provider, hides func(string) bool) []finding {
+func evictionFindings(cfg talos.Provider, hides func(string) bool) []comparisonWarning {
 	k := cfg.K8sKubeletConfig()
 	// What an argument from a secret names is not known, so nothing is said of the limits.
 	if k == nil || slices.ContainsFunc(k.ExtraArgs()["eviction-hard"], hides) {
@@ -270,6 +253,6 @@ func evictionFindings(cfg talos.Provider, hides func(string) bool) []finding {
 	if argument {
 		remedy = "Add them to the eviction-hard argument of the kubelet."
 	}
-	return []finding{{kind: warnEviction, same: missing, times: 1,
-		message: fmt.Sprintf("This list of eviction limits %s others off: %s. %s", verb, missing, remedy)}}
+	return []comparisonWarning{{Kind: warnEviction,
+		Message: fmt.Sprintf("This list of eviction limits %s others off: %s. %s", verb, missing, remedy)}}
 }

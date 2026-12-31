@@ -24,7 +24,6 @@ const (
 	twoGatewaysSaid = "two-default-gateways: Two cards have a default gateway of the same priority (IPv4): eth0 and eth1. " +
 		"Only one is used. Take one away or give one another metric."
 	noAddressSaid = "no-address: No card gets an address from these settings: this machine would leave the network."
-	todaySaid     = " This is so today already."
 )
 
 // warned is each warning of an answer: its kind and sentence.
@@ -53,7 +52,7 @@ func TestComparisonWarnsOfTwoGateways(t *testing.T) {
 	old := func(name, more string) string {
 		return "{interface: " + name + ", addresses: [192.0.2.10/24], routes: [{network: 0.0.0.0/0, gateway: 192.0.2.1" + more + "}]}"
 	}
-	two := []string{twoGatewaysSaid + todaySaid}
+	two := []string{twoGatewaysSaid}
 	cases := map[string]struct {
 		extra string
 		want  []string
@@ -72,10 +71,10 @@ func TestComparisonWarnsOfTwoGateways(t *testing.T) {
 		"two routes that are not default": {link("eth0", "routes: [{destination: 198.51.100.0/24, gateway: 192.0.2.1}]\n") + "---\n" +
 			link("eth1", "addresses: [{address: 192.0.2.10/24}]\nroutes: [{destination: 198.51.100.0/24, gateway: 192.0.2.1}]\n"), nil},
 		"0 of IPv6 is 1024": {v6("eth0", ", metric: 0") + "---\n" + v6("eth1", ", metric: 1024"),
-			[]string{strings.Replace(twoGatewaysSaid, "IPv4", "IPv6", 1) + todaySaid}},
+			[]string{strings.Replace(twoGatewaysSaid, "IPv4", "IPv6", 1)}},
 		"one card with two": {link("eth0", "addresses: [{address: 192.0.2.10/24}]\nroutes: [{gateway: 192.0.2.1}, {gateway: 192.0.2.2}]\n"),
 			[]string{"two-default-gateways: One card has more than one default gateway of the same priority (IPv4): eth0. " +
-				"Only one is used. Take one away or give one another metric." + todaySaid}},
+				"Only one is used. Take one away or give one another metric."}},
 		"two cards chosen by a selector": {cards("{deviceSelector: {busPath: \"0*\"}, routes: [{gateway: 192.0.2.1}]}",
 			"{deviceSelector: {busPath: \"1*\"}, routes: [{gateway: 192.0.2.2}]}"),
 			[]string{"two-default-gateways: Two cards have a default gateway of the same priority (IPv4): " +
@@ -87,8 +86,7 @@ func TestComparisonWarnsOfTwoGateways(t *testing.T) {
 			[]string{"two-default-gateways: Two cards have a default gateway of the same priority (IPv4): " +
 				"entry 2 of the old list and entry 3 of the old list. Only one is used. Take one away or give one another metric."}},
 		"a VLAN of a long name": {cards("{interface: enp0s31f6abc, vlans: [{vlanId: 5, routes: [{gateway: 192.0.2.1}]}]}") + "---\n" + gateway("eth1", ""),
-			[]string{strings.Replace(twoGatewaysSaid, "eth0 and eth1", nethelpers.VLANLinkName("enp0s31f6abc", 5)+" and eth1", 1) +
-				todaySaid}},
+			[]string{strings.Replace(twoGatewaysSaid, "eth0 and eth1", nethelpers.VLANLinkName("enp0s31f6abc", 5)+" and eth1", 1)}},
 	}
 	for name, c := range cases {
 		_, b := comparedUnit(t, storedShape{extra: c.extra})
@@ -124,7 +122,7 @@ func (containerMode) String() string        { return "metal" }
 func (containerMode) RequiresInstall() bool { return true }
 func (containerMode) InContainer() bool     { return false }
 
-// A warning that a waiting change brings does not stand today.
+// A waiting change brings its warning.
 func TestComparisonWarnsOfAChange(t *testing.T) {
 	stored := gateway("eth0", "") + "---\n" + link("eth1", "addresses: [{address: 198.51.100.10/24}]\n")
 	row := waitingRow{id: "r", place: "machine", act: "set", card: "eth1", key: places.CardList,
@@ -141,18 +139,7 @@ func warnedBetween(t *testing.T, today, would string) []string {
 	base := shapeBase(t, "v1.14", machine.TypeWorker)
 	composed := func(extra string) compile.Composed {
 		var p compile.Preview
-		part := compile.Part{}
-		if strings.Contains(extra, "!bwref lab/card") {
-			var err error
-			part.Text, err = ingest.Rebuilt(extra, ingest.Declarations{References: map[string]ingest.Reference{"lab/card": {Kind: provider.KindString, Version: 1}}})
-			if err != nil {
-				t.Fatal(err)
-			}
-			part.Keys = map[string]string{"lab/card": "gen/lab/card"}
-		} else {
-			part.Text = storedAs(t, extra)
-		}
-		c, err := p.Compose([]compile.Part{{Text: storedAs(t, base)}, part})
+		c, err := p.Compose([]compile.Part{{Text: storedAs(t, base)}, {Text: storedAs(t, extra)}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -168,20 +155,14 @@ func warnedBetween(t *testing.T, today, would string) []string {
 	return warned(b)
 }
 
-// Two collisions say one sentence, which stands today only where both did.
-func TestComparisonWarnsOfASecondCollision(t *testing.T) {
-	both := func(more string) string {
-		one := func(name string) string {
-			return link(name, "addresses: [{address: 192.0.2.10/24}]\nroutes:\n  - {gateway: 192.0.2.1, metric: 100}\n"+more)
-		}
-		return one("eth0") + "---\n" + one("eth1")
+// Two priorities of the same cards are one sentence.
+func TestComparisonWarnsOncePerSentence(t *testing.T) {
+	one := func(name string) string {
+		return link(name, "addresses: [{address: 192.0.2.10/24}]\nroutes:\n  - {gateway: 192.0.2.1, metric: 100}\n  - {gateway: 192.0.2.2, metric: 200}\n")
 	}
-	second := "  - {gateway: 192.0.2.2, metric: 200}\n"
-	if got := warnedBetween(t, both(""), both(second)); !slices.Equal(got, []string{twoGatewaysSaid}) {
-		t.Errorf("a collision comes: %q", got)
-	}
-	if got := warnedBetween(t, both(second), both(second)); !slices.Equal(got, []string{twoGatewaysSaid + todaySaid}) {
-		t.Errorf("both stand: %q", got)
+	both := one("eth0") + "---\n" + one("eth1")
+	if got := warnedBetween(t, both, both); !slices.Equal(got, []string{twoGatewaysSaid}) {
+		t.Errorf("%q", got)
 	}
 }
 
@@ -229,7 +210,7 @@ func referred(t *testing.T, s storedShape, put map[string]string) (string, compa
 func TestComparisonWarnsWithReferences(t *testing.T) {
 	two := gateway("eth0", "") + "---\n" + gateway("eth1", "")
 	raw, b := referred(t, storedShape{extra: two}, nil)
-	if !*b.Compared || raw != twoGatewaysSaid+todaySaid {
+	if !*b.Compared || raw != twoGatewaysSaid {
 		t.Errorf("secret keys: compared %v %q %q", *b.Compared, b.Reason, raw)
 	}
 	raw, b = referred(t, storedShape{extra: cards("{interface: cardx, routes: [{gateway: 192.0.2.1}]}",
@@ -255,11 +236,11 @@ func TestComparisonWarnsOfEvictionLimits(t *testing.T) {
 	const rest = ", nodefs.available: 10%, nodefs.inodesFree: 5%, imagefs.available: 15%"
 	said := func(verb, missing string) string {
 		return "eviction-limits: This list of eviction limits " + verb + " others off: " + missing +
-			". Add them, or set mergeDefaultEvictionSettings to true." + todaySaid
+			". Add them, or set mergeDefaultEvictionSettings to true."
 	}
 	argued := func(missing string) string {
 		return "eviction-limits: This list of eviction limits may switch others off: " + missing +
-			". Add them to the eviction-hard argument of the kubelet." + todaySaid
+			". Add them to the eviction-hard argument of the kubelet."
 	}
 	const four = "nodefs.available, nodefs.inodesFree, imagefs.available, imagefs.inodesFree"
 	image := "image: ghcr.io/siderolabs/kubelet:v1.38.0\n"
@@ -335,10 +316,20 @@ func TestComparisonWarnsOfNoAddress(t *testing.T) {
 
 // What counts as a card that gets an address: one that leads out.
 func TestAddressed(t *testing.T) {
+	// The entries of the old list, beside a document that stops the default DHCP.
+	listed := func(entries ...string) string { return cards(entries...) + "---\n" + link("eth1", "mtu: 1400\n") }
+	const ignore = "{interface: eth0, ignore: true}"
 	cases := map[string]struct {
 		text string
 		want bool
 	}{
+		// Talos skips the DHCP of each entry that follows an ignored one of its name, and nothing else of it.
+		"DHCP after an ignored entry":     {listed(ignore, "{interface: eth0, dhcp: true}"), false},
+		"a VLAN's DHCP after it":          {listed(ignore, "{interface: eth0, vlans: [{vlanId: 5, dhcp: true}]}"), false},
+		"DHCP before an ignored entry":    {listed("{interface: eth0, dhcp: true}", ignore), true},
+		"an address after an ignored one": {listed(ignore, "{interface: eth0, addresses: [192.0.2.10/24]}"), true},
+		"a selector after an ignored one": {listed("{deviceSelector: {busPath: \"0*\"}, ignore: true}", "{deviceSelector: {busPath: \"1*\"}, dhcp: true}"), true},
+
 		"nothing configured, DHCP by default": {cards("{interface: eth0, mtu: 1400}"), true},
 		"a document stops the default DHCP":   {link("eth0", "mtu: 1400\n"), false},
 		"a document with an address":          {link("eth0", "addresses: [{address: 192.0.2.10/24}]\n"), true},
@@ -367,35 +358,22 @@ func TestAddressed(t *testing.T) {
 	}
 }
 
-// "This is so today already" is said of cards with plain written names alone: which card a selector or a link
-// alias chooses, or a secret names, can change while the sentence stays.
-func TestComparisonSaysSoTodayOfPlainNamesOnly(t *testing.T) {
-	other := "{interface: eth0, routes: [{gateway: 192.0.2.2}]}"
-	with := func(before, card string) string {
-		return before + cards("{"+card+", routes: [{gateway: 192.0.2.1}]}", other)
-	}
-	selector := func(bus string) string { return "deviceSelector: {busPath: \"" + bus + "\"}" }
-	alias := yamlDoc("LinkAliasConfig", "name: net0\nselector: {match: 'link.driver == \"e1000\"'}\n") + "---\n"
+// A card listed twice: the DHCP of the entry after an ignored one is none, so the card that had it goes.
+func TestComparisonWarnsOfACardListedTwice(t *testing.T) {
+	listed := func(entries ...string) string { return cards(entries...) + "---\n" + link("eth1", "mtu: 1400\n") }
+	const ignore, asks = "{interface: eth0, ignore: true}", "{interface: eth0, dhcp: true}"
+	today := listed(asks)
 	for name, c := range map[string]struct {
-		text  string
-		plain bool
+		would string
+		want  []string
 	}{
-		"a plain name":    {with("", "interface: eth1"), true},
-		"a selector":      {with("", selector("0000:01:*")), false},
-		"a secret name":   {with("", "interface: !bwref lab/card"), false},
-		"a link alias":    {with(alias, "interface: net0"), false},
-		"a selector VLAN": {cards("{"+selector("0000:01:*")+", vlans: [{vlanId: 5, routes: [{gateway: 192.0.2.1}]}]}", other), false},
+		"ignored, then DHCP":                  {listed(ignore, asks), []string{noAddressSaid}},
+		"ignored, then a written address":     {listed(ignore, "{interface: eth0, addresses: [192.0.2.10/24]}"), nil},
+		"an ignored selector changes nothing": {listed("{deviceSelector: {busPath: \"0*\"}, ignore: true}", asks), nil},
 	} {
-		for when, today := range map[string]string{"stands": c.text, "comes": cards(other)} {
-			want := c.plain && when == "stands"
-			if got := warnedBetween(t, today, c.text); len(got) != 1 || strings.HasSuffix(got[0], todaySaid) != want {
-				t.Errorf("%s, it %s: %q", name, when, got)
-			}
+		if got := warnedBetween(t, today, c.would); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q", name, got)
 		}
-	}
-	moved := warnedBetween(t, with("", selector("0000:01:*")), with("", selector("0000:02:*")))
-	if len(moved) != 1 || strings.HasSuffix(moved[0], todaySaid) {
-		t.Errorf("a selector moves to another card: %q", moved)
 	}
 }
 
@@ -421,7 +399,7 @@ func TestEvictionLimitsOfAnEmptyArgument(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := evictionFindings(cfg, noSecret); len(got) != want || want == 1 && !strings.Contains(got[0].message, "memory.available, nodefs.available") {
+		if got := evictionFindings(cfg, noSecret); len(got) != want || want == 1 && !strings.Contains(got[0].Message, "memory.available, nodefs.available") {
 			t.Errorf("%s: %+v", value, got)
 		}
 	}
@@ -436,7 +414,7 @@ func TestEvictionLimitsOfTheOldForm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := evictionFindings(cfg, noSecret); len(got) != 1 || !strings.Contains(got[0].message, "switches others off: nodefs.available") {
+	if got := evictionFindings(cfg, noSecret); len(got) != 1 || !strings.Contains(got[0].Message, "switches others off: nodefs.available") {
 		t.Errorf("%+v", got)
 	}
 }

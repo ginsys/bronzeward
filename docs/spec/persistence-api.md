@@ -3462,11 +3462,8 @@ says no card's name.
 
 - The warnings read the two configurations that the comparison shows, today's
   order of composition included. They read a secret as a made-up text, so a
-  secret key does not stop them. Where the settings of today warn the same, the
-  message ends with "This is so today already." A gateway warning ends so only
-  where each of its cards has a plain written name: not where a selector
-  chooses a card, where a name is a secret, or where the configuration has a
-  link alias, because the sentence could then be about another card.
+  secret key does not stop them. A warning does not say whether the machine's
+  settings of today give it too.
 - `warnings` is `[]` where there is none. It is absent where nothing is compared,
   and where Talos does not load one of the two configurations. With entries
   under `blocked`, the warnings are of what the comparison shows.
@@ -3478,7 +3475,8 @@ says no card's name.
   give one warning.
 - A card gets an address where an address is written for it or DHCP is on for it.
   `lo`, a dummy card, a WireGuard card and what the old list writes for an
-  ignored card do not count; a DHCP document does for an ignored card, because
+  ignored card do not count, and no DHCP of a later entry of the old list for
+  that card counts; a DHCP document does for an ignored card, because
   Talos asks by DHCP for it. Where no
   document configures a card, Talos asks for DHCP by itself on the cards that no
   text states; the texts do not say whether there is one, so no warning is given,
