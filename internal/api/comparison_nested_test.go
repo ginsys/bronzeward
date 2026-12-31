@@ -385,7 +385,7 @@ func TestComparisonNested(t *testing.T) {
 					// A refusal that the stored places did not have blocks where a row takes part, and
 					// where today's order did not decide before. Every other one is that order's.
 					blocks := func(f places.Refusal) bool {
-						return !slices.ContainsFunc(storedDecided.Refusals, func(o places.Refusal) bool { return o.Key == f.Key }) &&
+						return !slices.ContainsFunc(storedDecided.Refusals, func(o places.Refusal) bool { return o.Key == f.Key && o.Rule == f.Rule }) &&
 							(sideOf(f) != "" || !byOrder(f.Key))
 					}
 					for _, f := range decided.Refusals {
@@ -551,7 +551,8 @@ func TestComparisonNested(t *testing.T) {
 							}
 							continue
 						}
-						if !named && emptyValue(given) && emptyValue(got) || want[child] != nil && pointer == at && emptyValue(given) && emptyValue(got) {
+						holds := slices.ContainsFunc(pointers, func(in string) bool { return strings.HasPrefix(in, pointer+"/") && want[in] != nil })
+						if (!named || holds) && emptyValue(given) && emptyValue(got) {
 							given, got = nil, nil
 						}
 						count(&decidedKeys, 1)
