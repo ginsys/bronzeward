@@ -662,15 +662,17 @@ func TestComparisonTodaysOrder(t *testing.T) {
 	}
 }
 
-// A value that today's order lays over a block stands around the settings inside it: a row inside it,
-// also beside those, leaves the machine not compared.
+// A block that today's order decides, one text deleting it and others setting inside it, stands around
+// its settings: a row inside it and beside those takes nothing of it away.
 func TestComparisonTodaysOrderAround(t *testing.T) {
-	const x = "/configuration/X"
-	audit := func(v string) string { return yamlDoc("KubeAuditPolicyConfig", "configuration: {X: "+v+"}\n") }
-	raw, b := comparedOn(t, machine.TypeControlPlane,
-		storedShape{extra: audit("{}"), fragments: []shapeText{{"role", audit("{child: first}")}, {"role", audit("{child: second}")}, {"machine", audit("scalar")}}},
-		waitingRow{id: "r", place: "machine", act: "leave-out", key: places.Key{Document: "KubeAuditPolicyConfig", Pointer: x + "/other"}})
-	if *b.Compared || b.Reason != "todays-order" || len(b.Settings) == 0 || len(b.changed()) != 0 {
+	const x = "/machine/kubelet/extraConfig/X"
+	kubelet := func(v string) shapeText {
+		return shapeText{"role", "version: v1alpha1\nmachine:\n  kubelet: {extraConfig: {X: " + v + "}}\n"}
+	}
+	raw, b := comparedUnit(t, storedShape{fragments: []shapeText{kubelet("{child: first}"), kubelet("{$patch: delete}"), kubelet("{child: second}")}},
+		waiting("r", "machine", "leave-out", x+"/other", ""))
+	i := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return s.Pointer == x+"/child" })
+	if !*b.Compared || len(b.Blocked) != 0 || len(b.changed()) != 0 || i < 0 || b.Settings[i].Would.DecidedBy != "order" {
 		t.Errorf("%s", raw)
 	}
 }
