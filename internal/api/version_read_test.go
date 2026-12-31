@@ -34,8 +34,10 @@ func TestVersionPlaces(t *testing.T) {
 	ntp := b.sharedFragment("ntp")
 	set := b.sharedProfileRevision("shared-set", ntp.older)
 	b.adopt("profile", "shared-set", b.sharedProfileHead("shared-set", set), set, 1)
-	// A profile that no machine selects pins a shared revision under a name the machine does select.
-	pinned := b.sharedRevision("network")
+	// A profile that no machine selects pins an adopted shared fragment that no name selects.
+	spare := b.sharedFragment("spare")
+	b.adopt("fragment", "spare", spare.head, spare.older, 1)
+	pinned := spare.older
 	b.pinning(pinned)
 	b.selectToo([]string{"shared-set"}, "cluster/one", "workload/two", "override/three")
 	release, _ := b.published()
@@ -141,7 +143,9 @@ func TestVersionStatements(t *testing.T) {
 		read := func(principal string, text bool) int {
 			token := b.human(principal)
 			return len(statementsOf(t, b, func() {
-				got := b.version(release, token)
+				// b.a is the handler whose database statementsOf watches.
+				got := decode[versionDetailBody](t, b.do(b.a, call{method: "GET",
+					path: prefix + "/clusters/" + b.cluster + "/versions/" + release, token: token}), http.StatusOK)
 				if len(got.Machines) != len(ids) {
 					t.Fatalf("%d machines; want %d", len(got.Machines), len(ids))
 				}
