@@ -378,7 +378,7 @@ ul.approval-rows pre.diff { max-height: 14rem; }
 .cards .note { font-weight: bold; }
 .cards .changing form { max-width: 44rem; }
 .cards .changing .choice { display: flex; gap: var(--s4); margin: var(--s2) 0; border: 0; padding: 0; }
-.cards .changing .choice input { display: inline; width: auto; margin-inline-start: var(--s2); }
+.cards .changing .choice input { display: inline; width: auto; margin-inline-end: var(--s2); }
 .cards .changing .choice legend { padding: 0; }
 .cards .changing .field { margin-block-end: var(--s3); }
 .cards .changing small { display: block; color: var(--muted-foreground); }

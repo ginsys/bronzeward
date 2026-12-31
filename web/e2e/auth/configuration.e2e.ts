@@ -205,7 +205,7 @@ describe("the network cards of one machine (#1731)", () => {
     const cards = $("main .cards");
     await expect(cards).toHaveText(expect.stringContaining("192.0.2.10/24 · IPv4 gateway 192.0.2.1 · no IPv6 gateway · DHCP off"), { wait: 30_000 });
     await expect(cards).toHaveText(expect.stringContaining("Set by: one machine, fragment links"));
-    await expect(cards).toHaveText(expect.stringContaining("A library item gives this card more than plain addresses and a plain gateway, so the card cannot be changed here yet. Change it in that item."));
+    await expect(cards).toHaveText(expect.stringContaining("A fragment gives this card more than plain addresses and a plain gateway, so the card cannot be changed here yet. Change it in that fragment."));
     let seen = await measure();
     expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
     expect(seen.small).toBe(0);

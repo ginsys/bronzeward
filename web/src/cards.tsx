@@ -195,13 +195,7 @@ function Item({ editing, name, card, mine, by, role, touched }: {
         )}
       </div>
       {by.length > 0 && <p className="by">Set by: {texts}</p>}
-      {card?.unchangeable !== undefined && (
-        <p className="note">
-          {card.unchangeable}
-          {/* Some of the server's reasons end with where to change it. */}
-          {!card.unchangeable.includes("Change it in that item.") && <> To change it, edit {by.length > 0 ? texts : "the configuration text"}.</>}
-        </p>
-      )}
+      {card?.unchangeable !== undefined && <p className="note">{card.unchangeable}</p>}
       {mine !== undefined && (
         <p className="waiting"><b>Waits:</b> <Happens change={mine} />, by <Who id={mine.author} />, {when(mine.at)}. {undoButton(mine)}</p>
       )}
@@ -350,11 +344,11 @@ function Form({ editing, name, from, mine, listed, note, undoButton, close }: {
           <fieldset className="choice">
             <legend>DHCP</legend>
             {([["Off", false], ["On", true]] as const).map(([word, on]) => (
-              <label key={word}>{word}<input type="radio" name={radios} checked={typed.dhcp === on} onChange={() => set({ dhcp: on })} /></label>
+              <label key={word}><input type="radio" name={radios} checked={typed.dhcp === on} onChange={() => set({ dhcp: on })} />{word}</label>
             ))}
           </fieldset>
           <p>
-            Sets {card === "" ? "the card" : shown(card)} of {target.name} to what stands here; what you leave out goes.
+            Sets {card === "" ? "the card" : shown(card)} of {target.name} to what stands here. An address or gateway that you leave out is taken away.
             {mine !== undefined && " It takes the place of the change that waits."} It waits; no machine gets it.
           </p>
           {refused !== undefined && <Status role="alert">{refused}</Status>}
