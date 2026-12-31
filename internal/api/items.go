@@ -488,6 +488,16 @@ func placeOfRow(place, machine string) places.Place {
 // texts, after all that is stored. Each attach row learns its own.
 func (w waitingItems) apply(stored []placedText) (texts []placedText, kept, added map[int]bool) {
 	kept, added = map[int]bool{}, map[int]bool{}
+	type version struct {
+		revision string
+		at       places.Place
+	}
+	stands := map[version]bool{} // the versions of fragments that stand in a text, by their place
+	for _, t := range stored {
+		if !t.Own {
+			stands[version{t.revision, t.At}] = true
+		}
+	}
 	for i, t := range stored {
 		if i == 0 || !w.gone[t.revision] {
 			texts = append(texts, t)
@@ -497,10 +507,8 @@ func (w waitingItems) apply(stored []placedText) (texts []placedText, kept, adde
 		// position in today's order.
 		for _, row := range w.rows {
 			n, ok := w.attach[row.id]
-			if ok && n.name == t.name && n.At == t.At && !slices.ContainsFunc(slices.Concat(stored, texts), func(o placedText) bool {
-				return !o.Own && o.revision == n.revision && o.At == n.At
-			}) {
-				kept[len(texts)] = true
+			if ok && n.name == t.name && n.At == t.At && !stands[version{n.revision, n.At}] {
+				kept[len(texts)], stands[version{n.revision, n.At}] = true, true
 				texts = append(texts, n)
 				break
 			}

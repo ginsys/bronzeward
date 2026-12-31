@@ -621,11 +621,15 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	would, openAt := base.result, base.opened()
 	// An unset takes a value out of today's order. Where that order goes on deciding there, it is read
 	// over the texts with the unsets alone, so that no other row's value gets in.
-	unset := map[places.Key]bool{}
+	var cleared []places.Key
+	for _, r := range applied {
+		if r.act == string(places.ActUnset) && r.place == "machine" {
+			cleared = append(cleared, r.key)
+		}
+	}
+	unset, met := map[places.Key]bool{}, places.SetOf(slices.Values(cleared))
 	for k := range held {
-		if slices.ContainsFunc(applied, func(r waitingRow) bool {
-			return r.act == string(places.ActUnset) && r.place == "machine" && r.key.Meets(k)
-		}) {
+		if met.Meets(k) {
 			unset[k] = true
 		}
 	}
