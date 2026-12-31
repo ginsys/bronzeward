@@ -79,13 +79,13 @@ func TestComparisonWarnsOfTwoGateways(t *testing.T) {
 		"two cards chosen by a selector": {cards("{deviceSelector: {busPath: \"0*\"}, routes: [{gateway: 192.0.2.1}]}",
 			"{deviceSelector: {busPath: \"1*\"}, routes: [{gateway: 192.0.2.2}]}"),
 			[]string{"two-default-gateways: Two cards have a default gateway of the same priority (IPv4): " +
-				"entry 1 of the old list and entry 2 of the old list. Only one is used. Take one away or give one another metric." + todaySaid}},
+				"entry 1 of the old list and entry 2 of the old list. Only one is used. Take one away or give one another metric."}},
 		"nothing configured": {"", nil},
 		"a selector after an ignored card": {cards("{interface: eth2, ignore: true}",
 			"{deviceSelector: {busPath: \"0*\"}, routes: [{gateway: 192.0.2.1}]}",
 			"{deviceSelector: {busPath: \"1*\"}, routes: [{gateway: 192.0.2.2}]}"),
 			[]string{"two-default-gateways: Two cards have a default gateway of the same priority (IPv4): " +
-				"entry 2 of the old list and entry 3 of the old list. Only one is used. Take one away or give one another metric." + todaySaid}},
+				"entry 2 of the old list and entry 3 of the old list. Only one is used. Take one away or give one another metric."}},
 		"a VLAN of a long name": {cards("{interface: enp0s31f6abc, vlans: [{vlanId: 5, routes: [{gateway: 192.0.2.1}]}]}") + "---\n" + gateway("eth1", ""),
 			[]string{strings.Replace(twoGatewaysSaid, "eth0 and eth1", nethelpers.VLANLinkName("enp0s31f6abc", 5)+" and eth1", 1) +
 				todaySaid}},
@@ -235,21 +235,9 @@ func TestComparisonWarnsWithReferences(t *testing.T) {
 	raw, b = referred(t, storedShape{extra: cards("{interface: cardx, routes: [{gateway: 192.0.2.1}]}",
 		"{interface: eth1, routes: [{gateway: 192.0.2.2}]}")}, map[string]string{"cardx": "lab/card"})
 	want := "two-default-gateways: Two cards have a default gateway of the same priority (IPv4). " +
-		"Only one is used. Take one away or give one another metric." + todaySaid
+		"Only one is used. Take one away or give one another metric."
 	if !*b.Compared || raw != want {
 		t.Errorf("a card named by a secret: compared %v %q %q", *b.Compared, b.Reason, raw)
-	}
-	// The same sentence about another pair of cards is not so today already.
-	with := func(other string) string {
-		return cards("{interface: !bwref lab/card, routes: [{gateway: 192.0.2.1}]}",
-			"{interface: "+other+", routes: [{gateway: 192.0.2.2}]}")
-	}
-	said := strings.TrimSuffix(want, todaySaid)
-	if got := warnedBetween(t, with("eth0"), with("eth1")); !slices.Equal(got, []string{said}) {
-		t.Errorf("a secret card with another card: %q", got)
-	}
-	if got := warnedBetween(t, with("eth0"), with("eth0")); !slices.Equal(got, []string{want}) {
-		t.Errorf("a secret card with the same card: %q", got)
 	}
 	// What a secret argument names is not known, so nothing is said of it.
 	argument := yamlDoc("KubeletConfig", "extraArgs:\n  eviction-hard: LIMITS\n")
@@ -361,6 +349,7 @@ func TestAddressed(t *testing.T) {
 		"a VLAN of the old list":              {cards("{interface: eth0, vlans: [{vlanId: 5, addresses: [192.0.2.10/24]}]}") + "---\n" + link("eth1", "mtu: 1400\n"), true},
 		"an ignored card":                     {cards("{interface: eth0, ignore: true, addresses: [192.0.2.10/24]}") + "---\n" + link("eth1", "mtu: 1400\n"), false},
 		"a dummy of the old list":             {cards("{interface: dummy0, dummy: true, addresses: [192.0.2.10/24]}") + "---\n" + link("eth1", "mtu: 1400\n"), false},
+		"an ignored entry that says dummy":    {cards("{interface: eth1, ignore: true, dummy: true}") + "---\n" + yamlDoc("DHCPv4Config", "name: eth1\n"), true},
 		// Talos brings the card up and runs DHCP for the document, whatever the old list ignores.
 		"DHCP on an ignored card":         {cards("{interface: eth1, ignore: true}") + "---\n" + yamlDoc("DHCPv4Config", "name: eth1\n"), true},
 		"DHCP on lo":                      {yamlDoc("DHCPv4Config", "name: lo\n"), false},
@@ -375,6 +364,51 @@ func TestAddressed(t *testing.T) {
 		if got := addressed(cfg); got != c.want {
 			t.Errorf("%s: %v", name, got)
 		}
+	}
+}
+
+// "This is so today already" is said of cards with plain written names alone: which card a selector or a link
+// alias chooses, or a secret names, can change while the sentence stays.
+func TestComparisonSaysSoTodayOfPlainNamesOnly(t *testing.T) {
+	other := "{interface: eth0, routes: [{gateway: 192.0.2.2}]}"
+	with := func(before, card string) string {
+		return before + cards("{"+card+", routes: [{gateway: 192.0.2.1}]}", other)
+	}
+	selector := func(bus string) string { return "deviceSelector: {busPath: \"" + bus + "\"}" }
+	alias := yamlDoc("LinkAliasConfig", "name: net0\nselector: {match: 'link.driver == \"e1000\"'}\n") + "---\n"
+	for name, c := range map[string]struct {
+		text  string
+		plain bool
+	}{
+		"a plain name":    {with("", "interface: eth1"), true},
+		"a selector":      {with("", selector("0000:01:*")), false},
+		"a secret name":   {with("", "interface: !bwref lab/card"), false},
+		"a link alias":    {with(alias, "interface: net0"), false},
+		"a selector VLAN": {cards("{"+selector("0000:01:*")+", vlans: [{vlanId: 5, routes: [{gateway: 192.0.2.1}]}]}", other), false},
+	} {
+		for when, today := range map[string]string{"stands": c.text, "comes": cards(other)} {
+			want := c.plain && when == "stands"
+			if got := warnedBetween(t, today, c.text); len(got) != 1 || strings.HasSuffix(got[0], todaySaid) != want {
+				t.Errorf("%s, it %s: %q", name, when, got)
+			}
+		}
+	}
+	moved := warnedBetween(t, with("", selector("0000:01:*")), with("", selector("0000:02:*")))
+	if len(moved) != 1 || strings.HasSuffix(moved[0], todaySaid) {
+		t.Errorf("a selector moves to another card: %q", moved)
+	}
+}
+
+// An ignored entry is skipped whole, so a DHCP document on its card still gives an address, and the warning
+// still shows where that document goes.
+func TestComparisonWarnsBesideAnIgnoredDummy(t *testing.T) {
+	ignored := cards("{interface: eth1, ignore: true, dummy: true}") + "---\n" + link("eth0", "mtu: 1400\n")
+	asked := ignored + "---\n" + yamlDoc("DHCPv4Config", "name: eth1\n")
+	if got := warnedBetween(t, asked, asked); len(got) != 0 {
+		t.Errorf("the DHCP card stays: %q", got)
+	}
+	if got := warnedBetween(t, asked, ignored); len(got) != 1 || !strings.HasPrefix(got[0], "no-address: ") {
+		t.Errorf("the DHCP card goes: %q", got)
 	}
 }
 

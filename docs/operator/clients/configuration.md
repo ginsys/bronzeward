@@ -359,7 +359,9 @@ On the page:
   - two default gateways have the same priority, so that only one is used;
   - a list of hard eviction limits switches other limits off;
   - no card would get an address, so that the machine would leave the network.
-- "This is so today already." at the end of a warning means that the changes do not bring it.
+- "This is so today already." at the end of a warning means that the changes do not bring it. A
+  warning without these words can be so today too: they are left out where a card has no plain
+  written name.
 - "Not compared for you" means that you may not read the machine's own settings. The page names the
   settings that the changes touch, without values.
 - "No waiting change reaches it." means that the changes are for other places. A change at the

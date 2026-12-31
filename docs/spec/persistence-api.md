@@ -3463,7 +3463,10 @@ says no card's name.
 - The warnings read the two configurations that the comparison shows, today's
   order of composition included. They read a secret as a made-up text, so a
   secret key does not stop them. Where the settings of today warn the same, the
-  message ends with "This is so today already."
+  message ends with "This is so today already." A gateway warning ends so only
+  where each of its cards has a plain written name: not where a selector
+  chooses a card, where a name is a secret, or where the configuration has a
+  link alias, because the sentence could then be about another card.
 - `warnings` is `[]` where there is none. It is absent where nothing is compared,
   and where Talos does not load one of the two configurations. With entries
   under `blocked`, the warnings are of what the comparison shows.
