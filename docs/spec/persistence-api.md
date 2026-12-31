@@ -3434,9 +3434,10 @@ all.
   no revision; a side of an attached item says `waiting: true` and names its
   fragment and revision.
 - The settings of a row of an item are those of the texts that it attaches,
-  takes away or moves in the order, never of the machine's own text; a row that
-  changes none of them is listed in `changes` only. The attached texts, those of every fragment of an
-  attached profile, count towards the 2 MiB below.
+  takes away or moves in the order, and those of a text that stays but that
+  another profile then brings, never of the machine's own text; a row that
+  changes none of them is listed in `changes` only. The attached texts, those of
+  every fragment of an attached profile, count towards the 2 MiB below.
 - A row of an item that the write would no longer take stands under `blocked` as
   `does-not-fit` and is not applied. So does a `detach` that reaches the machine
   beside an `attach` of its name, which a role recorded after both were written
