@@ -320,16 +320,25 @@ func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCa
 		"Goes: " + words(without(addresses, t.addresses), without(gateways, t.gateways), "nothing"),
 		"Comes: " + words(without(t.addresses, addresses), without(t.gateways, gateways), "nothing"),
 	}
-	// A command that keeps them is printed only where the card can hold them together with what is typed.
-	keep := append(slices.Clone(t.addresses), goneAddresses...)
+	// A command that keeps values is printed only where the card can hold them together with what is typed.
 	both := append(slices.Clone(t.gateways), goneGateways...)
-	if !sharedAddress(t.addresses, goneAddresses) && !twoOfAFamily(both) {
-		more = append(more, "To keep what it has: "+line(func(cmd *command) {
+	keeping := func(label string, stays []string, removed ...string) {
+		if sharedAddress(t.addresses, stays) || twoOfAFamily(both) {
+			return
+		}
+		more = append(more, label+line(func(cmd *command) {
 			cmd.drop("no-address")
-			cmd.set("address", keep...)
+			cmd.set("address", append(slices.Clone(t.addresses), stays...)...)
 			cmd.set("gateway", both...)
+			if len(removed) > 0 {
+				cmd.set("remove", slices.Concat(t.remove, removed)...)
+			}
 		}))
 	}
+	if typed, old, ok := inPlace(without(t.addresses, addresses), goneAddresses); ok {
+		keeping(sf("To put %s in place of %s and keep the rest: ", typed, old), without(goneAddresses, []string{old}), old)
+	}
+	keeping("To keep what it has: ", goneAddresses)
 	remove := slices.Concat(t.remove, goneAddresses, goneGateways)
 	more = append(more, "To take them away: "+line(func(cmd *command) { cmd.set("remove", remove...) }))
 	return was, nothing(append([]string{sf("%s has %s%s that this command does not name, so the write would take it away.",
@@ -341,6 +350,22 @@ func joinedOr(words []string, none string) string {
 		return none
 	}
 	return strings.Join(words, ", ")
+}
+
+// inPlace is the one new address and the one address that would go which lie in the same network: a person who
+// types the first nearly always means it instead of the second. False where no pair does, or more than one.
+func inPlace(comes, goes []string) (typed, old string, ok bool) {
+	pairs := 0
+	for _, n := range comes {
+		for _, g := range goes {
+			p, err := netip.ParsePrefix(n)
+			q, other := netip.ParsePrefix(g)
+			if err == nil && other == nil && p.Masked() == q.Masked() {
+				typed, old, pairs = n, g, pairs+1
+			}
+		}
+	}
+	return typed, old, pairs == 1
 }
 
 // sharedAddress reports an address that stands in both lists, with whatever lengths.
