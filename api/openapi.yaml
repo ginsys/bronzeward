@@ -4149,7 +4149,7 @@ components:
           description: 'With `attach` and `detach`, the fragment''s identifier. API revision 65.'
         profile:
           type: string
-          description: 'With `attach` and `detach`, a profile''s identifier, instead of `fragment`. API revision 65.'
+          description: 'With `attach` and `detach`, a profile''s identifier, instead of `fragment`. API revision 69.'
         revision:
           type: string
           description: 'With `attach`, the identifier of the revision of the item. API revision 65.'

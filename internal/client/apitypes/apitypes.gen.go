@@ -3060,7 +3060,7 @@ type ChangeInput struct {
 	// Pointer The setting, a JSON pointer of at most 64 steps.
 	Pointer *string `json:"pointer,omitempty"`
 
-	// Profile With `attach` and `detach`, a profile's identifier, instead of `fragment`. API revision 65.
+	// Profile With `attach` and `detach`, a profile's identifier, instead of `fragment`. API revision 69.
 	Profile *string `json:"profile,omitempty"`
 
 	// Revision With `attach`, the identifier of the revision of the item. API revision 65.
