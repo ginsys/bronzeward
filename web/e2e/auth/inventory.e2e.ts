@@ -244,9 +244,11 @@ describe("the machines", () => {
     const ids = await machines(at, cl.id, 2);
     expect(await fixtureSignIn("h-viewer", {}, { upstream: at })).toMatch(SERVER);
     await shows(2);
+    // Every row's state is read before the faults are set, so no answer of that round comes after.
+    await browser.waitUntil(async () => !(await $("main tbody").getText()).includes("Reading state"), { timeoutMsg: "the rows' states were not read" });
     // The online event reads every resource again: the list's read finds no answer, and the
-    // identity's and the cluster filter's answers are held until after, so none ends the banner.
-    await faults({ upstream: at, redirect: "/machines", held: ["/identity", "/clusters"] });
+    // identity's, the cluster filter's and the rows' answers are held until after, so none ends the banner.
+    await faults({ upstream: at, redirect: "/machines", held: ["/identity", "/clusters", ...ids.map((id) => `/machines/${id}/position`)] });
     await browser.execute(() => void dispatchEvent(new Event("online")));
     await $('[data-testid="offline"]').waitForExist({ timeout: 10_000 });
     expect(await rows()).toEqual(ids);
