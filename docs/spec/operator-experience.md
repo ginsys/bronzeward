@@ -2591,8 +2591,9 @@ machine would get with these changes (`web/src/comparison.tsx`, API revision 62)
 and the new one, each with the text that gives it, and what cannot be compared or saved, with the reason
 ([persistence and API §3.7](persistence-api.md#the-comparison)). The page **Configuration**
 writes such a change beside the setting it shows (`web/src/change-form.tsx`, API revision 58), and for a
-setting that it does not show, under **Add a setting** (`web/src/add-setting.tsx`). No page saves
-one, and nothing is sent to a machine.
+setting that it does not show, under **Add a setting** (`web/src/add-setting.tsx`). Its **Fragments here**
+(`web/src/attach.tsx`, API revision 65) lists the fragments of the place and of other places, and attaches or detaches
+one, saying before the press what it does. No page saves one, and nothing is sent to a machine.
 
 Below the cluster's facts the page has the **Administrator access** panel
 (`web/src/handout.tsx`, [#1481](https://github.com/ginsys/bronzeward/issues/1481),

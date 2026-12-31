@@ -1060,7 +1060,14 @@ ginsys/bronzeward#1731), reached from the cluster's page.
   that cannot be typed here and a kind with no secret-field list are found and not offered, each with its reason. A block
   whose settings are offered one by one has no entry of its own: its name finds them. A waiting change whose
   setting has no line stands above the settings under **Waits here**, with **Undo**.
-- **Not built:** saving a change.
+- **Fragments** (API revision 65): **Fragments here** above the settings (`web/src/attach.tsx`) lists, from the configuration
+  reads, each fragment version that stands at the page's place and then **From other places**, with its version, `library` or
+  `this cluster's`, on how many of the place's machines, and a newer version where one is. **Attach a fragment** finds one by
+  part of its name. **Attach** and **Detach** (`author`) first say what the press does at the page's place and what stays at
+  others, then write with one press. A waiting row is said in the line and listed under **Waits here** and in the table above,
+  with the fragment's name, version and owner. A fragment that gives no setting is not listed, and one for a single machine only
+  on that machine's page. Where a place cannot be read, the fragments that the server names are listed with **Detach**.
+- **Not built:** saving a change, and attaching or detaching a profile.
 
 ## 6. No machine-made identifier is shown
 

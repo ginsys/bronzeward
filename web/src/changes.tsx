@@ -2,7 +2,8 @@
 // Undo. Nothing is sent to a machine from here. A value the server did not give is said to be not shown, never empty.
 
 import { useEffect, useId, useRef, useState } from "react";
-import { byPlace, cardSets, type Change, CHANGES_REVISION, changesPath, setting, what, words } from "./changes.ts";
+import { useOwners } from "./attach.tsx";
+import { byPlace, cardSets, type Change, CHANGES_REVISION, changesPath, itemCells, setting, what, words } from "./changes.ts";
 import { Comparisons } from "./comparison.tsx";
 import { configurationPath, PLACE_REVISION, shown, TITLES, Value } from "./configuration.tsx";
 import { useSend, useWrites, startsNew } from "./forms.tsx";
@@ -104,6 +105,7 @@ function Waiting({ cluster }: { cluster: string }) {
     : (TITLES as Record<string, string>)[c.place] ?? shown(c.place);
   const groups = byPlace(items, placeOf);
   const order = groups.flatMap((g) => g.changes);
+  const owners = useOwners(items);
 
   const [w, send] = useSend();
   const writes = useWrites()!;
@@ -159,11 +161,12 @@ function Waiting({ cluster }: { cluster: string }) {
                 <tr className="place"><th scope="rowgroup" colSpan={5}>{g.machine === undefined ? g.title : <Ref to={`/machines/${g.machine}`}>{g.title}</Ref>}</th></tr>
                 {g.changes.map((c) => {
                   const named = setting(c);
-                  const label = `${shown(words(c) ?? `the change "${what(c)}"`)}, ${g.title}`;
+                  const item = itemCells(c, owners(c));
+                  const label = `${shown(words(c) ?? `the change "${what(c, owners(c))}"`)}, ${g.title}`;
                   return (
                     <tr key={c.id}>
-                      <th scope="row">{named === undefined ? "none" : <><span className="muted">{shown(named.title)}</span> {shown(named.name)}</>}</th>
-                      <td><Happens change={c} /></td>
+                      <th scope="row">{item?.[0] ?? (named === undefined ? "none" : <><span className="muted">{shown(named.title)}</span> {shown(named.name)}</>)}</th>
+                      <td>{item?.[1] ?? <Happens change={c} />}</td>
                       <td><Who id={c.author} /></td>
                       <td>{when(c.at)}</td>
                       <td>

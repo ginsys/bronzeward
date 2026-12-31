@@ -3,6 +3,7 @@
 // concludes nothing that the server's answer does not say.
 
 import { AddSetting, Waiting } from "./add-setting.tsx";
+import { Fragments } from "./attach.tsx";
 import type { components } from "./api/v1";
 import { Changing } from "./change-form.tsx";
 import { type Answer, type MachineAnswer, type MachineRow, machineRows, type Said, settingWords, sheets, UNDECIDED_BY_PLACE } from "./configuration-rows.ts";
@@ -91,6 +92,7 @@ function MachineItem({ cluster, machine, listed }: { cluster: string; machine: s
           <p>{role == null ? "no role recorded" : safeWord(roleWord(role))}, in cluster {safeWord(c.data.name)}. <Ref to={`/machines/${encodeURIComponent(machine)}`}>Page of this machine</Ref></p>
           <Sentences answer={one} rows={[...rows.machine, ...rows.role, ...rows.all]} notRead={all?.notRead.filter((n) => n.machines.includes(machine)) ?? []} view={view} role={roleOf} />
           <AddSetting onPage={onPage} contract={c.data.contract} />
+          <Fragments />
           <Waiting onPage={onPage} wider={above} contract={c.data.contract} />
           {rows.machine.length > 0 && (
             <section className="near" aria-label={`Only for ${name}`}>
