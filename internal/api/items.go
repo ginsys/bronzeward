@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -13,7 +14,7 @@ import (
 	"github.com/ginsys/bronzeward/internal/places"
 )
 
-// Attach and detach of a fragment as a change that waits (persistence-api.md §3.7).
+// Attach and detach of a fragment or a profile as a change that waits (persistence-api.md §3.7).
 
 // checkItem is check for a body that names an item of the library or an act that takes one.
 func (in *changeInput) checkItem() error {
@@ -76,18 +77,40 @@ func (h itemHead) number(ctx context.Context, tx *sql.Tx, cluster, revision stri
 }
 
 // takes says whether revision of the head may be attached: of a shared name what a cluster may adopt,
-// of the cluster's own only the revision that the head holds.
+// of the cluster's own only the revision that the head holds, and of its own profile only one whose
+// pins of the cluster's own fragments are what their heads hold.
 func (h itemHead) takes(ctx context.Context, tx *sql.Tx, revision string) error {
 	if h.shared {
 		return adoptable(ctx, tx, h.kind, h.id, h.name, h.current, revision)
 	}
-	if h.current == nil || *h.current != revision {
-		return refuse(http.StatusUnprocessableEntity, "validation-failed",
-			"only the revision that this "+h.kind+" of the cluster holds now can be attached").
+	stale := func(detail string) error {
+		return refuse(http.StatusUnprocessableEntity, "validation-failed", detail).
 			with("rule", "revision-not-current").with("path", "revision")
 	}
-	return nil
+	if h.current == nil || *h.current != revision {
+		return stale("only the revision that this " + h.kind + " of the cluster holds now can be attached")
+	}
+	if h.kind != "profile" {
+		return nil
+	}
+	// The pinned heads are not locked: the comparison reads a row again.
+	var moved string
+	switch err := tx.QueryRowContext(ctx, `SELECT f.name FROM profile_revision_fragment p
+		JOIN fragment_revision f ON f.id = p.fragment_revision
+		WHERE p.revision = $1 AND `+movedPin+` ORDER BY p.position LIMIT 1`, revision).Scan(&moved); {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil
+	case err != nil:
+		return err
+	}
+	return stale("this profile pins the fragment " + moved + " at another revision than the cluster's own " + moved +
+		" holds now; save the profile with the newer version first")
 }
+
+// movedPin is the condition on the fragment revision f of a pin: it is the cluster's own, and its
+// head does not hold it. A pin of a library fragment is not judged.
+const movedPin = `f.cluster IS NOT NULL AND NOT EXISTS (SELECT FROM fragment k
+	WHERE k.owner = f.owner AND k.name = f.name AND k.head_revision_id = f.id)`
 
 // adoptable says whether a cluster may take revision of a shared name, whose head is at current
 // (§3.1.1), for an adoption and for an attach.
@@ -187,20 +210,14 @@ func writeItem(ctx context.Context, tx *sql.Tx, q *request, in *changeInput, clu
 	if err != nil {
 		return result{}, err
 	}
-	b := changeBody{Place: place, Machine: machine, Act: in.Act, Fragment: &h.id, ItemRevision: in.Revision, ItemName: &h.name,
-		Author: q.principal.ID, Revision: revision}
+	b := changeBody{Place: place, Machine: machine, Act: in.Act, Fragment: in.Fragment, Profile: in.Profile, ItemRevision: in.Revision,
+		ItemName: &h.name, Author: q.principal.ID, Revision: revision}
 	if in.Revision != nil {
 		n, err := h.number(ctx, tx, cluster, *in.Revision)
 		if err != nil {
 			return result{}, err
 		}
 		b.ItemRevisionNumber = &n
-	}
-	if kind == "profile" { // after not-found, as §3.7 orders them
-		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed",
-			"a profile is not attached or detached here yet").with("rule", "not-built")
-	}
-	if in.Revision != nil {
 		if err := h.takes(ctx, tx, *in.Revision); err != nil {
 			return result{}, err
 		}
@@ -208,7 +225,7 @@ func writeItem(ctx context.Context, tx *sql.Tx, q *request, in *changeInput, clu
 	var same *changeBody
 	var row changeBody
 	err = tx.QueryRowContext(ctx, `SELECT id, author, at, revision FROM waiting_change
-		WHERE cluster = $1 AND place = $2 AND coalesce(machine, '') = $3 AND fragment = $4`, cluster, place, machine, h.id).
+		WHERE cluster = $1 AND place = $2 AND coalesce(machine, '') = $3 AND `+kind+` = $4`, cluster, place, machine, h.id).
 		Scan(&row.ID, &row.Author, &row.At, &row.Revision)
 	switch {
 	case err == nil:
@@ -232,11 +249,12 @@ func writeItem(ctx context.Context, tx *sql.Tx, q *request, in *changeInput, clu
 			"a change that waits holds a "+h.kind+" of this name for a machine of this place; undo it first").
 			with("rule", "overlaps").with("change", other)
 	}
-	if in.Revision != nil {
+	// Two profiles that bring two versions are both taken: the comparison blocks them.
+	if in.Revision != nil && kind == "fragment" {
 		machines = slices.DeleteFunc(machines, func(m snapshotMachine) bool {
 			return !shareMachine(place, machine, "machine", m.machine, roles)
 		})
-		if err := comesWithProfile(ctx, tx, r, machines, h.name, *in.Revision); err != nil {
+		if err := comesWithProfile(ctx, tx, r, machines, roles, h.name, *in.Revision); err != nil {
 			return result{}, err
 		}
 	}
@@ -266,42 +284,94 @@ func rowOfName(ctx context.Context, tx *sql.Tx, cluster, place, machine string, 
 }
 
 // comesWithProfile refuses a version of a fragment where a profile brings another one of its name to
-// one of the machines.
-func comesWithProfile(ctx context.Context, tx *sql.Tx, r *snapshotReader, machines []snapshotMachine, name, revision string) error {
+// one of the machines: a stored one that no waiting row replaces or detaches, or one that waits to be
+// attached.
+func comesWithProfile(ctx context.Context, tx *sql.Tx, r *snapshotReader, machines []snapshotMachine, roles map[string]string,
+	name, revision string) error {
+	type waiting struct {
+		place, machine, act, revision, name string
+		shared                              bool
+	}
+	var rows []waiting
+	if err := r.query(`SELECT w.place, coalesce(w.machine, ''), w.act, coalesce(w.item_revision, ''), h.name, h.cluster IS NULL
+		FROM waiting_change w JOIN profile h ON h.id = w.profile
+		WHERE w.cluster = $1 AND (h.cluster IS NULL OR h.cluster = $1) ORDER BY w.revision`, func(row *sql.Rows) error {
+		var w waiting
+		err := row.Scan(&w.place, &w.machine, &w.act, &w.revision, &w.name, &w.shared)
+		rows = append(rows, w)
+		return err
+	}, r.j.cluster); err != nil {
+		return err
+	}
 	sel, _, err := r.loadSelections(machines)
 	if err != nil {
 		return err
 	}
+	type route struct{ profile, revision string }
+	var routes []route
 	for _, m := range machines {
-		for _, profile := range sel.profiles[m.assignment] {
-			prv := r.states["profile"][profile].revision
-			for _, frv := range sel.pins[prv] {
-				if frv == revision || sel.revisions[frv][0] != name {
-					continue
-				}
-				var head string
-				if err := tx.QueryRowContext(ctx, `SELECT p.id FROM profile p JOIN profile_revision v ON v.owner = p.owner AND v.name = p.name
-					WHERE v.id = $1`, prv).Scan(&head); err != nil {
-					return fmt.Errorf("profile of %s: %w", prv, err)
-				}
-				return refuse(http.StatusConflict, "conflict", "the profile "+profile+" brings another version of "+name+
-					" to a machine of this place; attach a newer "+profile+" or detach it").
-					with("rule", "comes-with-profile").with("profile", map[string]string{"id": head, "name": profile})
+		not := map[string]bool{} // the stored profiles that the machine would not keep
+		for _, w := range rows {
+			if !shareMachine(w.place, w.machine, "machine", m.machine, roles) {
+				continue
 			}
+			if w.act == "attach" {
+				not[w.name], routes = true, append(routes, route{w.name, w.revision})
+			} else if sel.shared[r.states["profile"][w.name].revision] == w.shared {
+				not[w.name] = true
+			}
+		}
+		for _, profile := range sel.profiles[m.assignment] {
+			if !not[profile] {
+				routes = append(routes, route{profile, r.states["profile"][profile].revision})
+			}
+		}
+	}
+	revisions := make([]string, len(routes))
+	for i, x := range routes {
+		revisions[i] = x.revision
+	}
+	heads := map[string]string{} // by each of those revisions that brings another version, its profile's head
+	if err := r.query(`SELECT p.revision, h.id FROM profile_revision_fragment p
+		JOIN fragment_revision f ON f.id = p.fragment_revision
+		JOIN profile_revision v ON v.id = p.revision JOIN profile h ON h.owner = v.owner AND h.name = v.name
+		WHERE p.revision = ANY ($1) AND f.name = $2 AND f.id <> $3`, func(row *sql.Rows) error {
+		var prv, head string
+		err := row.Scan(&prv, &head)
+		heads[prv] = head
+		return err
+	}, revisions, name, revision); err != nil {
+		return err
+	}
+	for _, x := range routes {
+		if head, ok := heads[x.revision]; ok {
+			return refuse(http.StatusConflict, "conflict", "the profile "+x.profile+" brings another version of "+name+
+				" to a machine of this place; attach a newer "+x.profile+" or detach it").
+				with("rule", "comes-with-profile").with("profile", map[string]string{"id": head, "name": x.profile})
 		}
 	}
 	return nil
 }
 
-// attachedAt is the revisions that waiting rows attach to a machine of the place.
+// attachedAt is the revisions that waiting rows attach to a machine of the place and that hold a
+// reference.
 func attachedAt(ctx context.Context, tx *sql.Tx, cluster, place, machine string, roles map[string]string) ([]string, error) {
-	// Only a revision with a row in fragment_reference holds a reference: no other text is read. The
-	// write takes such a revision (takes) only of the cluster's own head, while that holds it: never a
-	// shared one.
+	// Only a revision with a row in fragment_reference holds a reference: no other text is read. A row
+	// brings one only while the write would take it (takes): a fragment's of the cluster's own head, while
+	// that holds it, never a shared one; every pin of a profile's, whoever owns it.
 	rows, err := tx.QueryContext(ctx, `SELECT w.place, coalesce(w.machine, ''), w.item_revision FROM waiting_change w
 		JOIN fragment h ON h.id = w.fragment AND h.head_revision_id = w.item_revision
 		WHERE w.cluster = $1 AND w.act = 'attach' AND h.cluster = $1
-			AND EXISTS (SELECT 1 FROM fragment_reference f WHERE f.revision = w.item_revision) ORDER BY w.item_revision`, cluster)
+			AND EXISTS (SELECT 1 FROM fragment_reference x WHERE x.revision = w.item_revision)
+		UNION ALL
+		SELECT w.place, coalesce(w.machine, ''), q.fragment_revision FROM waiting_change w
+		JOIN profile h ON h.id = w.profile JOIN profile_revision_fragment q ON q.revision = w.item_revision
+		WHERE w.cluster = $1 AND w.act = 'attach'
+			AND (h.cluster IS NULL AND h.head_revision_id IS NOT NULL OR h.cluster = $1 AND h.head_revision_id = w.item_revision)
+			AND NOT EXISTS (SELECT FROM profile_revision_fragment p JOIN fragment_revision f ON f.id = p.fragment_revision
+				WHERE p.revision = w.item_revision AND `+movedPin+`)
+			AND EXISTS (SELECT 1 FROM fragment_reference x WHERE x.revision = q.fragment_revision)
+		ORDER BY 3`, cluster)
 	if err != nil {
 		return nil, err
 	}
@@ -323,18 +393,22 @@ func attachedAt(ctx context.Context, tx *sql.Tx, cluster, place, machine string,
 type waitingItems struct {
 	rows     []*waitingRow // the item rows, in the order of the list
 	heads    map[string]itemHead
-	attach   map[string]placedText // by change, the text that its row attaches
-	gone     map[string]bool       // the stored revisions that a row takes away
-	refused  []*waitingRow         // rows that the write would no longer take
-	overSize bool                  // an attached text is over a bound, and cannot be read
+	attach   map[string][]placedText // by change, the texts that its row attaches, in composition order
+	composed []string                // the stored revisions, in the order that the sources which stay compose
+	brings   map[string]string       // by stored revision, the profile that still brings it
+	gone     map[string]bool         // the stored revisions that no source keeps
+	refused  []*waitingRow           // rows that the write would no longer take
+	overSize bool                    // an attached text is over a bound, and cannot be read
 }
 
 // itemsOf reads what the item rows name, and puts into each row the settings that it touches: those
-// of the texts it attaches and takes away, never one of the machine's own text. A version that a
-// profile brings is never taken away by a row about a fragment, and a row takes away stored versions
-// only, never what another row attaches, so the rows do the same in every order.
+// of the texts it attaches and takes away, never one of the machine's own text. A stored version
+// stays while a source holds it: a name of the assignment, or a profile. A row about a fragment takes
+// the first away and a row about a profile that profile, never what another row attaches, so the rows
+// do the same in every order.
 func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine, rows []waitingRow) (waitingItems, error) {
-	w := waitingItems{heads: map[string]itemHead{}, attach: map[string]placedText{}, gone: map[string]bool{}}
+	w := waitingItems{heads: map[string]itemHead{}, attach: map[string][]placedText{}, composed: m.fragments,
+		brings: m.profiles, gone: map[string]bool{}}
 	for i := range rows {
 		if rows[i].isItem() {
 			w.rows = append(w.rows, &rows[i])
@@ -343,27 +417,17 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 	if len(w.rows) == 0 {
 		return w, nil
 	}
-	// The stored fragment revisions that a name selects, with their owners.
-	direct := slices.Sorted(maps.Keys(m.direct))
-	shared := map[string]bool{}
 	r := &snapshotReader{ctx: ctx, tx: tx, j: publishJob{cluster: cluster}}
-	if err := r.query(`SELECT id FROM fragment_revision WHERE id = ANY ($1) AND cluster IS NULL`, func(row *sql.Rows) error {
-		var frv string
-		err := row.Scan(&frv)
-		shared[frv] = true
-		return err
-	}, direct); err != nil {
-		return w, err
-	}
-	var attached []string
-	names := map[string]bool{} // those that a row attaches
+	pins := map[string][]string{} // by the revision that a row attaches, the fragment revisions that it brings
+	var profiles []string
+	names := map[[2]string]bool{} // kind and name of those that a row attaches
 	for _, row := range w.rows {
-		if row.fragment == "" { // no write stores a row about a profile yet
-			w.refused = append(w.refused, row)
-			continue
+		kind, item := "fragment", row.fragment
+		if item == "" {
+			kind, item = "profile", row.profile
 		}
 		var no *refusal
-		h, err := readItemHead(ctx, tx, cluster, "fragment", row.fragment)
+		h, err := readItemHead(ctx, tx, cluster, kind, item)
 		if errors.As(err, &no) {
 			w.refused = append(w.refused, row)
 			continue
@@ -373,7 +437,7 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 		}
 		w.heads[row.id] = h
 		if row.act == "attach" {
-			names[h.name] = true // also of a row that does not fit: the write counts it
+			names[[2]string{kind, h.name}] = true // also of a row that does not fit: the write counts it
 			err := h.takes(ctx, tx, row.itemRevision)
 			if errors.As(err, &no) {
 				w.refused = append(w.refused, row)
@@ -382,63 +446,110 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 			if err != nil {
 				return w, err
 			}
-			attached = append(attached, row.itemRevision)
+			if kind == "profile" {
+				profiles = append(profiles, row.itemRevision)
+			} else {
+				pins[row.itemRevision] = []string{row.itemRevision}
+			}
 		}
 	}
 	// A detach can reach the machine beside an attach of its name, once a role is recorded after both
 	// were written. The write would not take the two, and the attach takes every other version away.
 	for _, row := range w.rows {
-		if h, ok := w.heads[row.id]; ok && row.act == "detach" && names[h.name] {
+		if h, ok := w.heads[row.id]; ok && row.act == "detach" && names[[2]string{h.kind, h.name}] {
 			w.refused = append(w.refused, row)
 		}
 	}
-	sources, err := r.readRevisions(slices.Clone(attached))
+	// A profile's pins stand by layer and then by position.
+	layers := map[string]int{}
+	if err := r.query(`SELECT p.revision, p.fragment_revision, f.layer FROM profile_revision_fragment p
+		JOIN fragment_revision f ON f.id = p.fragment_revision WHERE p.revision = ANY ($1) ORDER BY p.revision, p.position`,
+		func(row *sql.Rows) error {
+			var prv, frv, layer string
+			err := row.Scan(&prv, &frv, &layer)
+			pins[prv], layers[frv] = append(pins[prv], frv), slices.Index(fragmentLayers, layer)
+			return err
+		}, profiles); err != nil {
+		return w, err
+	}
+	for _, prv := range profiles {
+		slices.SortStableFunc(pins[prv], func(a, b string) int { return cmp.Compare(layers[a], layers[b]) })
+	}
+	sources, err := r.readRevisions(slices.Concat(slices.Collect(maps.Values(pins))...))
 	if err != nil {
 		return w, err
 	}
 	if _, _, err = r.pinCAKey(sources); err != nil {
 		return w, err
 	}
-	for _, row := range w.rows {
-		h, read := w.heads[row.id]
-		if !read || slices.Contains(w.refused, row) {
-			continue
+	on := places.Machine{Name: m.machine, Role: m.role}
+	taking := slices.DeleteFunc(slices.Clone(w.rows), func(row *waitingRow) bool {
+		_, read := w.heads[row.id]
+		return !read || slices.Contains(w.refused, row)
+	})
+	// cuts is whether row takes away the route by which the machine composes frv, as walk gives it.
+	cuts := func(row *waitingRow, frv, profile, selected string) bool {
+		h := w.heads[row.id]
+		if h.kind == "fragment" {
+			// Of an attached name every other version goes, of a detached item its own.
+			return selected == h.name && (row.act == "attach" && frv != row.itemRevision || row.act == "detach" && m.sel.shared[frv] == h.shared)
 		}
-		// The versions that go: of an attached name, every other one; of a detached item, its own.
-		for _, frv := range direct {
-			if m.sources[frv].name != h.name || row.act == "attach" && frv == row.itemRevision ||
-				row.act == "detach" && shared[frv] != h.shared {
-				continue
-			}
-			if m.profiles[frv] != "" { // a profile's copy stays
-				continue
-			}
-			w.gone[frv] = true
-			if err := row.touch(frv, m.sources[frv]); err != nil {
+		if profile != h.name {
+			return false
+		}
+		prv := m.view.states["profile"][profile].revision
+		if row.act == "detach" {
+			return m.sel.shared[prv] == h.shared
+		}
+		// Another revision takes the profile's place. A pin that both hold and that stands at the row's
+		// place already stays as it is.
+		return prv != row.itemRevision && (!slices.Contains(pins[row.itemRevision], frv) ||
+			placeOf(m.sources[frv].layer, on) != placeOfRow(row.place, m.machine))
+	}
+	if m.importBase != "" {
+		w.composed, w.brings, w.gone = m.sel.composeWithout(m.view, m.assignment, func(frv, profile, selected string) bool {
+			return slices.ContainsFunc(taking, func(row *waitingRow) bool { return cuts(row, frv, profile, selected) })
+		})
+		w.composed = slices.DeleteFunc(w.composed, func(frv string) bool { return frv == "" })
+		delete(w.gone, "")
+	}
+	for _, row := range taking {
+		if len(w.gone) > 0 {
+			m.sel.walk(m.view, m.assignment, func(frv, profile, selected string) {
+				if err == nil && w.gone[frv] && cuts(row, frv, profile, selected) {
+					err = row.touch(frv, m.sources[frv])
+				}
+			})
+			if err != nil {
 				return w, err
 			}
 		}
 		if row.act != "attach" {
 			continue
 		}
-		t, err := revisionText(row.itemRevision, sources[row.itemRevision])
-		if isOverBounds(err) {
-			w.overSize = true
-			continue
+		for _, frv := range pins[row.itemRevision] {
+			t, err := revisionText(frv, sources[frv])
+			if isOverBounds(err) {
+				w.overSize = true
+				continue
+			}
+			if err != nil {
+				return w, err
+			}
+			t.At = placeOfRow(row.place, m.machine)
+			if h := w.heads[row.id]; h.kind == "profile" {
+				t.profile = h.name
+			}
+			w.attach[row.id] = append(w.attach[row.id], t)
 		}
-		if err != nil {
-			return w, err
-		}
-		t.At = placeOfRow(row.place, m.machine)
-		w.attach[row.id] = t
 	}
 	// What the rows take away is known now. A text that already stands at the row's place, and that no row
 	// takes, is not attached: it changes no setting.
-	on := places.Machine{Name: m.machine, Role: m.role}
 	for _, row := range w.rows {
-		t, ok := w.attach[row.id]
-		if ok && (w.gone[t.revision] || !slices.Contains(m.fragments, t.revision) || placeOf(t.layer, on) != t.At) {
-			row.keys = append(row.keys, namesOf(t)...)
+		for _, t := range w.attach[row.id] {
+			if w.gone[t.revision] || !slices.Contains(m.fragments, t.revision) || placeOf(t.layer, on) != t.At {
+				row.keys = append(row.keys, namesOf(t)...)
+			}
 		}
 		row.index()
 	}
@@ -482,50 +593,62 @@ func placeOfRow(place, machine string) places.Place {
 	return places.Place{Kind: places.Role, Name: place}
 }
 
-// apply is the stored texts with the items: what a row takes away is gone, and what it attaches
-// stands at the row's place, not at its layer's. kept is the positions at which an attached text
-// stands for the text of its name that was there, and added is the positions of the other attached
-// texts, after all that is stored. Each attach row learns its own.
+// apply is the stored texts with the items: what no source keeps is gone, the rest stands in the
+// order that the sources which stay compose, and what a row attaches stands at the row's place, not
+// at its layer's. kept is the positions at which an attached text stands for the text of its name
+// that was there, and added is the positions of the other attached texts, after all that is stored.
+// Each attach row learns its own.
 func (w waitingItems) apply(stored []placedText) (texts []placedText, kept, added map[int]bool) {
 	kept, added = map[int]bool{}, map[int]bool{}
+	held := map[string]placedText{}
+	for _, t := range stored[1:] {
+		held[t.revision] = t
+	}
+	list := stored[:1:1]
+	for _, frv := range w.composed {
+		t := held[frv]
+		t.profile = w.brings[frv]
+		list = append(list, t)
+	}
 	type version struct {
 		revision string
 		at       places.Place
 	}
 	stands := map[version]bool{} // the versions of fragments that stand in a text, by their place
-	for _, t := range stored {
-		if !t.Own {
+	for _, t := range list {
+		if !t.Own && !w.gone[t.revision] {
 			stands[version{t.revision, t.At}] = true
 		}
 	}
-	for i, t := range stored {
+	for i, t := range list {
 		if i == 0 || !w.gone[t.revision] {
 			texts = append(texts, t)
 			continue
 		}
 		// A new version, or another item of the name, at the place where the old one stands takes its
 		// position in today's order.
+	successor:
 		for _, row := range w.rows {
-			n, ok := w.attach[row.id]
-			if ok && n.name == t.name && n.At == t.At && !stands[version{n.revision, n.At}] {
-				kept[len(texts)], stands[version{n.revision, n.At}] = true, true
-				texts = append(texts, n)
-				break
+			for _, n := range w.attach[row.id] {
+				if n.name == t.name && n.At == t.At && !stands[version{n.revision, n.At}] {
+					kept[len(texts)], stands[version{n.revision, n.At}] = true, true
+					texts = append(texts, n)
+					break successor
+				}
 			}
 		}
 	}
 	for _, row := range w.rows {
-		t, ok := w.attach[row.id]
-		if !ok {
-			continue
+		row.in = nil
+		for _, t := range w.attach[row.id] {
+			at := slices.IndexFunc(texts, func(o placedText) bool { return !o.Own && o.revision == t.revision && o.At == t.At })
+			if at < 0 {
+				at = len(texts)
+				texts = append(texts, t)
+				added[at] = true
+			}
+			row.in = append(row.in, at)
 		}
-		at := slices.IndexFunc(texts, func(o placedText) bool { return !o.Own && o.revision == t.revision && o.At == t.At })
-		if at < 0 {
-			at = len(texts)
-			texts = append(texts, t)
-			added[at] = true
-		}
-		row.in = at
 	}
 	return texts, kept, added
 }
@@ -547,23 +670,23 @@ func keysOf(keys []places.Key) []configurationKey {
 	return out
 }
 
-// twoVersions blocks each attach that leaves the machine with two versions of one fragment: a profile
-// brings one, or a row at another place that reaches it attaches one.
+// twoVersions blocks each attach that leaves the machine with two versions of one fragment, once for
+// each name: a profile brings one, or a row at another place that reaches it attaches one.
 func (w waitingItems) twoVersions(texts []placedText) (out []comparisonBlocked) {
 	for _, row := range w.rows {
-		t, ok := w.attach[row.id]
-		if !ok {
-			continue
+		said := map[string]bool{}
+		for _, t := range w.attach[row.id] {
+			i := slices.IndexFunc(texts, func(o placedText) bool { return !o.Own && o.name == t.name && o.revision != t.revision })
+			if i < 0 || said[t.name] {
+				continue
+			}
+			said[t.name] = true
+			message := "fragment " + t.name + ": the machine would have two versions of it"
+			if p := cmp.Or(texts[i].profile, t.profile); p != "" {
+				message += ", one of them from the profile " + p
+			}
+			out = append(out, comparisonBlocked{Kind: blockedPlace, Message: message + ".", Settings: keysOf(row.keys), Change: row.id})
 		}
-		i := slices.IndexFunc(texts, func(o placedText) bool { return !o.Own && o.name == t.name && o.revision != t.revision })
-		if i < 0 {
-			continue
-		}
-		message := "fragment " + t.name + ": the machine would have two versions of it"
-		if p := texts[i].profile; p != "" {
-			message += ", one of them from the profile " + p
-		}
-		out = append(out, comparisonBlocked{Kind: blockedPlace, Message: message + ".", Settings: keysOf(row.keys), Change: row.id})
 	}
 	return out
 }
