@@ -8,7 +8,7 @@ is in the [parameters](kubernetes-parameters.md). Without Flux, use
 
 ## What works today
 
-**It runs on one cluster in use, with one replica, and was updated there once**
+**It runs on one cluster in use, with one replica, and was updated there twice**
 ([how far that was tested](upgrade.md#update-without-a-stop)). A restore there, and more than one replica
 there, are not tested. The images and the signed artifact are published and can be read without a login. On a throwaway cluster, `v0.1.0-alpha.1` was installed from the published artifact
 with its signature checked, a PostgreSQL and an OpenBao the deployment does not own, an HTTPS route and
@@ -24,8 +24,8 @@ whose pod was deleted
 ([record](../../design/research/20261224-kube-shape-rehearsal.md#several-pods-an-update-and-a-rollback)). A further
 run of `v0.1.0-alpha.1` covered two pods answering behind one Service, what the route adds, a long event stream
 and a restart of the included OpenBao after removal
-([record](../../design/research/20261224-kube-shape-rehearsal.md#two-pods-behind-one-service)). One update
-between two published releases ran, on a cluster in use with one replica; the backup options of the included
+([record](../../design/research/20261224-kube-shape-rehearsal.md#two-pods-behind-one-service)). Two updates
+between published releases ran on a cluster in use with one replica; the backup options of the included
 database and OpenBao were not run. Tests still to run are listed in
 [ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612).
 
@@ -39,7 +39,7 @@ In releases after `v0.1.0-alpha.1`, the pod needs **Kubernetes 1.30 or later**: 
 10 seconds before they stop, with a
 [sleep hook](https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/) that is on by default
 [from 1.30](https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/).
-The example below installs `v0.1.0-alpha.2`, which has the wait; `v0.1.0-alpha.1` has none. The install
+The example below installs `v0.1.0-alpha.3`, which has the wait; `v0.1.0-alpha.1` has none. The install
 below also needs a version that your Flux supports: [Flux 2.8](https://fluxcd.io/blog/2026/02/flux-v2.8.0/)
 lists 1.33 to 1.35.
 
@@ -96,7 +96,7 @@ metadata: {name: bronzeward, namespace: bronzeward}
 spec:
   interval: 10m
   url: oci://ghcr.io/ginsys/bronzeward/deploy
-  ref: {tag: v0.1.0-alpha.2}          # the version, only here
+  ref: {tag: v0.1.0-alpha.3}          # the version, only here
   verify:                             # without this block, nothing checks who published the artifact
     provider: cosign
     matchOIDCIdentity:
