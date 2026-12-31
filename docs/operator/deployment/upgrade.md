@@ -19,8 +19,8 @@ revision.
 
 ## Upgrade the server
 
-With the [Kubernetes ResourceSet](kubernetes.md) you change the version in one place; the rules below
-about backups, one release at a time and stops still hold.
+With the [Kubernetes ResourceSet](kubernetes.md) you change the version in one place, `spec.ref.tag` of the
+`OCIRepository` `bronzeward`; the rules below about backups, one release at a time and stops still hold.
 
 The steps below stop every server; [Update without a stop](#update-without-a-stop) says when that is
 needed.
@@ -37,6 +37,19 @@ that is older than its binary's or no longer admits it.
    PostgreSQL, the OpenBao node and the credential store holding provider tokens, with the OpenBao
    backup taken no earlier than the database one. Check that you can restore them: beyond one
    release, they are the only way back ([below](#roll-back)).
+
+   The [included database](kubernetes-database-and-openbao.md#the-database) has no backup unless you
+   gave it one, with the manifests' `postgres-backup` option or the ResourceSet's
+   [backup parameters](kubernetes-parameters.md#adding-a-backup-later). Without one, dump it yourself:
+
+   ```sh
+   db=$(kubectl -n bronzeward get pod -l cnpg.io/cluster=bronzeward-db,cnpg.io/instanceRole=primary -o name)
+   kubectl -n bronzeward exec "$db" -c postgres -- pg_dump -Fc -d bronzeward >bronzeward.dump
+   kubectl -n bronzeward exec -i "$db" -c postgres -- pg_restore -f /dev/null <bronzeward.dump
+   ```
+
+   The last command reads the whole dump and fails on a cut one. It does not show that a restore
+   works. The dump holds every record: keep it as you keep a backup.
 2. Stop every instance. A stopping server waits for a send in flight
    ([Stopping a server](../recovery.md#stopping-a-server)), so let each one exit by itself.
 3. Run the new binary's `bronzeward migrate -config bronzeward.yaml`. It prints
@@ -147,6 +160,11 @@ both later numbers are 0:
   previous release's servers, started again if you stopped them: publish and apply a corrected
   configuration, or correct the draft. Then check again. After an update that skipped a
   release those servers no longer start: [restore the backup](#roll-back), repair there, and update again.
+  Where you have replaced the servers already: in
+  [one run](../../design/research/20261224-kube-shape-rehearsal.md#the-update-to-the-next-release), with a text
+  nested too deep that the previous release had published, the new servers refused every publication of that
+  cluster until the fragment was replaced, and they published the replacement, written in a draft with the
+  refused revision as `--base`. Other refusals were not tried this way.
 - `refused:` with `as imported` is about what an adopted machine still runs. With the previous release's
   servers, publish a configuration in which the refused value is gone or replaced, apply it to the machine,
   and check again. A fragment may already replace the value; then publish again and apply. If only a published

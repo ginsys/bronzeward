@@ -1,0 +1,42 @@
+## waiting changes (count|digest of the rows)
+== 10:42:27 control, waiting changes before one is stored: 0|-
+== 10:42:28 waiting changes stored by the new release: 1|0a42795ea1085fab0d7e6312ab729abd7ccb20be60b0896ca5145d6cefb62766
+== 10:56:57 waiting changes while the published release serves, after its publication: 1|0a42795ea1085fab0d7e6312ab729abd7ccb20be60b0896ca5145d6cefb62766
+== 10:58:51 waiting changes after going forward: 1|0a42795ea1085fab0d7e6312ab729abd7ccb20be60b0896ca5145d6cefb62766
+
+## migrate of v0.1.0-alpha.2 on the new database
+applied []
+the schema is at version 4 and admits this binary, at 2
+
+## reads by v0.1.0-alpha.2
+Client  bronzewardctl v0.1.0-alpha.2, needs API revision 44 or later
+Server  v0.1.0-alpha.2, API revision 53, start mode normal  lab (https://10.83.0.3:30443)
+CLUSTER                        NAME  ENDPOINT                CONTRACT  TALOS CLUSTER ID
+cl_rdr3gdz5jw3uqeveknb6uty32m  rehearsal  https://10.83.0.2:6443  v1.14     VUft8JIDsTeaaE9yhqxrJ7AdbbDtAgTiMgNbG7UXx+Q=
+MACHINE                                                  ENDPOINT         DESIRED                         APPLIED (SOURCE)                           OBSERVED             STATE
+mch_ovtvqttsdkhlan5cscbdugvgru (bw-rehearsal-controlplane-1)  10.83.0.2:50000  rel_nwrootkea7xbo73dckr2hsdthq  rel_nwrootkea7xbo73dckr2hsdthq (adoption)  =applied, 2m39s ago  release not applied yet
+mch_tswqj5ercleosc7stqbevot2he (bw-rehearsal-worker-1)        10.83.0.3:50000  rel_nwrootkea7xbo73dckr2hsdthq  rel_nwrootkea7xbo73dckr2hsdthq (adoption)  =applied, 2m39s ago  release not applied yet
+Health is not checked in this installation.
+RELEASE                         TITLE                                            CLUSTER                        DRAFT                                             PUBLISHED                BY                                             MACHINES
+rel_nwrootkea7xbo73dckr2hsdthq  onboard rehearsal, published 2026-12-31 10:38:28 UTC  cl_rdr3gdz5jw3uqeveknb6uty32m  drf_rhzgc6exinj7oob32g2zzgt5o4 (onboard rehearsal) r5  2026-12-31 10:38:28 UTC  h-all at https://10.83.0.101:8443 (publisher)  2
+DRAFT                           CLUSTER                        STATE      REVISION  ENTRIES  TITLE
+drf_cioenhlq6lo5aqj3iugsmfynkq  cl_rdr3gdz5jw3uqeveknb6uty32m  open       41        1        load control
+drf_rhzgc6exinj7oob32g2zzgt5o4  cl_rdr3gdz5jw3uqeveknb6uty32m  published  6         4        onboard rehearsal
+drf_tcgdbfkgzc3eo3ljcpirbekli4  cl_rdr3gdz5jw3uqeveknb6uty32m  open       807       1        load C-back
+drf_ue3pny7lxhskb3luodcfeh34sa  cl_rdr3gdz5jw3uqeveknb6uty32m  open       140       1        load A
+release review bw-rehearsal-worker-1: sha256 68128243f7df1388faf7ec26fd8e6e1b83f7f36d8f83834c0b20078f6787947e
+
+## a plan by it
+Plan pln_cmtfeobekvhthcjwq4isfd7lki  proposed                                         expires 2027-01-01 10:56:13 UTC (in 24h0m0s by this client's clock)
+  Machine                            mch_tswqj5ercleosc7stqbevot2he  10.83.0.3:50000  cluster cl_rdr3gdz5jw3uqeveknb6uty32m (rehearsal), route 10.83.0.3:50000
+  Operation                          apply-config, mode no-reboot
+  Release                            rel_nwrootkea7xbo73dckr2hsdthq (onboard rehearsal, published 2026-12-31 10:38:28 UTC)  machine Desired: rel_nwrootkea7xbo73dckr2hsdthq (onboard rehearsal, published 2026-12-31 10:38:28 UTC) at plan creation, rel_nwrootkea7xbo73dckr2hsdthq (onboard rehearsal, published 2026-12-31 10:38:28 UTC) now
+
+## a publication by it
+Publishing draft drf_tcgdbfkgzc3eo3ljcpirbekli4 revision 807 (operation op_dp4lqtnpnvmegzbeb2ucdy3com).
+  succeeded
+Publication succeeded: release rel_4cweldu4eap4l4s7i7egu3u5ui (load C-back, published 2026-12-31 10:56:23 UTC) is now Desired for 2 machines. Nothing has been sent to any machine.
+
+## the waiting change, read again by the new server
+CHANGE                          REVISION  PLACE         DOCUMENT  SETTING  WHAT                                             WHO                                WHEN
+chg_mcxkunc3236l7kfawnfbf2xfku  1         All machines  -         -        Attaches library fragment rehearsal-extra, version 1  h-all at https://10.83.0.101:8443  2026-12-31T10:42:27Z

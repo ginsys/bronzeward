@@ -1,0 +1,83 @@
+## the two instances
+ready instances: 2
+replication: bronzeward-db-2 quorum
+synchronous_standby_names: ANY 1 ("bronzeward-db-2")
+
+## switchover
+== 11:13:02 before: primary bronzeward-db-1, server bronzeward-86c5c77d56-9qtv9 restarts 0
+== 11:13:02 switchover to bronzeward-db-2
+== 11:13:23 after: primary bronzeward-db-2, ready instances 2
+== 11:14:08 server bronzeward-86c5c77d56-9qtv9 restarts 0
+
+## the server's log at the switchover, first 503
+2026/12/31 11:13:04 req_qewjefih7ugk2j7agra3pv6ham GET /api/v1/clusters: 503 dependency-unavailable: authentication could not reach the identity provider or the database; nothing was committed
+2026/12/31 11:13:04 req_bsiqaux6uidnupnf2jokr3hupm PUT /api/v1/drafts/drf_s6kqw5vczyvsjzcxymi7dm4lz4/fragments/load: 503 dependency-unavailable: authentication could not reach the identity provider or the database; nothing was committed
+
+## primary deleted during an apply
+== 11:19:03 the endpoint stays as it is
+== 11:19:05 apply requests in the worker's log before: 5
+== 11:19:07 the answer is held; apply requests in the worker's log: 6
+== 11:19:08 force delete the primary bronzeward-db-2
+pod "bronzeward-db-2" force deleted from bronzeward namespace
+== 11:19:10 answer released
+== 11:19:30 primary bronzeward-db-1, operation: sending
+== 11:19:41 primary bronzeward-db-1, operation: completed
+== 11:19:42 apply requests in the worker's log at the end: 6
+== 11:19:42 the sysctl on the worker: vm.dirty_background_ratio = 7
+
+## the relay
+11:19:06 connection from 10.83.0.3:31720: answer after 3368 bytes
+11:19:06 connection from 10.83.0.3:31720: holding the answer, 3368 bytes went to the machine
+11:19:10 connection from 10.83.0.3:31720: released
+11:19:10 connection from 10.83.0.3:31720: from the machine ended: OSError
+11:19:40 connection from 10.83.0.3:47245: answer after 1496 bytes
+11:19:40 connection from 10.83.0.3:47245: from the machine ended: OSError
+
+## the operation while the answer was held
+Operation op_zq2pgz6i5dqeddacnieesuryt4  apply-config  sending
+Title                                    Apply of mch_yuu6vr2zoomrsfdfcxyw2vrj2q (bw-rehearsal-worker-1) to one sysctl on the worker (held), published 2026-12-31 11:19:04 UTC
+Now                                      A request is in flight, or its outcome is unknown.
+Subject                                  plan pln_wlekozvef7ysxjwedd722dviry, machine mch_yuu6vr2zoomrsfdfcxyw2vrj2q
+Created                                  2026-12-31 11:19:06 UTC by the controller, committing plan pln_wlekozvef7ysxjwedd722dviry (created by h-all at https://10.83.0.101:8443 (publisher))  epoch ep_faoranuqpvxq77xaam2xivii7m, last event 0
+Result                                   none
+Error                                    none
+Attempt 1                                att_nazlokvyh3atehwymjunyeo6py at 2026-12-31 11:19:06 UTC  controller bronzeward/1/FK23NTONIWHX4GF4BEKBNHRG4Z, generation 1, route 10.83.0.1:50999, classification none
+Next                                     Wait for the controller.
+
+## the operation at the end
+Operation op_zq2pgz6i5dqeddacnieesuryt4  apply-config  completed
+Title                                    Apply of mch_yuu6vr2zoomrsfdfcxyw2vrj2q (bw-rehearsal-worker-1) to one sysctl on the worker (held), published 2026-12-31 11:19:04 UTC
+Now                                      The machine's Applied configuration is updated.
+Subject                                  plan pln_wlekozvef7ysxjwedd722dviry, machine mch_yuu6vr2zoomrsfdfcxyw2vrj2q
+Created                                  2026-12-31 11:19:06 UTC by the controller, committing plan pln_wlekozvef7ysxjwedd722dviry (created by h-all at https://10.83.0.101:8443 (publisher))  epoch ep_faoranuqpvxq77xaam2xivii7m, last event 0
+Result                                   {"observation":"obs_3qovljo6rrf3djtbltk3qk5ehu","appliedRelease":"rel_vkfud2aq2n7ptzd2bc5m4k2hta"}
+Error                                    none
+Attempt 1                                att_nazlokvyh3atehwymjunyeo6py at 2026-12-31 11:19:06 UTC  controller bronzeward/1/FK23NTONIWHX4GF4BEKBNHRG4Z, generation 1, route 10.83.0.1:50999, classification none
+Completed: applied rel_vkfud2aq2n7ptzd2bc5m4k2hta, confirmed by observation obs_3qovljo6rrf3djtbltk3qk5ehu.
+Next  None needed.
+
+## the server's log: the answer it could not record
+2026/12/31 11:19:10 operation op_zq2pgz6i5dqeddacnieesuryt4: response of attempt att_nazlokvyh3atehwymjunyeo6py not recorded: failed to connect to `user=bronzeward database=bronzeward`: 10.103.192.81:5432 (bronzeward-db-rw.bronzeward.svc): dial error: dial tcp 10.103.192.81:5432: connect: connection refused; retried after 15s
+2026/12/31 11:19:25 operation op_zq2pgz6i5dqeddacnieesuryt4: response of attempt att_nazlokvyh3atehwymjunyeo6py not recorded: failed to connect to `user=bronzeward database=bronzeward`: 10.103.192.81:5432 (bronzeward-db-rw.bronzeward.svc): dial error: dial tcp 10.103.192.81:5432: connect: connection refused; retried after 15s
+
+## the machine's timeline for this apply
+72        2026-12-31 11:19:05 UTC  plan                 plan pln_wlekozvef7ysxjwedd722dviry, operation apply-config, release rel_vkfud2aq2n7ptzd2bc5m4k2hta, by h-all at https://10.83.0.101:8443 (publisher)
+73        2026-12-31 11:19:05 UTC  approval             approval apr_n6s56u6ucla2u3r3c3gzosknq4, plan pln_wlekozvef7ysxjwedd722dviry, by h-all at https://10.83.0.101:8443 (warden), self-approval: created-plan, published, authored-change, authored-reused
+74        2026-12-31 11:19:05 UTC  apply-start          approval apr_n6s56u6ucla2u3r3c3gzosknq4, plan pln_wlekozvef7ysxjwedd722dviry, by h-all at https://10.83.0.101:8443 (warden)
+75        2026-12-31 11:19:05 UTC  use-time-check       result passed, plan pln_wlekozvef7ysxjwedd722dviry, controller bronzeward/1/FK23NTONIWHX4GF4BEKBNHRG4Z
+76        2026-12-31 11:19:05 UTC  observation-started  {"controller":"bronzeward/1/FK23NTONIWHX4GF4BEKBNHRG4Z","endpoint":"10.83.0.1:50999","operation":null,"plan":"pln_wlekozvef7ysxjwedd722dviry","purpose":"evidence"}
+77        2026-12-31 11:19:06 UTC  observation          {"basis":76,"observation":"obs_vhsfeyaqyrsk5353j45dsk6hp4","purpose":"evidence"}
+78        2026-12-31 11:19:06 UTC  commitment           operation op_zq2pgz6i5dqeddacnieesuryt4, plan pln_wlekozvef7ysxjwedd722dviry, approval apr_n6s56u6ucla2u3r3c3gzosknq4, observation obs_vhsfeyaqyrsk5353j45dsk6hp4, controller bronzeward/1/FK23NTONIWHX4GF4BEKBNHRG4Z, generation 1
+79        2026-12-31 11:19:06 UTC  attempt              operation op_zq2pgz6i5dqeddacnieesuryt4, attempt 1, route 10.83.0.1:50999, transport deadline 2026-12-31T11:21:06.041159+00:00, controller bronzeward/1/FK23NTONIWHX4GF4BEKBNHRG4Z, generation 1
+80        2026-12-31 11:19:40 UTC  response             operation op_zq2pgz6i5dqeddacnieesuryt4, attempt 1, class accepted, code 0
+81        2026-12-31 11:19:40 UTC  accounting           operation op_zq2pgz6i5dqeddacnieesuryt4, attempt att_nazlokvyh3atehwymjunyeo6py, basis response, class accepted
+82        2026-12-31 11:19:40 UTC  operation-state      operation op_zq2pgz6i5dqeddacnieesuryt4, from sending, to verifying, cause the node accepted the configuration, decided by bronzeward/1/FK23NTONIWHX4GF4BEKBNHRG4Z
+83        2026-12-31 11:19:40 UTC  observation-started  {"controller":"bronzeward/1/FK23NTONIWHX4GF4BEKBNHRG4Z","endpoint":"10.83.0.1:50999","operation":"op_zq2pgz6i5dqeddacnieesuryt4","plan":"pln_wlekozvef7ysxjwedd722dviry","purpose":"completion"}
+84        2026-12-31 11:19:40 UTC  observation          {"basis":83,"observation":"obs_3qovljo6rrf3djtbltk3qk5ehu","purpose":"completion"}
+85        2026-12-31 11:19:40 UTC  classification       operation op_zq2pgz6i5dqeddacnieesuryt4, outcome completed, observation obs_3qovljo6rrf3djtbltk3qk5ehu, controller bronzeward/1/FK23NTONIWHX4GF4BEKBNHRG4Z, generation 1
+86        2026-12-31 11:19:40 UTC  operation-state      operation op_zq2pgz6i5dqeddacnieesuryt4, from verifying, to completed, cause the observation establishes the bound postconditions, decided by bronzeward/1/FK23NTONIWHX4GF4BEKBNHRG4Z
+87        2026-12-31 11:19:40 UTC  applied-change       operation op_zq2pgz6i5dqeddacnieesuryt4, from rel_5vcbf3vuohzvey4j7g4wcoyzeq, to rel_vkfud2aq2n7ptzd2bc5m4k2hta, source operation
+
+## the worker's apid log, its last apply requests
+10.83.0.3: 2026/12/31 11:18:23.625366 log.go:118: OK [/machine.MachineService/ApplyConfiguration] 750.8µs stream Success {parsed peer's certificate orgs [os:admin] as [os:admin] (unknownRoles = [])} (:authority=10.83.0.1:50999;content-type=application/grpc;grpc-accept-encoding=gzip;peer=10.83.0.1:39770;runtime=Talos;user-agent=grpc-go/1.85.1)
+10.83.0.3: 2026/12/31 11:19:06.105336 log.go:118: OK [/machine.MachineService/ApplyConfiguration] 685.146µs stream Success {parsed peer's certificate orgs [os:admin] as [os:admin] (unknownRoles = [])} (:authority=10.83.0.1:50999;content-type=application/grpc;grpc-accept-encoding=gzip;peer=10.83.0.1:43054;runtime=Talos;user-agent=grpc-go/1.85.1)
