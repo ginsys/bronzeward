@@ -906,3 +906,73 @@ func TestProfileTwoSuccessors(t *testing.T) {
 		}
 	}
 }
+
+// §3.7 "Secrets", a card: what a waiting attach of a profile brings counts as an attached fragment
+// does, and what a waiting detach of one takes away counts while the machine still has it.
+func TestProfileCardSecret(t *testing.T) {
+	const holds = "version: v1alpha1\nmachine:\n  network:\n    interfaces:\n      - interface: eth0\n        addresses: [!bwref uplink]\n"
+	for _, act := range []string{"attach", "detach"} {
+		t.Run(act, func(t *testing.T) {
+			c := newChangeEnv(t, cardOwn())
+			c.imported("document", "h-importer")
+			importer := c.human("h-importer")
+			frv, prv := id.New(id.FragmentRevision), id.New(id.ProfileRevision)
+			profile := libItem{id.New(id.Profile), prv}
+			tx, err := c.db.Begin() // a revision takes its rows only before it commits
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			mustExec(t, tx, `INSERT INTO fragment_revision (id, cluster, name, layer, document, author, embedded, created_at)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, now())`, frv, c.cluster, "uplink", "site", holds, c.seed, "[]")
+			mustExec(t, tx, `INSERT INTO fragment_reference (revision, name, kind, version, generation) VALUES ($1, $2, $3, $4, $5)`,
+				frv, "uplink", "string", 1, "gen/"+c.cluster+"/"+id.New(id.Ingestion)+"/v")
+			mustExec(t, tx, `INSERT INTO profile_revision (id, cluster, name, author, created_at) VALUES ($1, $2, $3, $4, now())`,
+				prv, c.cluster, "cards", c.seed)
+			mustExec(t, tx, `INSERT INTO profile_revision_fragment (revision, cluster, position, fragment_revision, library)
+				VALUES ($1, $2, $3, $4, false)`, prv, c.cluster, 0, frv)
+			if err := tx.Commit(); err != nil {
+				t.Fatal(err)
+			}
+			c.fragmentHead("uplink", "site", frv, 1)
+			mustExec(t, c.db, `INSERT INTO profile (id, cluster, scope, name, head_revision_id, head_revision, etag_token, created_at)
+				VALUES ($1, $2, $3, $4, $5, 1, $6, now())`, profile.head, c.cluster, "cluster", "cards", prv, "m3oxmlfh6phr7aigshdydcb4ji")
+			body := attachesProfile(c.machine, profile)
+			if act == "detach" { // the machine has the profile already
+				body = detachesProfile(c.machine, profile)
+				asr := id.New(id.AssignmentRevision)
+				tx, err := c.db.Begin()
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = tx.Rollback() }()
+				mustExec(t, tx, `INSERT INTO assignment_revision (id, cluster, machine, author, created_at) VALUES ($1, $2, $3, $4, now())`,
+					asr, c.cluster, c.machine, c.seed)
+				mustExec(t, tx, `INSERT INTO assignment_revision_profile (revision, position, profile) VALUES ($1, $2, $3)`, asr, 0, "cards")
+				if err := tx.Commit(); err != nil {
+					t.Fatal(err)
+				}
+				mustExec(t, c.db, `UPDATE assignment SET head_revision_id = $2, head_revision = head_revision + 1 WHERE machine = $1`, c.machine, asr)
+			}
+			decode[map[string]any](t, c.post(importer, body), http.StatusCreated)
+
+			rec := c.post(importer, cardBody(c.machine, "eth0", list("192.0.2.10/24"), nil, false))
+			if p := wantProblem(t, rec, http.StatusUnprocessableEntity, "validation-failed"); p["rule"] != "secret-not-here" {
+				t.Errorf("write: %v", p)
+			}
+			cards, _ := c.cardsRead(importer)
+			var read []configurationCard
+			if err := json.Unmarshal([]byte(cards), &read); err != nil {
+				t.Fatal(err)
+			}
+			n := slices.IndexFunc(read, func(x configurationCard) bool { return x.Name == "eth0" })
+			if n < 0 || read[n].Unchangeable != cardHoldsSecret {
+				t.Fatalf("read: %s", cards)
+			}
+			// A value that the machine has from a reference today is not shown, a detach of it or not.
+			if act == "detach" && read[n].Addresses != nil {
+				t.Errorf("read shows the addresses: %s", cards)
+			}
+		})
+	}
+}
