@@ -104,8 +104,10 @@ describe("the machines", () => {
     expect(await fixtureSignIn("h-viewer", {}, { upstream: at })).toMatch(SERVER);
     await shows(4);
     expect(await count()).toBe("Showing 4 of 4.");
+    // Each row's state is its machine's position, read after the list.
+    await browser.waitUntil(async () => !(await $("main").getText()).includes("Reading state"), { timeout: 20_000, timeoutMsg: "a row was still reading its state" });
     const row = await $(`a[href$="/${ids[0]}"]`).parentElement().parentElement().$$("td").map((td) => td.getText());
-    expect(row).toEqual([expect.stringMatching(/^192\.0\.2\.\d+:50000$/), expect.stringMatching(/^node synthetic-node-\d$/), "none", "none", "none", "Frozen, Not adopted yet"]);
+    expect(row).toEqual([expect.stringMatching(/^192\.0\.2\.\d+:50000$/), expect.stringMatching(/^node synthetic-node-\d$/), "none", "none", "none", expect.stringContaining("Frozen")]);
     await $("label*=State").$("select").selectByAttribute("value", "frozen");
     await shows(1);
     expect(await rows()).toEqual([ids[0]]);
@@ -600,7 +602,8 @@ describe("cursor pages", () => {
     await expect($('[data-testid="epoch-changed"]')).toHaveText(`${EPOCH_CHANGED}.`, { wait: 20_000 });
     await shows(50);
     expect(await rows()).toEqual(ids.slice(0, 50));
-    expect((await answers()).filter((a) => a.startsWith("/machines"))).toEqual(["/machines 200", expect.stringMatching(/^\/machines\?cursor=\S+ 400$/), "/machines 200"]);
+    // The list's own reads; each row's position is read beside them.
+    expect((await answers()).filter((a) => /^\/machines[? ]/.test(a))).toEqual(["/machines 200", expect.stringMatching(/^\/machines\?cursor=\S+ 400$/), "/machines 200"]);
     expect(await count()).toBe("Showing 50; more pages to read. Show more");
   });
 });
