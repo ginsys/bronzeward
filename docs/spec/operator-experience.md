@@ -2508,20 +2508,21 @@ undoes this change.
 | `stale-base` | who changed it, when and to what, and the same command with `--base` of that change. The command looks up no revision to send by itself |
 | `stale-base`, and nothing waits there or the change is gone | the same command without `--base` |
 | `overlaps` | the change in the way, and the command that undoes it |
-| `overlaps`, and the change in the way is gone | the command as typed |
+| `overlaps`, and the change in the way is gone | the same command, keeping a base revision that was typed |
 | `stale-base` or `overlaps`, and the list of what waits cannot be read | that the change could not be read, and the command that lists what waits |
 | `nothing-here`, for `unset` | the same command as `leave-out` |
 
 **`config attach` and `config detach` name a fragment by its name,** with `--place` or `--machine`; `attach`
 also takes `--version <n>` for an older version. Where the cluster and the library both have the name, the
 command sends nothing until `--from cluster|library` says which is meant. The answer says what the change
-does, that every version of the name (`attach`) or the fragment (`detach`) goes from the machines of the
-place wherever it stood, and the commands that undo it and show one machine. A refusal adds the change or
-profile in the way, or the fragment's history, and the command to type next.
+does, that every other version of the name (`attach`) or the fragment (`detach`) goes from the machines of the
+place wherever it stood, that after a detach a version that a profile brings stays, and the commands that
+undo it and show one machine. A refusal adds, where it can, what stands in the way and the command to type
+next. Of a fragment of the cluster's own, only the version that it holds now can be attached.
 
 **`changes show <cluster>`** prints CHANGE, REVISION, PLACE, DOCUMENT, SETTING, WHAT, WHO and WHEN, the
-wider places first. A row of a fragment has `-` for DOCUMENT and SETTING, and WHAT names the fragment and
-its version. Below it, **What each machine would get** has one line for each machine of the cluster, or,
+wider places first. A row of a fragment has `-` for DOCUMENT and SETTING, and WHAT names the fragment, and
+the version where one is attached. Below it, **What each machine would get** has one line for each machine of the cluster, or,
 where every change is for one machine, for those machines, in the words of the page Changes. `--machine <machine>`
 reads one machine and prints each setting of it that a change touches or changes, today and with the changes. It
 asks the server for one machine at a time and judges nothing itself: every winner and every reason is the
