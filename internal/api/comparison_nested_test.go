@@ -490,6 +490,7 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 							r.keys = append(r.keys, namesOf(n)...)
 							items.attach[r.id] = []placedText{n}
 							newText = &n.Text
+							items.composed[item.old-1] = "new" // where the version that it replaces stood
 						}
 						switch {
 						case newText != nil && newText.At == old.At:
