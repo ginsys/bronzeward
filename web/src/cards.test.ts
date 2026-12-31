@@ -123,7 +123,7 @@ const press = async (b: HTMLButtonElement) => {
 const show = async () => press(button("Show network cards"));
 const form = () => section().querySelector("form")!;
 const addresses = () => form().querySelector("textarea")!;
-const input = (label: string) => [...form().querySelectorAll("label")].find((l) => l.firstChild!.textContent === label)!.querySelector("input")!;
+const input = (label: string) => [...form().querySelectorAll("label")].find((l) => l.firstChild!.textContent === label || l.textContent === label)!.querySelector("input")!;
 const dhcp = (word: "On" | "Off") => input(word);
 const type = async (field: HTMLInputElement | HTMLTextAreaElement, value: string) => {
   await act(async () => {
@@ -204,29 +204,19 @@ describe("the cards of a machine", () => {
     expect(item("eth0").querySelector(".by")).toBeNull();
   });
 
-  test("one that cannot be changed says why and names the text, with nothing to type", async () => {
-    const why = "This card is a VLAN inside another card's setting, which cannot be changed here yet.";
+  test("one that cannot be changed gives the server's reason under the text that sets it, with nothing to type", async () => {
+    const why = "A fragment also sets up this card, which cannot be changed here yet. Change it in that fragment.";
     const secret = "Passwords and keys cannot be typed here yet.";
     serve([card("eth0", { unchangeable: why }), { name: "eth3", unchangeable: secret }], [line("LinkConfig/eth0", "/addresses")]);
     await mount();
     await show();
-    expect(item("eth0").textContent).toContain(why);
-    expect(item("eth0").textContent).toContain("To change it, edit all machines, fragment base.");
+    expect(item("eth0").querySelector(".by")!.textContent).toBe("Set by: all machines, fragment base");
+    expect(item("eth0").querySelector(".note")!.textContent).toBe(why);
     expect(button("Change", item("eth0"))).toBeUndefined();
     // Values that the server does not give are not drawn as none.
     expect(item("eth3").querySelector(".has")).toBeNull();
-    expect(item("eth3").textContent).toContain(secret);
-    expect(item("eth3").textContent).toContain("To change it, edit the configuration text.");
+    expect(item("eth3").querySelector(".note")!.textContent).toBe(secret);
     expect(item("eth3").querySelector("button")).toBeNull();
-  });
-
-  test("a reason that already says where to change it is not given a second way", async () => {
-    const why = "A library item also sets up this card, which cannot be changed here yet. Change it in that item.";
-    serve([card("eth0", { unchangeable: why })], [line("LinkConfig/eth0", "/addresses")]);
-    await mount();
-    await show();
-    expect(item("eth0").querySelector(".note")!.textContent).toBe(why);
-    expect(item("eth0").querySelector(".by")!.textContent).toBe("Set by: all machines, fragment base");
   });
 
   test("a person who may not type reads them", async () => {
@@ -245,7 +235,9 @@ describe("the form of a card", () => {
     await show();
     await change1("eth0");
     expect(values()).toEqual({ addresses: "192.0.2.10/24\n2001:db8::10/64", v4: "192.0.2.1", v6: "2001:db8::1", dhcp: false });
-    expect(form().textContent).toContain("Sets eth0 of birch to what stands here; what you leave out goes. It waits; no machine gets it.");
+    expect(form().textContent).toContain("Sets eth0 of birch to what stands here. An address or gateway that you leave out is taken away. It waits; no machine gets it.");
+    // Each DHCP choice has its round button before its word.
+    expect([...form().querySelectorAll(".choice label")].map((l) => [l.firstChild!.nodeName, l.textContent!.trim()])).toEqual([["INPUT", "Off"], ["INPUT", "On"]]);
     expect(document.activeElement).toBe(addresses());
     expect(Number(addresses().rows)).toBe(4);
   });
@@ -379,11 +371,11 @@ describe("a card that no text names", () => {
   });
 
   test("cannot be added where the server says so, and no list is no card", async () => {
-    serve(undefined, [], [], { dhcp: false, unchangeable: "A library item gives a card a second name, so no card can be changed here yet." });
+    serve(undefined, [], [], { dhcp: false, unchangeable: "A fragment gives a card a second name, so no card can be changed here yet." });
     await mount();
     await show();
     expect(section().textContent).toContain("No text names a card.");
-    expect(section().textContent).toContain("A library item gives a card a second name");
+    expect(section().textContent).toContain("A fragment gives a card a second name");
     expect(button("Add a card")).toBeUndefined();
   });
 });

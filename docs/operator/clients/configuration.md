@@ -324,13 +324,13 @@ machine gets it yet.
    shows what waits, with **Undo**. It also stands under **Waits here** and on **Changes**.
 
 - You need the role `author`, and you must be able to read the machine's own settings.
-- The form writes the card as a whole: an address or a gateway that you leave out goes. The other
-  settings of the card stay.
+- The form writes the card as a whole: an address or a gateway that you leave out is taken away. The
+  other settings of the card stay.
 - A card has at most one gateway for IPv4 and one for IPv6.
 - Where the server refuses an address or a gateway, its sentence stands below that field, and your
   text stays.
-- Where a card cannot be changed here, the page says why before you type. Change the configuration
-  text that it names.
+- Where a card cannot be changed here, the page says why before you type. Change it in the
+  configuration text that **Set by** names.
 - On **Changes**, open the machine under **What each machine would get** to read its warnings, such
   as a second default gateway.
 - The server takes a change of a card for one machine only. A setting of a network card on the page

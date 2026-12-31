@@ -346,7 +346,7 @@ func TestCardUnsupported(t *testing.T) {
 		"library lists it":                   {listed, lib(list("      - interface: eth0\n        dhcp: true\n")), "eth0", "also sets up"},
 		"library lists, own does not":        {worker, lib(list("      - interface: eth1\n        dhcp: true\n")), "eth0", "lists this machine's"},
 		"library and own list":               {listed, lib(list("      - interface: eth5\n        dhcp: true\n")), "eth0", ""},
-		"library document beside the list":   {listed, lib("apiVersion: v1alpha1\nkind: LinkConfig\nname: eth0\nmtu: 9000\n"), "eth0", "library"},
+		"library document beside the list":   {listed, lib("apiVersion: v1alpha1\nkind: LinkConfig\nname: eth0\nmtu: 9000\n"), "eth0", "A fragment also sets up this card"},
 		"library document beside a document": {documents, lib("apiVersion: v1alpha1\nkind: LinkConfig\nname: eth0\nmtu: 9000\n"), "eth0", ""},
 		"no own text":                        {"", nil, "eth0", ""},
 		"library's default route":            {worker, lib("apiVersion: v1alpha1\nkind: LinkConfig\nname: eth0\nroutes:\n  - gateway: 192.0.2.1\n"), "eth0", ""},
@@ -383,7 +383,7 @@ func TestCardUnsupported(t *testing.T) {
 		"an encoded file content": {worker + "  files:\n    - path: /var/hello\n      op: create\n" +
 			"      content: !!binary aGVsbG8=\n", nil, "eth0", "This machine's configuration writes a setting under a tag"},
 		"a library's encoded file content": {listed, lib(worker + "  files:\n    - path: /var/hello\n      op: create\n" +
-			"      content: !!binary aGVsbG8=\n"), "eth0", "A library item writes a setting under a tag"},
+			"      content: !!binary aGVsbG8=\n"), "eth0", "A fragment writes a setting under a tag"},
 		"a secret reference":                  {worker + "  env: {A: !bwref r}\n  network:\n    interfaces:\n      - interface: eth0\n", nil, "eth0", ""},
 		"the network as an alias":             {worker + "  env: &n {interfaces: [{interface: eth0}]}\n  network: *n\n", nil, "eth0", ""},
 		"ignored, spelled another way":        {list("      - interface: eth0\n        ignore: TRUE\n"), nil, "eth0", "leave this card alone"},

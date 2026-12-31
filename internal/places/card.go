@@ -106,7 +106,7 @@ func unsupported(own *editor, around []*editor, name string) string {
 	for i, e := range append([]*editor{own}, around...) {
 		who, way := "This machine's configuration", ""
 		if i > 0 {
-			who, way = "A library item", " Change it in that item."
+			who, way = "A fragment", " Change it in that fragment."
 		}
 		if slices.ContainsFunc(e.docs, disguised) {
 			return who + " writes a setting under a tag such as !!binary, which cannot be read here, so no card can be changed here yet." + way
@@ -135,7 +135,7 @@ func unsupported(own *editor, around []*editor, name string) string {
 			case kind == vethConfig && value(d, "peer") != nil && word(value(d, "peer"), "name") == name:
 				return "This card is the other end of a virtual pair, which cannot be changed here yet."
 			case i > 0 && switches(kind) && word(d, "$patch") == "delete":
-				return "A library item removes a network setting, so a card cannot be changed here yet." + way
+				return "A fragment removes a network setting, so a card cannot be changed here yet." + way
 			}
 		}
 	}
@@ -173,11 +173,11 @@ func unsupported(own *editor, around []*editor, name string) string {
 		listed := slices.ContainsFunc(e.entries(), func(n *yaml.Node) bool { return word(n, entryName) == name })
 		switch {
 		case len(own.entries()) == 0 && len(e.entries()) > 0:
-			return "A library item lists this machine's network cards, so a card cannot be changed here yet. Change it in that item."
+			return "A fragment lists this machine's network cards, so a card cannot be changed here yet. Change it in that fragment."
 		case listed || mine > 0 && (e.linkDoc(name) != nil || e.document(dhcp4Config, name) != nil):
-			return "A library item also sets up this card, which cannot be changed here yet. Change it in that item."
+			return "A fragment also sets up this card, which cannot be changed here yet. Change it in that fragment."
 		case !cardOnly(e.linkDoc(name)):
-			return "A library item gives this card more than plain addresses and a plain gateway, so the card cannot be changed here yet. Change it in that item."
+			return "A fragment gives this card more than plain addresses and a plain gateway, so the card cannot be changed here yet. Change it in that fragment."
 		}
 	}
 	return ""
