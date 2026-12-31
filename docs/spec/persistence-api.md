@@ -3502,8 +3502,10 @@ texts did not have. Every other refusal blocks nothing: the setting stays with
 today's order, and nothing at or inside it is taken. An `unset` there gives what
 that order says without the value that is unset.
 
-Where a change writes an empty block that wins nothing else, `would` can say
-nothing at that setting, and a save writes what `would` says.
+At an empty block `would` can differ from a composition of the texts with the
+changes: where a change writes or leaves an empty block that wins nothing else,
+`would` can say nothing, and it can keep an empty block that such a composition
+drops. A save writes what `would` says.
 
 Where the texts that a change of an item leaves cannot be read, nothing is
 compared, with that reason and `unreadable: changes`.
