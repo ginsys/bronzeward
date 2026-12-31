@@ -76,10 +76,17 @@ const reads = (): Reads => ({
   undropped: () => () => true,
   view: "v", again: 0, regained: 0, go: () => {}, failure: () => "FAILED",
 }) as unknown as Reads;
-const shown = async (page: ReactNode, roles: Role[] = ["viewer"]) => {
-  await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles, offline: false } }, h(ReadsProvider, { value: reads() }, page)))));
-  await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+const tick = () => act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+const shown = async (page: ReactNode, roles: Role[] = ["viewer"], value = reads()) => {
+  await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles, offline: false } }, h(ReadsProvider, { value }, page)))));
+  await tick();
 };
+const press = async (text: string) => {
+  const button = [...box.querySelectorAll("button")].find((b) => b.textContent!.endsWith(text))!;
+  await act(async () => button.click());
+  await tick();
+};
+const rows = () => [...box.querySelectorAll('[aria-label="Machines"] tbody tr')].map((r) => r.firstElementChild!.textContent);
 // What a page's row says of the machine's state, and in which colour.
 const said = (table: string) => {
   const cell = box.querySelector(`[aria-label="${table}"] tbody tr`)!;
@@ -155,17 +162,54 @@ describe("the Machines page says of a machine what its cluster's page says", () 
       [`/machines/${MCH}/position`]: changed, "/machines/mch_c/position": other, "/machines/mch_d/position": undefined,
     };
     await shown(h(Machines, { query: "", go: () => {} }));
-    const press = async (text: string) => {
-      const button = [...box.querySelectorAll("button")].find((b) => b.textContent!.endsWith(text))!;
-      await act(async () => button.click());
-      await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
-    };
-    const rows = () => [...box.querySelectorAll('[aria-label="Machines"] tbody th')].map((c) => c.textContent);
     await press("1 changed on the machine");
     expect(rows()).toEqual(["ash"]);
     await press("Show more");
     expect(rows()).toEqual(["ash"]);
-    expect(box.querySelector('[aria-label="Machines by state"] [aria-pressed="true"]')!.textContent).toContain("1 changed on the machine");
+    expect(pressed()).toBe("1 changed on the machine");
+  });
+  const pressed = () => box.querySelector('[aria-label="Machines by state"] [aria-pressed="true"]')!.textContent!.replace(/^\S (?=\d+ [a-z])/, "");
+  // One machine changed and one up to date, the changed count picked, and the same client for every later draw, so that
+  // a refresh or a menu change is all that differs between two of them.
+  const picked = async () => {
+    const changed = position({}, { openDrift: drift });
+    const other = position({}, { id: "mch_c", name: "birch", desired: "rel_2", applied: applied("rel_2") });
+    served = {
+      "/clusters": { items: [cluster] }, "/machines": { items: [changed.machine, other.machine] },
+      [`/machines/${MCH}/position`]: changed, "/machines/mch_c/position": other,
+    };
+    const client = reads();
+    const draw = (again = 0, query = "") => shown(h(Machines, { query, go: () => {} }), ["viewer"], { ...client, again } as Reads);
+    await draw();
+    await press("1 changed on the machine");
+    return { changed, draw };
+  };
+  test("a refresh keeps the picked count while rows are read, also with none of its state answered", async () => {
+    const { draw } = await picked();
+    served[`/machines/${MCH}/position`] = undefined;
+    await draw(1);
+    expect(pressed()).toBe("0 changed on the machine");
+    expect(rows()).toEqual(["Reading state"]);
+    expect(box.textContent).not.toContain("No machine matches");
+  });
+  test("a change of the Cluster menu keeps the picked count while the new rows are read", async () => {
+    const { draw } = await picked();
+    served["/machines"] = { items: [{ ...machine, id: "mch_d", name: "cedar" }] };
+    served["/machines/mch_d/position"] = undefined;
+    await draw(0, `cluster=${CL}`);
+    expect(pressed()).toBe("0 changed on the machine");
+    expect(rows()).toEqual(["Reading state"]);
+  });
+  test("the pick ends when every row is read and none has the state, and stays ended", async () => {
+    const { changed, draw } = await picked();
+    served[`/machines/${MCH}/position`] = position({}, { desired: "rel_2", applied: applied("rel_2") });
+    await draw(1);
+    expect(pressed()).toBe("All 2");
+    expect(rows()).toEqual(["ash", "birch"]);
+    served[`/machines/${MCH}/position`] = changed;
+    await draw(2);
+    expect(pressed()).toBe("All 2");
+    expect(rows()).toEqual(["ash", "birch"]);
   });
   // The list and the position are two reads; the row says nothing beside the state that the state's own read denies.
   test.each([
