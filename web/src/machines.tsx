@@ -223,8 +223,8 @@ export function Machines({ query, go }: { query: string; go: (to: string) => voi
   let body = usePending(list, "machines");
   const matching = list.kind === "ok" ? list.data.items.filter((m) => state === undefined || facts(m).includes(state[1])) : undefined;
   // One position read for each machine of the list in hand that the filter shows, all sent at once (console pages §5.4).
-  // Until a round is complete the earlier answers stand; a machine with none yet says it is being read.
-  const positions = usePositionRound(matching?.map((m) => m.id)) ?? {};
+  // Each row fills in as its answer comes, and keeps it over Show more; a machine with none yet says it is being read.
+  const positions = usePositionRound(matching?.map((m) => m.id), "", undefined, true) ?? {};
   const [picked, setPicked] = useState<string>();
   const filter = (k: string, v: string) => {
     if (v === "") q.delete(k);
