@@ -150,7 +150,8 @@ func seedProposals(t *testing.T) (seeded, *proposalEnv) {
 // control planes and three workers. "places-import" selects no fragment anywhere. "places" has fragments for all machines, for the
 // workers and for one machine. "places-unread" has beside them a fragment of one worker that cannot be read as settings, and one
 // that is selected and has no revision. "places-order" is "places" with a fragment for all machines that today's order lets win over
-// what cp-1 was imported with. "places-changes" is "places" with changes that wait.
+// what cp-1 was imported with. "places-changes" is "places" with changes that wait. "places-cards" is "places" with network cards at
+// cp-1.
 func seedPlaces(t *testing.T, state string) (seeded, placeEnv) {
 	t.Helper()
 	e := newPlaceEnv(t)
@@ -176,6 +177,15 @@ func seedPlaces(t *testing.T, state string) (seeded, placeEnv) {
 		shared = append(shared, "global/dns")
 	}
 	selects(shared...)
+	if state == "places-cards" {
+		// A card with a fixed address, one with DHCP, one with a long name and three addresses, and a card with a route that is not a default, which
+		// cannot be changed here (ginsys/bronzeward#1731).
+		e.text("links", "override", yamlDoc("LinkConfig", "name: eth0\naddresses:\n  - address: 192.0.2.10/24\nroutes:\n  - gateway: 192.0.2.1\n")+"---\n"+
+			yamlDoc("DHCPv4Config", "name: eth1\n")+"---\n"+
+			yamlDoc("LinkConfig", "name: management-uplink-rack-seven\naddresses:\n  - address: 192.0.2.40/24\n  - address: 192.0.2.41/24\n  - address: 2001:db8::40/64\n")+"---\n"+
+			yamlDoc("LinkConfig", "name: eth5\naddresses:\n  - address: 192.0.2.66/26\nroutes:\n  - destination: 192.0.2.128/25\n    gateway: 192.0.2.65\n"))
+		selects(append(slices.Clone(shared), "override/links")...)
+	}
 	// An author may read what cp-1 was imported with, so its page names its own settings (ginsys/bronzeward#1730).
 	e.readableBase(e.ibr)
 	if state == "places-unread" {
@@ -254,6 +264,7 @@ func TestE2ESeedPlacesStates(t *testing.T) {
 		{"places-unread", "controlplane", true, false, 0},
 		{"places-order", "all", true, true, 0},
 		{"places-changes", "all", true, true, 0},
+		{"places-cards", "all", true, true, 0},
 	} {
 		t.Run(c.state+" "+c.place, func(t *testing.T) {
 			_, e := seedPlaces(t, c.state)

@@ -12,10 +12,14 @@ import { type Hold, shown, Source, TITLES, Value } from "./configuration.tsx";
 import { startsNew, useSend, useUnsaved, useWrites, NO_ASSIST } from "./forms.tsx";
 import { Ref, useList } from "./list.tsx";
 import { Who } from "./principals.tsx";
+import { CARD_KINDS } from "./setting-list.ts";
 import { focusLost, useGate, useRolesFor, useServerRevision } from "./shell.tsx";
 import { Refused, Status, when } from "./states.tsx";
 import type { FormSchema } from "./talos-schema.ts";
 import type { Write } from "./write.ts";
+
+// The old list of network cards, which is one setting.
+export const CARD_LIST = "/machine/network/interfaces";
 
 // The first server revision that takes all three acts.
 const ACTS_REVISION = Math.max(CHANGES_REVISION, 58);
@@ -45,6 +49,9 @@ export interface Editing {
   // The setting that was just added here, whose line takes the cursor when it is drawn.
   readonly landed: string | undefined;
   readonly land: (setting: string | undefined) => void;
+  // Whether the network cards were opened, and the card that the last Change at one of its settings named.
+  readonly cards: { readonly card: string | undefined; readonly times: number } | undefined;
+  readonly openCards: (card?: string) => void;
 }
 
 const Context = createContext<Editing | undefined>(undefined);
@@ -60,6 +67,8 @@ export function Changing({ cluster, target, schema, hold, unable, children }: { 
   const [list, , reading] = useList<Change>(on ? changesPath(cluster) : "", "", true, undefined, n);
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
   const [landed, land] = useState<string>();
+  const [cards, setCards] = useState<Editing["cards"]>();
+  const openCards = (card?: string) => setCards((c) => ({ card, times: (c?.times ?? 0) + 1 }));
   const author = useRolesFor({ cluster }).includes("author");
   const off = useGate(["author"], { cluster });
   if (!on) return <>{children}</>;
@@ -68,7 +77,7 @@ export function Changing({ cluster, target, schema, hold, unable, children }: { 
   const changes = list.kind === "ok" ? [...new Map(list.data.items.map((c) => [c.id, c])).values()].filter((c) => !gone.has(c.id)) : [];
   const count = changes.length === 0 ? "none waits" : changes.length === 1 ? "1 waits" : `${changes.length} wait`;
   const value: Editing = {
-    cluster, target, schema, author, off, ready, reading, changes, gone, hold, landed, land, may: author && unable === undefined, shut: unable !== undefined,
+    cluster, target, schema, author, off, ready, reading, changes, gone, hold, landed, land, cards, openCards, may: author && unable === undefined, shut: unable !== undefined,
     reload: () => setN((x) => x + 1), removed: (id) => setGone((g) => new Set(g).add(id)),
   };
   return (
@@ -129,6 +138,40 @@ export interface Added {
   readonly check: () => string | undefined;
   readonly done: () => void;
   readonly close: () => void;
+}
+
+// What became of a write of a change. `mine` is the change that waits at what was written, `undoButton` what takes away
+// another one that is in the way.
+export function writeSaid(w: Write, { changes, ready, reading }: Pick<Editing, "changes" | "ready" | "reading">, mine: Change | undefined,
+  writes: NonNullable<ReturnType<typeof useWrites>>, undoButton: ((c: Change) => ReactNode) | undefined): ReactNode {
+  const o = w.outcome;
+  if (o === undefined) return <Status>Changing</Status>;
+  switch (o.kind) {
+    case "done": return null;
+    case "refused": {
+      const rule = o.status === 409 ? o.problem?.["rule"] : undefined;
+      if ((rule === "stale-base" || rule === "overlaps") && (reading || !ready)) return <Status role="alert">Not changed: the changes that wait were not as shown.</Status>;
+      if (rule === "stale-base") {
+        return mine === undefined || mine.revision !== o.problem?.["revision"] ? <Status role="alert">Not changed: what waits here was not as shown. Press again.</Status>
+          : <Status role="alert"><Who id={mine.author} /> changed this at {when(mine.at)}. Read it above; press again to replace it.</Status>;
+      }
+      if (rule === "overlaps") {
+        const other = changes.find((c) => c.id === o.problem?.["change"]);
+        return other === undefined ? <Status role="alert">Not changed: a change that waits was in the way. Press again.</Status> : (
+          <>
+            <Status role="alert">A change that waits holds this setting or is inside it. Waiting at {shown(words(other) ?? "")}: <Happens change={other} />. Undo it first.</Status>
+            {undoButton?.(other)}
+          </>
+        );
+      }
+      return <Refused problem={o.problem} status={o.status} verb="changed" cut={o.cut === true} />;
+    }
+    case "not-done": return <Status role="alert">Not changed: {o.why}.</Status>;
+    case "set-aside":
+      if (!o.ambiguous) return <Status role="alert">Not changed: {o.why}.</Status>;
+    // falls through
+    default: return <Status role="alert">It is not known whether this was changed.{writes.notices.includes(w) && " See the notice at the top of the page."}</Status>;
+  }
 }
 
 // `bare` is a line that no place gives, so nothing can be left out or removed there; `waits` says where its change waits,
@@ -295,36 +338,11 @@ export function Changeable({ editing, row, role, added, bare = added !== undefin
 
   const said = (): ReactNode => {
     if (refused !== undefined) return <Status role="alert">{refused}</Status>;
-    if (answered === undefined) return null;
-    const o = answered.outcome;
-    if (o === undefined) return <Status>Changing</Status>;
-    switch (o.kind) {
-      case "done": return null;
-      case "refused": {
-        const rule = o.status === 409 ? o.problem?.["rule"] : undefined;
-        if ((rule === "stale-base" || rule === "overlaps") && (reading || !ready)) return <Status role="alert">Not changed: the changes that wait were not as shown.</Status>;
-        if (rule === "stale-base") {
-          return mine === undefined || mine.revision !== o.problem?.["revision"] ? <Status role="alert">Not changed: what waits here was not as shown. Press again.</Status>
-            : <Status role="alert"><Who id={mine.author} /> changed this at {when(mine.at)}. Read it above; press again to replace it.</Status>;
-        }
-        if (rule === "overlaps") {
-          const other = changes.find((c) => c.id === o.problem?.["change"]);
-          return other === undefined ? <Status role="alert">Not changed: a change that waits was in the way. Press again.</Status> : (
-            <>
-              <Status role="alert">A change that waits holds this setting or is inside it. Waiting at {shown(words(other) ?? "")}: <Happens change={other} />. Undo it first.</Status>
-              {undoButton(other)}
-            </>
-          );
-        }
-        return <Refused problem={o.problem} status={o.status} verb="changed" cut={o.cut === true} />;
-      }
-      case "not-done": return <Status role="alert">Not changed: {o.why}.</Status>;
-      case "set-aside":
-        if (!o.ambiguous) return <Status role="alert">Not changed: {o.why}.</Status>;
-      // falls through
-      default: return <Status role="alert">It is not known whether this was changed.{writes.notices.includes(answered) && " See the notice at the top of the page."}</Status>;
-    }
+    return answered === undefined ? null : writeSaid(answered, { changes, ready, reading }, mine, writes, undoButton);
   };
+
+  // A card is typed whole, in the card's own form: the server takes no write of one of its settings.
+  const ofCard = added === undefined && (row.document === "" ? row.pointer === CARD_LIST || row.pointer.startsWith(`${CARD_LIST}/`) : CARD_KINDS.includes(kind));
 
   const held = !ready || reading || undoing || !offered || off !== undefined;
   const hint = field === undefined ? undefined
@@ -345,7 +363,12 @@ export function Changeable({ editing, row, role, added, bare = added !== undefin
       )}
       {may && secret && <p className="note">A password or key cannot be typed here yet.</p>}
       {may && roleRow && <p className="note">A machine's role is not changed here.</p>}
-      {offered && ready && field === undefined && (
+      {may && ofCard && (!("machine" in target) ? <p className="note">A network card is changed on a machine's page.</p>
+        : row.document === "" ? <button type="button" className="outline" onClick={() => editing.openCards()}>Change a network card</button>
+          : kind === "LinkConfig" || kind === "DHCPv4Config"
+            ? <button type="button" className="outline" aria-label={`Change ${label}`} onClick={() => editing.openCards(row.document.slice(kind.length + 1))}>Change</button>
+            : <p className="note">This setting of a network card is changed in the configuration text.</p>)}
+      {offered && !ofCard && ready && field === undefined && (
         <button type="button" className="outline" ref={opener} aria-label={`Change ${label}`} aria-expanded={false} onClick={openPanel}>Change</button>
       )}
       {field !== undefined && (

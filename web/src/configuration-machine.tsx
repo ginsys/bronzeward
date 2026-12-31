@@ -4,6 +4,7 @@
 
 import { AddSetting, Waiting } from "./add-setting.tsx";
 import { Fragments } from "./attach.tsx";
+import { Cards } from "./cards.tsx";
 import type { components } from "./api/v1";
 import { Changing } from "./change-form.tsx";
 import { type Answer, type MachineAnswer, type MachineRow, machineRows, type Said, settingWords, sheets, UNDECIDED_BY_PLACE } from "./configuration-rows.ts";
@@ -94,6 +95,7 @@ function MachineItem({ cluster, machine, listed }: { cluster: string; machine: s
           <AddSetting onPage={onPage} contract={c.data.contract} />
           <Fragments have={all === undefined ? [one] : [one, all]} />
           <Waiting onPage={onPage} wider={above} contract={c.data.contract} />
+          <Cards />
           {rows.machine.length > 0 && (
             <section className="near" aria-label={`Only for ${name}`}>
               <h3>Only for {name}</h3>

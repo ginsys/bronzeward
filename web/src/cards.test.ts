@@ -1,0 +1,417 @@
+// The network cards on the Configuration page of a machine (ginsys/bronzeward#1731, persistence-api.md §3.1.2 and §3.7):
+// what each card has and which text says it, the one form that writes a card, and what stands where no card can be typed.
+
+// @vitest-environment happy-dom
+import { act, createElement as h } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { type Change } from "./changes.ts";
+import { WritesProvider } from "./forms.tsx";
+import { ReadsProvider, type Reads } from "./list.tsx";
+import { Client } from "./request.ts";
+import { view } from "./resources.tsx";
+import { type Role, ShellContext } from "./shell.tsx";
+import { until } from "./test-until.ts";
+import { Writes } from "./write.ts";
+
+const CL = "cl_aaaa";
+const AT = `/clusters/${CL}/configuration`;
+const LIST = `/clusters/${CL}/changes`;
+const ONE = `${AT}?machine=mch_2`;
+const CARDS = `${ONE}&cards=true`;
+const ANNA = `idn_${"a".repeat(26)}`;
+const LINKS = "/machine/network/interfaces";
+const machines = [
+  { id: "mch_1", name: "alder", role: "controlplane" },
+  { id: "mch_2", name: "birch", role: "worker" },
+];
+
+const side = (document: string, pointer: string, over: object = {}) => ({ place: "all", own: false, fragment: "base", revision: "frv_base", document, pointer, ...over });
+const own = (document: string, pointer: string) => side(document, pointer, { place: "machine", own: true, fragment: undefined, revision: "ibr_1" });
+const line = (document: string, pointer: string, over: Record<string, unknown> = {}) => ({
+  document, pointer, value: "x", decidedBy: "place", from: side(document, pointer), ...over,
+});
+const one = (settings: object[], over: object = {}) => ({
+  machine: machines[1], ownText: "read", ownTextNotRead: false, readable: true, reason: null, at: [], compared: true, settings,
+  twoForms: [], refused: [], release: null, hostname: null, ...over,
+});
+const card = (name: string, over: object = {}) => ({ name, addresses: ["192.0.2.10/24"], gateways: ["192.0.2.1"], dhcp: false, ...over });
+const change = (id: string, over: Record<string, unknown> = {}): Change => ({
+  id, place: "machine", machine: "mch_2", act: "set", card: "eth0", addresses: ["192.0.2.11/24"], gateways: [], dhcp: false,
+  author: ANNA, at: "2026-12-20T09:12:00Z", revision: 7, ...over,
+}) as unknown as Change;
+
+let served: Record<string, unknown>;
+let asked: string[];
+let sent: { method: string; path: string; body: unknown }[];
+let answers: Response[];
+let writes: Writes;
+let box: HTMLElement;
+let root: Root;
+
+const read = async (path: string) => {
+  asked.push(path);
+  if (path.startsWith("/principals?")) {
+    const want = new URL(path, "http://x").searchParams.getAll("id");
+    return { kind: "ok", data: { items: want.map((id) => ({ id, kind: "human", display: "Anna Example", subject: "s", issuer: "https://idp.example.test", service: null })) } };
+  }
+  const got = served[path];
+  if (typeof got === "function") return (got as () => unknown)();
+  return path in served ? { kind: "ok", data: got } : { kind: "refused", status: 404, problem: null };
+};
+const reads: Reads = {
+  client: { read } as unknown as Reads["client"],
+  settle: (res, set) => (set(res as never), false),
+  undropped: () => () => true, view: "v", again: 0, regained: 0, go: () => {}, failure: (res) => `FAILED ${"status" in res ? res.status : res.kind}`,
+};
+
+const json = (status: number, body: unknown, type = "application/json") => new Response(JSON.stringify(body), { status, headers: { "Content-Type": type, "Bronzeward-Epoch": "e1" } });
+const refusal = (detail: string, extra: Record<string, unknown>) =>
+  json(422, { type: "urn:bronzeward:problem:validation-failed", title: "validation-failed", status: 422, detail, ...extra }, "application/problem+json");
+const made = () => json(201, change("chg_new"));
+
+const settle = async () => {
+  for (let i = 0; i < 4; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 10))));
+};
+// The machine's own answer, and the one that also gives the cards.
+const serve = (cards: object[] | undefined, settings: object[] = [], waiting: Change[] = [], other: object = { dhcp: false }) => {
+  served = {
+    [`/clusters/${CL}`]: { id: CL, name: "orchard", endpoint: "https://192.0.2.10:6443", contract: "v1.14", talosClusterId: "tcid" },
+    [`${AT}?place=all`]: { place: "all", machines, withoutRole: [], ownTextNotRead: true, readable: true, reason: null, notRead: [], compared: false, settings: [], refused: [] },
+    [ONE]: one(settings),
+    [CARDS]: one(settings, { ...(cards !== undefined && { cards }), otherCards: other }),
+    [LIST]: { items: waiting },
+  };
+};
+const mount = async (query = "machine=mch_2", roles: Role[] = ["viewer", "author"], revision = 67) => {
+  await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles, offline: false, revision } as never }, h(ReadsProvider, { value: reads }, view(AT, query, () => {}))))));
+  await until(() => box.querySelector(".configuration") !== null, box);
+  await settle();
+};
+
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  [asked, sent, answers] = [[], [], []];
+  box = document.createElement("div");
+  document.body.append(box);
+  root = createRoot(box);
+  const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(url).replace("/api/v1", "");
+    if (path === "/identity") return json(200, { mode: "normal" });
+    sent.push({ method: init?.method ?? "GET", path, body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined });
+    return (answers.length > 1 ? answers.shift()! : answers[0]!).clone();
+  });
+  writes = new Writes(() => "p", async () => {});
+  writes.client = new Client({ token: () => "SYNTH-token", fetch: fetchMock as unknown as typeof fetch });
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  box.remove();
+  vi.restoreAllMocks();
+});
+
+const section = () => box.querySelector<HTMLElement>('section[aria-label="Network cards"]')!;
+const item = (name: string) => [...section().querySelectorAll<HTMLElement>("li.card")].find((li) => li.querySelector("b")!.textContent === name)!;
+const button = (label: string, under: Element = section()) => [...under.querySelectorAll("button")].find((b) => b.textContent === label)!;
+const press = async (b: HTMLButtonElement) => {
+  await act(async () => {
+    b.focus();
+    b.click();
+  });
+  await settle();
+};
+const show = async () => press(button("Show network cards"));
+const form = () => section().querySelector("form")!;
+const addresses = () => form().querySelector("textarea")!;
+const input = (label: string) => [...form().querySelectorAll("label")].find((l) => l.firstChild!.textContent === label)!.querySelector("input")!;
+const dhcp = (word: "On" | "Off") => input(word);
+const type = async (field: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, value);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+};
+const submit = async (label = "Change") => press(button(label, form()));
+const change1 = async (name: string) => press(button("Change", item(name)));
+const values = () => ({ addresses: addresses().value, v4: input("Gateway IPv4").value, v6: input("Gateway IPv6").value, dhcp: dhcp("On").checked });
+const body = () => sent.at(-1)!.body;
+const saidAt = (of: Element) => [...of.querySelectorAll('[role="alert"]')].map((e) => e.textContent);
+
+describe("the cards of a machine", () => {
+  test("are read only when a person opens them, and the page says that it reads them", async () => {
+    serve([card("eth0")]);
+    await mount();
+    expect(asked).not.toContain(CARDS);
+    let answer!: () => void;
+    const data = served[CARDS];
+    served[CARDS] = () => new Promise((r) => void (answer = () => r({ kind: "ok", data })));
+    await show();
+    expect(section().textContent).toContain("Loading the network cards");
+    await act(async () => answer());
+    await settle();
+    expect(item("eth0")).toBeDefined();
+  });
+
+  test("a read that fails offers Read again and never an empty list", async () => {
+    serve([card("eth0")]);
+    await mount();
+    const data = served[CARDS];
+    delete served[CARDS];
+    await show();
+    expect(section().textContent).toContain("FAILED 404");
+    expect(section().querySelector("li.card")).toBeNull();
+    expect(button("Add a card")).toBeUndefined();
+    served[CARDS] = data;
+    await press(button("Read again"));
+    expect(item("eth0")).toBeDefined();
+  });
+
+  test("need revision 67 of the server", async () => {
+    serve([card("eth0")]);
+    await mount("machine=mch_2", ["author"], 66);
+    expect(section().textContent).toContain("This server serves API revision 66; reading the network cards needs revision 67 or later.");
+    expect(button("Show network cards")).toBeUndefined();
+  });
+
+  test("each with its addresses, both gateways, DHCP and the texts that say so", async () => {
+    const list = "- interface: eth1\n  dhcp: true\n";
+    serve(
+      [card("eth0"), card("eth1", { addresses: [], gateways: [], dhcp: true }), card("eth2", { addresses: ["2001:db8::10/64"], gateways: ["2001:db8::1"] })],
+      [
+        line("LinkConfig/eth0", "/addresses"),
+        line("LinkConfig/eth0", "/routes", { from: own("LinkConfig/eth0", "/routes") }),
+        line("LinkConfig/eth0", "/mtu", { from: side("LinkConfig/eth0", "/mtu", { fragment: "other" }) }),
+        line("", LINKS, { value: list }),
+        // A part whose giver the answer does not name: no words rather than a guess.
+        line("LinkConfig/eth2", "/addresses"),
+        line("LinkConfig/eth2", "/routes", { from: undefined, decidedBy: "together", sides: [side("LinkConfig/eth2", "/routes")] }),
+      ],
+    );
+    await mount();
+    await show();
+    expect(item("eth0").querySelector(".has")!.textContent).toBe("192.0.2.10/24 · IPv4 gateway 192.0.2.1 · no IPv6 gateway · DHCP off");
+    expect(item("eth0").querySelector(".by")!.textContent).toBe("Set by: all machines, fragment base; its own settings");
+    expect(item("eth1").querySelector(".has")!.textContent).toBe("no fixed address · no IPv4 gateway · no IPv6 gateway · DHCP on");
+    expect(item("eth1").querySelector(".by")!.textContent).toBe("Set by: all machines, fragment base");
+    expect(item("eth2").querySelector(".has")!.textContent).toBe("2001:db8::10/64 · no IPv4 gateway · IPv6 gateway 2001:db8::1 · DHCP off");
+    expect(item("eth2").querySelector(".by")).toBeNull();
+  });
+
+  test("a list that does not name the card is not said to set it", async () => {
+    serve([card("eth0")], [line("", LINKS, { value: "- interface: eth9\n" })]);
+    await mount();
+    await show();
+    expect(item("eth0").querySelector(".by")).toBeNull();
+  });
+
+  test("one that cannot be changed says why and names the text, with nothing to type", async () => {
+    const why = "This card is a VLAN inside another card's setting, which cannot be changed here yet.";
+    const secret = "Passwords and keys cannot be typed here yet.";
+    serve([card("eth0", { unchangeable: why }), { name: "eth3", unchangeable: secret }], [line("LinkConfig/eth0", "/addresses")]);
+    await mount();
+    await show();
+    expect(item("eth0").textContent).toContain(why);
+    expect(item("eth0").textContent).toContain("To change it, edit all machines, fragment base.");
+    expect(button("Change", item("eth0"))).toBeUndefined();
+    // Values that the server does not give are not drawn as none.
+    expect(item("eth3").querySelector(".has")).toBeNull();
+    expect(item("eth3").textContent).toContain(secret);
+    expect(item("eth3").textContent).toContain("To change it, edit the configuration text.");
+    expect(item("eth3").querySelector("button")).toBeNull();
+  });
+
+  test("a reason that already says where to change it is not given a second way", async () => {
+    const why = "A library item also sets up this card, which cannot be changed here yet. Change it in that item.";
+    serve([card("eth0", { unchangeable: why })], [line("LinkConfig/eth0", "/addresses")]);
+    await mount();
+    await show();
+    expect(item("eth0").querySelector(".note")!.textContent).toBe(why);
+    expect(item("eth0").querySelector(".by")!.textContent).toBe("Set by: all machines, fragment base");
+  });
+
+  test("a person who may not type reads them", async () => {
+    serve([card("eth0")]);
+    await mount("machine=mch_2", ["viewer"]);
+    await show();
+    expect(item("eth0").querySelector("button")).toBeNull();
+    expect(button("Add a card")).toBeUndefined();
+  });
+});
+
+describe("the form of a card", () => {
+  test("starts with what the card has and says what one press does", async () => {
+    serve([card("eth0", { addresses: ["192.0.2.10/24", "2001:db8::10/64"], gateways: ["192.0.2.1", "2001:db8::1"] })]);
+    await mount();
+    await show();
+    await change1("eth0");
+    expect(values()).toEqual({ addresses: "192.0.2.10/24\n2001:db8::10/64", v4: "192.0.2.1", v6: "2001:db8::1", dhcp: false });
+    expect(form().textContent).toContain("Sets eth0 of birch to what stands here; what you leave out goes. It waits; no machine gets it.");
+    expect(document.activeElement).toBe(addresses());
+    expect(Number(addresses().rows)).toBe(4);
+  });
+
+  type Typed = { addresses?: string; v4?: string; v6?: string; dhcp?: "On" | "Off" };
+  test.each<[string, object, Typed, object]>([
+    ["a fixed address to DHCP", {}, { addresses: "", v4: "", dhcp: "On" }, { addresses: [], gateways: [], dhcp: true }],
+    ["DHCP to a fixed address", { addresses: [], gateways: [], dhcp: true }, { addresses: "192.0.2.10/24", v4: "192.0.2.1", dhcp: "Off" },
+      { addresses: ["192.0.2.10/24"], gateways: ["192.0.2.1"], dhcp: false }],
+    ["a second address", {}, { addresses: "192.0.2.10/24\n\n 192.0.2.20/24 " }, { addresses: ["192.0.2.10/24", "192.0.2.20/24"], gateways: ["192.0.2.1"], dhcp: false }],
+    ["an IPv6 gateway alone", {}, { addresses: "2001:db8::10/64", v4: " ", v6: "2001:db8::1" }, { addresses: ["2001:db8::10/64"], gateways: ["2001:db8::1"], dhcp: false }],
+  ])("writes %s", async (_, has, typed, written) => {
+    serve([card("eth0", has)]);
+    await mount();
+    await show();
+    await change1("eth0");
+    if (typed.addresses !== undefined) await type(addresses(), typed.addresses);
+    if (typed.v4 !== undefined) await type(input("Gateway IPv4"), typed.v4);
+    if (typed.v6 !== undefined) await type(input("Gateway IPv6"), typed.v6);
+    if (typed.dhcp !== undefined) await press(dhcp(typed.dhcp) as unknown as HTMLButtonElement);
+    served[LIST] = { items: [change("chg_new", written as Record<string, unknown>)] };
+    answers = [made()];
+    await submit();
+    expect(sent).toEqual([{ method: "POST", path: LIST, body: { machine: "mch_2", act: "set", card: "eth0", ...written } }]);
+    expect(section().querySelector("form")).toBeNull();
+    expect(item("eth0").querySelector(".waiting")!.textContent).toContain("Waits: Set to");
+    await until(() => document.activeElement === button("Change", item("eth0")), box);
+  });
+
+  test("moves a gateway to another card in two writes", async () => {
+    serve([card("eth0"), card("eth1", { addresses: ["192.0.2.20/24"], gateways: [] })]);
+    await mount();
+    await show();
+    await change1("eth0");
+    await type(input("Gateway IPv4"), "");
+    served[LIST] = { items: [change("chg_1")] };
+    answers = [made()];
+    await submit();
+    await change1("eth1");
+    await type(input("Gateway IPv4"), "192.0.2.1");
+    await submit();
+    expect(sent.map((s) => (s.body as { card: string; gateways: string[] }))).toMatchObject([{ card: "eth0", gateways: [] }, { card: "eth1", gateways: ["192.0.2.1"] }]);
+  });
+
+  test("starts from the change that waits, names its revision, and Undo takes it away", async () => {
+    serve([card("eth0")], [], [change("chg_1", { revision: 9 })]);
+    await mount();
+    await show();
+    expect(item("eth0").querySelector(".waiting")!.textContent).toContain("Waits: Set to 192.0.2.11/24, DHCP off, by Anna Example");
+    await change1("eth0");
+    expect(values()).toEqual({ addresses: "192.0.2.11/24", v4: "", v6: "", dhcp: false });
+    expect(form().textContent).toContain("It takes the place of the change that waits.");
+    answers = [made()];
+    await submit();
+    expect(body()).toMatchObject({ card: "eth0", baseRevision: 9 });
+    served[LIST] = { items: [] };
+    answers = [new Response(null, { status: 204, headers: { "Bronzeward-Epoch": "e1" } })];
+    await press(button("Undo", item("eth0")));
+    expect(sent.at(-1)).toMatchObject({ method: "DELETE", path: `${LIST}/chg_1?baseRevision=9` });
+    expect(item("eth0").querySelector(".waiting")).toBeNull();
+    expect(section().textContent).toContain("Undone: Network card eth0, birch.");
+  });
+
+  test.each<[string, string, string, string]>([
+    ["/addresses/1", "Gateway IPv4", "Addresses", "Line 3: This is the broadcast address of the network."],
+    ["/gateways/0", "Gateway IPv6", "Gateway IPv6", "This is the broadcast address of the network."],
+  ])("says a refusal of %s beside the field that holds it", async (path, _, beside, sentence) => {
+    serve([card("eth0", { addresses: [], gateways: [] })]);
+    await mount();
+    await show();
+    await change1("eth0");
+    await type(addresses(), "192.0.2.10/24\n\n192.0.2.255/24");
+    await type(input("Gateway IPv6"), "2001:db8::1");
+    answers = [refusal("This is the broadcast address of the network.", { rule: "broadcast-address", path })];
+    await submit();
+    const field = beside === "Addresses" ? addresses().closest("label")! : input(beside).closest("label")!;
+    expect(saidAt(field.parentElement!)).toEqual([sentence]);
+    expect(addresses().value).toBe("192.0.2.10/24\n\n192.0.2.255/24");
+  });
+
+  test("says a refusal without a field under the buttons", async () => {
+    serve([card("eth0")]);
+    await mount();
+    await show();
+    await change1("eth0");
+    answers = [refusal("This card is listed twice.", { rule: "not-built" })];
+    await submit();
+    expect(saidAt(form().parentElement!).join()).toContain("This card is listed twice.");
+  });
+
+  test("closes once the values that it opened on are hidden", async () => {
+    serve([card("eth0")]);
+    await mount();
+    await show();
+    await change1("eth0");
+    served[CARDS] = one([], { cards: [{ name: "eth0", unchangeable: "Passwords and keys cannot be typed here yet." }], otherCards: { dhcp: false } });
+    await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author"], offline: false, revision: 67 } as never }, h(ReadsProvider, { value: { ...reads, again: 1 } }, view(AT, "machine=mch_2", () => {}))))));
+    await settle();
+    expect(section().querySelector("form")).toBeNull();
+    expect(box.innerHTML).not.toContain("192.0.2.10");
+  });
+});
+
+describe("a card that no text names", () => {
+  test("is added by its name, starting with what Talos does for it", async () => {
+    serve([card("eth0")], [], [], { dhcp: true });
+    await mount();
+    await show();
+    await press(button("Add a card"));
+    expect(form().textContent).toContain("Talos runs DHCP by itself on a card that no text names.");
+    expect(dhcp("On").checked).toBe(true);
+    expect(document.activeElement).toBe(input("Name"));
+    await type(input("Name"), "eth7");
+    await type(addresses(), "192.0.2.30/24");
+    served[LIST] = { items: [change("chg_new", { card: "eth7" })] };
+    answers = [made()];
+    await submit("Add");
+    expect(body()).toEqual({ machine: "mch_2", act: "set", card: "eth7", addresses: ["192.0.2.30/24"], gateways: [], dhcp: true });
+    expect(item("eth7").querySelector(".waiting")).not.toBeNull();
+  });
+
+  test.each([["", "Type the card's name."], ["eth0", "This card is listed above. Change it there."]])("is not written under the name %j", async (name, sentence) => {
+    serve([card("eth0")]);
+    await mount();
+    await show();
+    await press(button("Add a card"));
+    await type(input("Name"), name);
+    await submit("Add");
+    expect(saidAt(form())).toEqual([sentence]);
+    expect(sent).toEqual([]);
+  });
+
+  test("cannot be added where the server says so, and no list is no card", async () => {
+    serve(undefined, [], [], { dhcp: false, unchangeable: "A library item gives a card a second name, so no card can be changed here yet." });
+    await mount();
+    await show();
+    expect(section().textContent).toContain("No text names a card.");
+    expect(section().textContent).toContain("A library item gives a card a second name");
+    expect(button("Add a card")).toBeUndefined();
+  });
+});
+
+describe("a card elsewhere on the page", () => {
+  test("waits under Waits here by its name, with one Undo, before the cards are opened", async () => {
+    serve([card("eth0")], [], [change("chg_1")]);
+    await mount();
+    const waits = box.querySelector('section[aria-label="Waits here"]')!;
+    expect(waits.textContent).toContain("Network card eth0: Set to 192.0.2.11/24, DHCP off, by Anna Example");
+    expect([...waits.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Undo"]);
+  });
+
+  test("Change at a card's setting opens the card's form", async () => {
+    serve([card("eth0")], [line("LinkConfig/eth0", "/addresses", { from: own("LinkConfig/eth0", "/addresses") })]);
+    await mount();
+    const row = box.querySelector("li.setting")!;
+    expect([...row.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Change"]);
+    await press(row.querySelector("button")!);
+    expect(values().addresses).toBe("192.0.2.10/24");
+    expect(document.activeElement).toBe(addresses());
+  });
+
+  test("the old list of cards leads to the cards", async () => {
+    serve([card("eth0")], [line("", LINKS, { value: "- interface: eth0\n", from: own("", LINKS) })]);
+    await mount();
+    const row = box.querySelector("li.setting")!;
+    await press(button("Change a network card", row));
+    expect(item("eth0")).toBeDefined();
+  });
+});

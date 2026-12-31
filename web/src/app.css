@@ -347,20 +347,38 @@ ul.approval-rows pre.diff { max-height: 14rem; }
 .setting .sides { margin: 0; padding: 0; list-style: none; }
 .setting .long pre { max-height: 14rem; overflow: auto; text-align: start; }
 /* A row's change takes the row's whole width, its button at the right beside the value. */
-.setting .changing { grid-column: 1 / -1; text-align: end; }
-.setting .changing form, .setting .changing .waiting, .setting .changing .note { margin: var(--s2) 0 0; text-align: start; }
-.setting .changing .then { margin: var(--s2) 0 0; }
-.setting .changing fieldset { margin: 0; }
-.setting .changing label { display: block; }
-.setting .changing fieldset .alert { margin-block: var(--s2); }
-.setting .changing input, .setting .changing textarea, .setting .changing select { display: block; width: 100%; font-family: var(--font-mono, monospace); }
-.setting .changing .acts { display: flex; flex-wrap: wrap; gap: var(--s2); margin-block: var(--s2) 0; }
-.setting .changing [data-testid="change-answer"] { text-align: start; }
-.setting .changing [data-testid="change-answer"]:not(:empty) { margin-top: var(--s2); }
-.setting .changing > button, .setting .changing .waiting button { margin: var(--s2) 0 0; min-height: 24px; padding-block: 0; }
+:is(.setting, .cards) .changing { grid-column: 1 / -1; text-align: end; }
+:is(.setting, .cards) .changing form, :is(.setting, .cards) .changing .waiting, :is(.setting, .cards) .changing .note { margin: var(--s2) 0 0; text-align: start; }
+:is(.setting, .cards) .changing .then { margin: var(--s2) 0 0; }
+:is(.setting, .cards) .changing fieldset { margin: 0; }
+:is(.setting, .cards) .changing label { display: block; }
+:is(.setting, .cards) .changing fieldset .alert { margin-block: var(--s2); }
+:is(.setting, .cards) .changing input, :is(.setting, .cards) .changing textarea, :is(.setting, .cards) .changing select { display: block; width: 100%; font-family: var(--font-mono, monospace); }
+:is(.setting, .cards) .changing .acts { display: flex; flex-wrap: wrap; gap: var(--s2); margin-block: var(--s2) 0; }
+:is(.setting, .cards) .changing [data-testid="change-answer"] { text-align: start; }
+:is(.setting, .cards) .changing [data-testid="change-answer"]:not(:empty) { margin-top: var(--s2); }
+:is(.setting, .cards) .changing > button, :is(.setting, .cards) .changing .waiting button { margin: var(--s2) 0 0; min-height: 24px; padding-block: 0; }
 .setting details > summary { cursor: pointer; }
 .far > summary { cursor: pointer; overflow-wrap: anywhere; }
 .far > summary .subjects { margin-inline-start: var(--s3); }
+/* The network cards of a machine: one entry each, its presses at the end of its own line. */
+.cards { margin: 0 0 var(--s5); padding: var(--s4); border: 1px solid var(--border); border-radius: 0.375rem; }
+.cards > h3 { margin: 0 0 var(--s3); }
+.cards > ul { margin: 0 0 var(--s3); padding: 0; list-style: none; }
+.cards li.card { margin: 0; padding: var(--s3) 0; overflow-wrap: anywhere; }
+.cards li.card + li.card { border-top: 1px solid var(--border); }
+.cards .row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2) var(--s4); }
+.cards .row button { margin: 0 0 0 auto; min-height: 24px; padding-block: 0; }
+.cards .by, .cards .note, .cards .waiting { margin: var(--s2) 0 0; font-size: 0.875rem; }
+.cards .note { font-weight: bold; }
+.cards .changing form { max-width: 44rem; }
+.cards .changing .choice { display: flex; gap: var(--s4); margin: var(--s2) 0; border: 0; padding: 0; }
+.cards .changing .choice input { display: inline; width: auto; margin-inline-start: var(--s2); }
+.cards .changing .choice legend { padding: 0; }
+.cards .changing .field { margin-block-end: var(--s3); }
+.cards .changing small { display: block; color: var(--muted-foreground); }
+/* What a card has wraps in its own column, so a long name leaves Change on the first line. */
+.cards .row .has { flex: 1 1 18rem; min-width: 0; }
 .waits-here, .adding { margin: 0 0 var(--s5); padding: var(--s4); border: 1px solid var(--border); border-radius: 0.375rem; }
 .waits-here > h3, .adding > h4 { margin: 0 0 var(--s4); }
 .add { margin: 0 0 var(--s5); }

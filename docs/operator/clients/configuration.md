@@ -301,11 +301,40 @@ The change now waits under **Waits here**, above the settings, with **Undo**.
   setting under a name that you type, such as a kernel setting or a node label, stands under
   **Under a name that you type**.
 - Where the setting has a line on the page already, the page says so. **Go to it** goes to that line.
-- The page does not add a password or key, a list that holds one, a network card or a machine's role.
-  It says why. A block of settings is not typed as a whole: search for its name to find its settings,
-  or the reason why it is not added.
+- The page does not add a password or key, a list that holds one or a machine's role. It says why.
+  A network card has its own form, see [Change a network card](#change-a-network-card). A block of
+  settings is not typed as a whole: search for its name to find its settings, or the reason why it is
+  not added.
 - **Waits here** also shows what somebody else added. On the page of a role or a machine, a change
   that waits at a wider place says where it waits, and offers **Undo** only.
+
+## Change a network card
+
+Use this to give one machine's network card another address. A change that you make here waits. No
+machine gets it yet.
+
+1. Open the cluster, press **Configuration**, then the machine.
+2. Under **Network cards**, press **Show network cards**. Each card has one line with its addresses,
+   its gateway for IPv4 and for IPv6, and DHCP. **Set by** names the texts that say so.
+3. Press **Change** beside a card. For a card that no text names, press **Add a card** and type its
+   name.
+4. The form starts with what the card has. Type one address on each line, with its prefix length,
+   such as 192.0.2.10/24. Type the gateways, and set DHCP on or off.
+5. Read the sentence above the button, then press **Change**, or **Add** for a new card. The card now
+   shows what waits, with **Undo**. It also stands under **Waits here** and on **Changes**.
+
+- You need the role `author`, and you must be able to read the machine's own settings.
+- The form writes the card as a whole: an address or a gateway that you leave out goes. The other
+  settings of the card stay.
+- A card has at most one gateway for IPv4 and one for IPv6.
+- Where the server refuses an address or a gateway, its sentence stands below that field, and your
+  text stays.
+- Where a card cannot be changed here, the page says why before you type. Change the configuration
+  text that it names.
+- On **Changes**, open the machine under **What each machine would get** to read its warnings, such
+  as a second default gateway.
+- The server takes a change of a card for one machine only. A setting of a network card on the page
+  of all machines or of a role offers no change.
 
 ## Attach or detach a fragment
 

@@ -4,6 +4,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useItemWaits } from "./attach.tsx";
+import { useCardWaits } from "./cards.tsx";
 import { Changeable, type Editing, here, type Target, useChanging } from "./change-form.tsx";
 import { type Named, type Row, settingWords, sheets } from "./configuration-rows.ts";
 import { firstLine } from "./config-tree.ts";
@@ -16,7 +17,7 @@ const STANDS = "It stands on this page.";
 const NOT_OFFERED: Record<Why, string> = {
   secret: "A password or key cannot be typed here yet.",
   "secret-list": "This list holds a password or key, so it cannot be typed here yet.",
-  card: "A network card cannot be changed here yet.",
+  card: "A network card is changed on a machine's page, under Network cards.",
   role: "A machine's role is not changed here.",
   naming: "This names a document. It is not a setting to add.",
   block: "A block of settings cannot be typed here.",
@@ -271,22 +272,25 @@ export function Waiting({ onPage, wider, contract }: { onPage: ReadonlySet<strin
   // A line that the person acted on stays, with what it says, after its change is gone.
   const [kept, setKept] = useState<ReadonlyMap<string, Waits>>(new Map());
   const items = useItemWaits(wider);
+  const cards = useCardWaits();
   if (editing === undefined) return null;
   const lines = new Map(kept);
   for (const c of editing.changes) {
     const at = [editing.target, ...wider].find((t) => here(c, t));
-    if (!ACTS.includes(c.act) || at === undefined) continue;
+    // A card's row is no setting: it stands under its card's name.
+    if (!ACTS.includes(c.act) || at === undefined || c.card !== undefined) continue;
     const id = JSON.stringify(["machine" in at ? at.machine : at.place, c.document ?? "", c.pointer ?? ""]);
     lines.set(id, { ...emptyRow(c.document ?? "", c.pointer ?? ""), at, id });
   }
   const own = (r: Waits) => JSON.stringify(r.at) === JSON.stringify(editing.target);
   // This place's own line stands before a wider one of the same setting, so that Go to it opens what can be changed.
   const rows = [...lines.values()].filter((r) => !onPage.has(settingWords(r.document, r.pointer))).sort((a, b) => Number(own(b)) - Number(own(a)));
-  if (rows.length === 0 && items === null) return null;
+  if (rows.length === 0 && items === null && cards === null) return null;
   return (
     <section className="waits-here" aria-label="Waits here">
       <h3>Waits here</h3>
       {items}
+      {cards}
       {sheets(rows, editing.schema).map((g) => (
         <div className="sheet-group" key={g.group}>
           <h4>{g.group}</h4>
