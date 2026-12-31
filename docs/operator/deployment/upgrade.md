@@ -103,8 +103,8 @@ instead of waiting
 ([record](../../design/research/20261224-kube-shape-rehearsal.md#the-update-between-two-published-releases)).
 
 **A save with no answer** during a replacement: first read whether it was stored. If it was not, send the same
-request again with the same `Idempotency-Key`. Where `bronzewardctl` reports `outcome unknown`, it prints the flags
-that repeat the request.
+request again with the same `Idempotency-Key`. Where `bronzewardctl` reports `outcome unknown`, do what it
+prints.
 
 **With the Kubernetes manifests of `v0.1.0-alpha.1`, replacing the pods can fail a few requests** with `503`:
 a gateway still sends to a pod that is stopping. Later manifests let both containers wait 10 seconds before they

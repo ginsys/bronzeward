@@ -1,0 +1,7 @@
+# talosctl patch mc --mode no-reboot, on the worker. First setting tried, a node label:
+patched MachineConfigs.config.talos.dev/v1alpha1 at the node 10.77.0.3
+rpc error: code = InvalidArgument desc = 1 error occurred:
+	* .machine.nodeLabels is already set in v1alpha1 config
+# then {"machine":{"sysctls":{"vm.swappiness":"61"}}}:
+patched MachineConfigs.config.talos.dev/v1alpha1 at the node 10.77.0.3
+Applied configuration without a reboot
