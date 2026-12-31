@@ -907,6 +907,208 @@ func TestProfileTwoSuccessors(t *testing.T) {
 	}
 }
 
+// §3.7: what the comparison gives with changes of items that wait is what a machine has on which the
+// result is stored. Each case stores that result after the comparison and reads the configuration
+// that the server composes of it. Each fragment sets the label "k", which shows the order, and a
+// label of its own name.
+func TestProfileAsStored(t *testing.T) {
+	type items = *itemEnv
+	text := func(name, value string) string { return labels("k", value, name, value) }
+	rev := func(e items, name, layer, value string) string {
+		return e.revision(true, name, layer, text(name, value))
+	}
+	frag := func(e items, name, value string) libItem { return e.item(true, name, "cluster", text(name, value)) }
+	newer := func(e items, p libItem, name string, pins ...string) libItem {
+		q := libItem{p.head, e.sharedProfileRevision(name, pins...)}
+		e.moveHead("profile", p.head, q.revision)
+		return q
+	}
+	direct := func(e items, all map[string]libItem) {
+		for name, i := range all {
+			e.adopt("fragment", name, i.head, i.revision, 1)
+		}
+	}
+	readopt := func(e items, kind, name, revision string) {
+		mustExec(e.t, e.db, `UPDATE library_adoption SET `+kind+`_revision = $3 WHERE cluster = $1 AND name = $2 AND kind = '`+kind+`'`,
+			e.cluster, name, revision)
+	}
+	cases := []struct {
+		name string
+		// build stores what the machine has, and returns the changes and the store of their result.
+		build func(e items) (rows []string, store func())
+	}{
+		{"a detach beside a newer version that moves a pin", func(e items) ([]string, func()) {
+			x, y := rev(e, "x", "cluster", "x1"), frag(e, "y", "y1")
+			p, q := e.sharedProfile("p", x), e.sharedProfile("q", y.revision, x)
+			e.assign([]string{"p", "q"})
+			q2 := newer(e, q, "q", y.revision, rev(e, "x", "cluster", "x2"))
+			return []string{detachesProfile("all", p), attachesProfile("all", q2)}, func() {
+				e.assign([]string{"q"})
+				readopt(e, "profile", "q", q2.revision)
+			}
+		}},
+		{"a newer version drops a pin that is attached directly", func(e items) ([]string, func()) {
+			a, b := rev(e, "a", "cluster", "a1"), frag(e, "b", "b1")
+			p := e.sharedProfile("p", a, b.revision)
+			e.assign([]string{"p"})
+			p2 := newer(e, p, "p", a)
+			b2 := libItem{b.head, rev(e, "b", "cluster", "b2")}
+			e.moveHead("fragment", b.head, b2.revision)
+			return []string{attachesProfile("all", p2), attach("all", b2)}, func() {
+				e.assign([]string{"p"}, "cluster/b")
+				readopt(e, "profile", "p", p2.revision)
+				e.adopt("fragment", "b", b.head, b2.revision, 1)
+			}
+		}},
+		{"a library profile over the cluster's own with other layers", func(e items) ([]string, func()) {
+			own := func(name, layer, value string) string { return e.revision(false, name, layer, text(name, value)) }
+			mine := e.ownProfile("p", own("a", "site", "a1"), own("b", "cluster", "b1"))
+			a2, b2 := rev(e, "a", "cluster", "a2"), rev(e, "b", "site", "b2")
+			theirs := e.sharedProfile("p", b2, a2)
+			e.assign([]string{"p"})
+			return []string{attachesProfile("all", theirs)}, func() { e.moveHead("profile", mine.head, nil) }
+		}},
+		{"an attach over a fragment that is attached directly", func(e items) ([]string, func()) {
+			x, z := frag(e, "x", "x1"), frag(e, "z", "z1")
+			p := e.sharedProfile("p", x.revision)
+			direct(e, map[string]libItem{"x": x, "z": z})
+			e.assign(nil, "cluster/z", "cluster/x")
+			return []string{attachesProfile("all", p)}, func() { e.assign([]string{"p"}, "cluster/z", "cluster/x") }
+		}},
+		{"a detach beside a fragment that is attached directly", func(e items) ([]string, func()) {
+			x, z := frag(e, "x", "x1"), frag(e, "z", "z1")
+			p := e.sharedProfile("p", x.revision)
+			direct(e, map[string]libItem{"x": x, "z": z})
+			e.assign([]string{"p"}, "cluster/z", "cluster/x")
+			return []string{detachesProfile("all", p)}, func() { e.assign(nil, "cluster/z", "cluster/x") }
+		}},
+		{"a newer version beside a fragment that is attached directly", func(e items) ([]string, func()) {
+			x, y := frag(e, "x", "x1"), rev(e, "y", "cluster", "y1")
+			p := e.sharedProfile("p", x.revision, y)
+			direct(e, map[string]libItem{"x": x})
+			e.assign([]string{"p"}, "cluster/x")
+			p2 := newer(e, p, "p", y)
+			return []string{attachesProfile("all", p2)}, func() { readopt(e, "profile", "p", p2.revision) }
+		}},
+		{"an attach beside a second profile that brings the fragment", func(e items) ([]string, func()) {
+			x, z := rev(e, "x", "cluster", "x1"), rev(e, "z", "cluster", "z1")
+			q, p := e.sharedProfile("q", z, x), e.sharedProfile("p", x)
+			e.assign([]string{"q"})
+			_ = q
+			return []string{attachesProfile("all", p)}, func() { e.assign([]string{"q", "p"}) }
+		}},
+		{"a detach beside a second profile that brings the fragment", func(e items) ([]string, func()) {
+			x, z := rev(e, "x", "cluster", "x1"), rev(e, "z", "cluster", "z1")
+			p := e.sharedProfile("p", x)
+			e.sharedProfile("q", z, x)
+			e.assign([]string{"p", "q"})
+			return []string{detachesProfile("all", p)}, func() { e.assign([]string{"q"}) }
+		}},
+		{"a newer version beside a second profile that brings the fragment", func(e items) ([]string, func()) {
+			x, w, z := rev(e, "x", "cluster", "x1"), rev(e, "w", "cluster", "w1"), rev(e, "z", "cluster", "z1")
+			p := e.sharedProfile("p", x, w)
+			e.sharedProfile("q", z, x)
+			e.assign([]string{"p", "q"})
+			p2 := newer(e, p, "p", w)
+			return []string{attachesProfile("all", p2)}, func() { readopt(e, "profile", "p", p2.revision) }
+		}},
+		{"an attach in two layers", func(e items) ([]string, func()) {
+			p := e.sharedProfile("p", rev(e, "s", "site", "s1"), rev(e, "c", "cluster", "c1"))
+			z := frag(e, "z", "z1")
+			direct(e, map[string]libItem{"z": z})
+			e.assign(nil, "cluster/z")
+			return []string{attachesProfile("all", p)}, func() { e.assign([]string{"p"}, "cluster/z") }
+		}},
+		{"a detach in two layers", func(e items) ([]string, func()) {
+			s, c := frag(e, "s", "s1"), rev(e, "c", "cluster", "c1")
+			s = libItem{s.head, rev(e, "s", "site", "s2")}
+			p := e.sharedProfile("p", s.revision, c)
+			z := frag(e, "z", "z1")
+			direct(e, map[string]libItem{"z": z})
+			e.assign([]string{"p"}, "cluster/z")
+			return []string{detachesProfile("all", p)}, func() { e.assign(nil, "cluster/z") }
+		}},
+		{"a newer version in two layers", func(e items) ([]string, func()) {
+			s, c := rev(e, "s", "site", "s1"), rev(e, "c", "cluster", "c1")
+			p := e.sharedProfile("p", s, c)
+			e.assign([]string{"p"})
+			p2 := newer(e, p, "p", rev(e, "s", "site", "s2"), c)
+			return []string{attachesProfile("all", p2)}, func() { readopt(e, "profile", "p", p2.revision) }
+		}},
+		{"a detach and an attach", func(e items) ([]string, func()) {
+			x, y, z := frag(e, "x", "x1"), frag(e, "y", "y1"), frag(e, "z", "z1")
+			q, p := e.sharedProfile("q", x.revision), e.sharedProfile("p", y.revision)
+			direct(e, map[string]libItem{"y": y, "z": z})
+			e.assign([]string{"q"}, "cluster/z", "cluster/y")
+			return []string{detachesProfile("all", q), attachesProfile("all", p)},
+				func() { e.assign([]string{"p"}, "cluster/z", "cluster/y") }
+		}},
+		{"a newer version and an attach", func(e items) ([]string, func()) {
+			x, y := rev(e, "x", "cluster", "x1"), rev(e, "y", "cluster", "y1")
+			z := frag(e, "z", "z1")
+			q, p := e.sharedProfile("q", x, y), e.sharedProfile("p", z.revision)
+			direct(e, map[string]libItem{"z": z})
+			e.assign([]string{"q"}, "cluster/z")
+			q2 := newer(e, q, "q", y, x)
+			return []string{attachesProfile("all", q2), attachesProfile("all", p)}, func() {
+				e.assign([]string{"q", "p"}, "cluster/z")
+				readopt(e, "profile", "q", q2.revision)
+			}
+		}},
+	}
+	// said is who gives a setting and what stands behind it, without the place and whether it waits.
+	said := func(v configurationValue, from *configurationSide, beats []configurationSide) string {
+		out := outcome(v)
+		if from != nil {
+			out += " " + from.Fragment + " " + from.Layer + " " + from.Profile
+		}
+		for _, b := range beats {
+			out += " beats " + outcome(b.configurationValue)
+		}
+		return out
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := newItemEnv(t)
+			rows, store := c.build(e)
+			asked := e.human("h-importer")
+			before := e.read(asked)
+			for _, row := range rows {
+				e.stored(row)
+			}
+			body := e.waiting()
+			store()
+			e.empty()
+			after := e.read(asked)
+			for _, name := range []string{"k", "a", "b", "c", "s", "w", "x", "y", "z"} {
+				of := func(b configurationBody) string {
+					i := slices.IndexFunc(b.Settings, func(s configurationSetting) bool { return s.Pointer == nodeLabel(name) })
+					if i < 0 {
+						return "-"
+					}
+					return said(b.Settings[i].configurationValue, b.Settings[i].From, b.Settings[i].Beats)
+				}
+				got := of(before) // a setting that no row touches is not listed: the machine keeps what it has
+				if i := slices.IndexFunc(body.Settings, func(s comparisonSetting) bool { return s.Pointer == nodeLabel(name) }); i >= 0 {
+					got = "-"
+					if w := body.Settings[i].Would; w != nil {
+						got = said(w.configurationValue, w.From, w.Beats)
+					}
+				}
+				if want := of(after); got != want {
+					t.Errorf("%s: compared %q; stored %q", name, got, want)
+				}
+			}
+			for _, x := range body.Blocked {
+				t.Logf("blocked %v: %s", x.Settings, x.Message)
+			}
+			if !*body.Compared {
+				t.Errorf("not compared: %+v", body.Blocked)
+			}
+		})
+	}
+}
+
 // §3.7 "Secrets", a card: what a waiting attach of a profile brings counts as an attached fragment
 // does, and what a waiting detach of one takes away counts while the machine still has it.
 func TestProfileCardSecret(t *testing.T) {
