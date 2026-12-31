@@ -119,6 +119,30 @@ func TestVersionPlaces(t *testing.T) {
 	}
 }
 
+// A version never says less than the release composes: where a selected name's revision is not stored
+// with the release, the read fails and the log names the release and the machine. The store's triggers
+// refuse such a release, so the test takes a row away.
+func TestVersionLostRevision(t *testing.T) {
+	t.Parallel()
+	for kind, name := range map[string]string{"fragment": "one", "profile": "standard"} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			b := newBuildEnv(t)
+			b.fragment("one", "cluster", label("one", "a"))
+			b.selectToo(nil, "cluster/one")
+			release, _ := b.published()
+			mustExec(t, b.db, `ALTER TABLE release_source DISABLE TRIGGER USER`)
+			mustExec(t, b.db, `DELETE FROM release_source WHERE release = $1 AND kind = $2 AND name = $3`, release, kind, name)
+			rec := b.do(b.a, call{method: "GET", path: prefix + "/clusters/" + b.cluster + "/versions/" + release,
+				token: b.human("h-viewer")})
+			wantProblem(t, rec, http.StatusInternalServerError, "internal-error")
+			if !b.logged("release " + release + ", machine " + b.machine + ": no stored revision") {
+				t.Error("the log does not name the release and the machine")
+			}
+		})
+	}
+}
+
 // The read's statements grow with the version's machines by no more than the check of who reads each
 // one's own text: not at all for a caller whom the roles alone refuse, and by its two statements for one
 // who reads them.

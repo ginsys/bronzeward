@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 
@@ -182,17 +183,31 @@ func versionComposition(ctx context.Context, tx *sql.Tx, release string, machine
 	}
 	out := make([][]composedItem, len(machines))
 	for i, m := range machines {
+		// A release stores a revision for every name its assignments select. One that is not there
+		// would leave a hole in the answer, so it is an error.
+		lost := ""
+		for _, name := range sel.profiles[m.assignment] {
+			if reader.states["profile"][name].revision == "" {
+				lost = "profile " + name
+			}
+		}
 		brought := map[string]string{}
-		sel.walk(reader, m.assignment, func(frv, profile, _ string) {
+		sel.walk(reader, m.assignment, func(frv, profile, selected string) {
+			if _, ok := items[frv]; !ok {
+				lost = "fragment " + selected
+				if profile != "" {
+					lost = "a pin of profile " + profile
+				}
+			}
 			if profile != "" && brought[frv] == "" {
 				brought[frv] = profile
 			}
 		})
+		if lost != "" {
+			return nil, fmt.Errorf("release %s, machine %s: no stored revision for %s", release, m.machine, lost)
+		}
 		for _, frv := range orders[i] {
-			c, ok := items[frv]
-			if !ok {
-				continue
-			}
+			c := items[frv]
 			if p, ok := brought[frv]; ok {
 				c.Profile = &p
 			}
