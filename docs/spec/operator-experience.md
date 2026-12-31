@@ -454,6 +454,7 @@ bronzewardctl
   act list                            the audit record
   config show <cluster>               --place all|controlplane|worker or --machine <machine>: each setting, what gives it and what that beats (§5.12)
   config set | unset | leave-out <cluster> <setting>   a change that waits at a place or a machine (§5.13)
+  config attach | detach <cluster> <fragment>          the same for a whole fragment (§5.13)
   changes show <cluster> | undo <cluster> <change>     what waits, what each machine would get, and undo of one (§5.13)
   drift show <machine>
   drift adopt <machine>               composite: drift-adoption import, publish, then plan create
@@ -2507,12 +2508,20 @@ undoes this change.
 | `stale-base` | who changed it, when and to what, and the same command with `--base` of that change. The command looks up no revision to send by itself |
 | `stale-base`, and nothing waits there or the change is gone | the same command without `--base` |
 | `overlaps` | the change in the way, and the command that undoes it |
-| `overlaps`, and the change in the way is gone | the same command without `--base` |
+| `overlaps`, and the change in the way is gone | the command as typed |
 | `stale-base` or `overlaps`, and the list of what waits cannot be read | that the change could not be read, and the command that lists what waits |
 | `nothing-here`, for `unset` | the same command as `leave-out` |
 
+**`config attach` and `config detach` name a fragment by its name,** with `--place` or `--machine`; `attach`
+also takes `--version <n>` for an older version. Where the cluster and the library both have the name, the
+command sends nothing until `--from cluster|library` says which is meant. The answer says what the change
+does, that every version of the name (`attach`) or the fragment (`detach`) goes from the machines of the
+place wherever it stood, and the commands that undo it and show one machine. A refusal adds the change or
+profile in the way, or the fragment's history, and the command to type next.
+
 **`changes show <cluster>`** prints CHANGE, REVISION, PLACE, DOCUMENT, SETTING, WHAT, WHO and WHEN, the
-wider places first. Below it, **What each machine would get** has one line for each machine of the cluster, or,
+wider places first. A row of a fragment has `-` for DOCUMENT and SETTING, and WHAT names the fragment and
+its version. Below it, **What each machine would get** has one line for each machine of the cluster, or,
 where every change is for one machine, for those machines, in the words of the page Changes. `--machine <machine>`
 reads one machine and prints each setting of it that a change touches or changes, today and with the changes. It
 asks the server for one machine at a time and judges nothing itself: every winner and every reason is the
@@ -2920,7 +2929,7 @@ floor: every role above it qualifies too ([§3](#3-roles-humans-and-automation))
 | `assignment set` / `rm` | `PUT` / `DELETE /drafts/{id}/assignments/{machine}` | author | no | yes |
 | `draft discard` | `POST /drafts/{id}/discard` | author | no | yes |
 | `config show` ([§5.12](#512-what-each-machine-gets-and-from-where)) | `GET /clusters/{id}/configuration` | any; the values of a machine's own settings: who may read its imported configuration | no | no |
-| `config set`, `config unset`, `config leave-out` ([§5.13](#513-the-changes-that-wait)) | `POST /clusters/{id}/changes` | author | no | no |
+| `config set`, `config unset`, `config leave-out`, `config attach`, `config detach` ([§5.13](#513-the-changes-that-wait)) | `POST /clusters/{id}/changes` | author | no | no |
 | `changes show`, `changes undo` ([§5.13](#513-the-changes-that-wait); web: the page Changes of a cluster) | `GET /clusters/{id}/changes`, `GET /clusters/{id}/changes/comparison`, `DELETE /clusters/{id}/changes/{change}` | any to read; author to undo | no | no |
 | `proposal list` / `show` (web: Share settings between machines, [§5.11](#511-sharing-settings-between-machines)) | `GET /clusters/{id}/proposals` | author | yes | no |
 | `proposal accept` (web: **Accept**; makes a draft with `POST /drafts` where none is offered) | `POST /drafts/{id}/proposal-acceptances` | warden | yes | yes |

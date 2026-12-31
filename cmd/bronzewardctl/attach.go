@@ -59,7 +59,7 @@ func (e *env) configItem(act string, args []string) (err error) {
 	number := 0 // the version that --version names, 0 for the one the fragment holds
 	if version.set {
 		if number, err = revisionNumber(version.v); err != nil {
-			return refusedArgs("--version is the number of a version, as fragment history lists it")
+			return refusedArgs("--version is the number of a version of the fragment")
 		}
 	}
 	if from.set && from.v != "cluster" && from.v != "library" {

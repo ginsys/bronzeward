@@ -141,7 +141,7 @@ func TestConfigAttachNotSent(t *testing.T) {
 		{"config detach alpha gone --place all --from cluster", "this cluster has no fragment of its own named gone; nothing was sent", 65},
 		{"config attach alpha gone --place all", "library fragment gone was removed and holds no version to attach; nothing was sent\nIts versions: bronzewardctl fragment history '" + goneLib + "'", 65},
 		{"config attach alpha base --place all --from library --version 9", "library fragment base has no version 9; nothing was sent\nIts versions: bronzewardctl fragment history '" + baseLib + "'", 65},
-		{"config attach alpha base --place all --from library --version 0", "--version is the number of a version, as fragment history lists it; nothing was sent", 65},
+		{"config attach alpha base --place all --from library --version 0", "--version is the number of a version of the fragment; nothing was sent", 65},
 		{"config attach alpha base --place all --from mine", "--from is cluster or library, not mine; nothing was sent", 65},
 		{"config attach alpha --place all", "config attach takes a cluster and a fragment, got 1 argument(s); nothing was sent", 65},
 		{"config attach alpha base", "config attach takes --place or --machine, one of the two; nothing was sent", 65},
