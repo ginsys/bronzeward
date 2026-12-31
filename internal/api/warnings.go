@@ -25,32 +25,24 @@ type comparisonWarning struct {
 
 const (
 	warnGateways  = "two-default-gateways"
-	warnEviction  = "eviction-limits"
-	warnNoAddress = "no-address"
+	warnEviction = "eviction-limits"
 )
 
-// warn gives the warnings of what the comparison shows as would, one for each sentence. Today's
-// configuration, as Talos composed it, says whether a card gets an address now. Where Talos does not load one
-// of the two, the answer has no warnings member. A warning says nothing of whether it is so today: a sentence
+// warn gives the warnings of what the comparison shows as would, one for each sentence. Where Talos does not
+// load it, the answer has no warnings member. A warning says nothing of whether it is so today: a sentence
 // about cards can read the same and be about other routes.
-func (b *comparisonBody) warn(today compile.Composed, would places.Result) {
+func (b *comparisonBody) warn(would places.Result) {
 	text, keys, err := would.WriteOut()
 	if err != nil {
 		return
 	}
 	var preview compile.Preview
 	is, ok := composedBy(&preview, []compile.Part{{Text: text, Keys: keys}})
-	was, err := today.Config()
-	if !ok || err != nil {
+	if !ok {
 		return
 	}
 	b.Warnings = append([]comparisonWarning{}, gatewayFindings(is.config, is.hides)...)
 	b.Warnings = append(b.Warnings, evictionFindings(is.config, is.hides)...)
-	// A machine that no card gives an address today is reached by something that no text shows.
-	if addressed(was) && !addressed(is.config) {
-		b.Warnings = append(b.Warnings, comparisonWarning{Kind: warnNoAddress,
-			Message: "No card gets an address from these settings: this machine would leave the network."})
-	}
 }
 
 // defaultGateway is one default route with a gateway in the main table. secret says that the card's name
@@ -167,48 +159,6 @@ func devices(cfg talos.Provider) []config.Device {
 		return nil
 	}
 	return cfg.Machine().Network().Devices()
-}
-
-// addressed reports whether some card that leads out gets an address: a written one, or one that DHCP gives,
-// which Talos also asks for by itself where no document configures a card.
-func addressed(cfg talos.Provider) bool {
-	if cfg.RunDefaultDHCPOperators() {
-		return true
-	}
-	inside := map[string]bool{"lo": true} // the cards that lead nowhere out
-	for _, l := range cfg.NetworkCommonLinkConfigs() {
-		switch l.(type) {
-		case config.NetworkDummyLinkConfig, config.NetworkWireguardConfig:
-			inside[l.Name()] = true
-			continue
-		}
-		if l.Name() != "lo" && len(l.Addresses()) > 0 {
-			return true
-		}
-	}
-	dhcp := func(on bool, o config.DHCPOptions) bool { return on && (o.IPv4() || o.IPv6()) }
-	// Talos skips an ignored entry whole, and the DHCP of each later entry of its name. Which cards a selector
-	// matches, no text says.
-	ignored := map[string]bool{}
-	for _, d := range devices(cfg) {
-		if d.Ignore() {
-			ignored[d.Interface()] = d.Interface() != ""
-			continue
-		}
-		if d.Dummy() || d.WireguardConfig() != nil {
-			inside[d.Interface()] = true
-		}
-		if inside[d.Interface()] {
-			continue
-		}
-		asks := !ignored[d.Interface()]
-		if len(d.Addresses()) > 0 || asks && dhcp(d.DHCP(), d.DHCPOptions()) || slices.ContainsFunc(d.Vlans(), func(v config.Vlan) bool {
-			return len(v.Addresses()) > 0 || asks && dhcp(v.DHCP(), v.DHCPOptions())
-		}) {
-			return true
-		}
-	}
-	return slices.ContainsFunc(cfg.NetworkDHCPConfigs(), func(d config.NetworkDHCPConfig) bool { return !inside[d.Name()] })
 }
 
 // hardEvictionDefaults are the limits that the kubelet of Kubernetes v1.38.0 has by default
