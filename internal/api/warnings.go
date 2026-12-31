@@ -68,14 +68,17 @@ func addressLevel(cfg talos.Provider) int {
 	if len(cfg.NetworkBGPInstanceConfigs()) > 0 { // BGP can reach an address that stands on no card that leads out
 		return 2
 	}
-	inside, down := map[string]bool{"lo": true}, map[string]bool{}
+	inside, down, vlanDoc := map[string]bool{"lo": true}, map[string]bool{}, map[string]bool{}
 	for _, l := range cfg.NetworkCommonLinkConfigs() {
+		up := l.Up().ValueOr(true)
 		switch l.(type) {
 		case config.NetworkDummyLinkConfig, config.NetworkWireguardConfig:
 			inside[l.Name()] = true
+		case config.NetworkVLANConfig: // Talos sets its card up whatever it says, a VLAN also where the old list says dummy
+			up, vlanDoc[l.Name()] = true, true
 		}
 		// With a link alias two names can be one card, and the later document decides.
-		down[l.Name()] = !l.Up().ValueOr(true) && len(cfg.NetworkLinkAliasConfigs()) == 0
+		down[l.Name()] = !up && len(cfg.NetworkLinkAliasConfigs()) == 0
 	}
 	asks := func(on bool, o config.DHCPOptions) bool { return on && (o.IPv4() || o.IPv6()) }
 	named := false // an entry of the old list is for a card that leads out
@@ -86,7 +89,7 @@ func addressLevel(cfg talos.Provider) int {
 			continue
 		}
 		if name == "lo" || d.Dummy() || d.WireguardConfig() != nil {
-			if name != "" {
+			if name != "" && !vlanDoc[name] {
 				inside[name] = true
 			}
 			continue
@@ -96,7 +99,9 @@ func addressLevel(cfg talos.Provider) int {
 		}
 		named = true
 		if !down[name] && (len(d.Addresses()) > 0 || asks(d.DHCP(), d.DHCPOptions())) ||
-			slices.ContainsFunc(d.Vlans(), func(v config.Vlan) bool { return len(v.Addresses()) > 0 || asks(v.DHCP(), v.DHCPOptions()) }) {
+			slices.ContainsFunc(d.Vlans(), func(v config.Vlan) bool {
+				return !down[nethelpers.VLANLinkName(name, v.ID())] && (len(v.Addresses()) > 0 || asks(v.DHCP(), v.DHCPOptions()))
+			}) {
 			return 2
 		}
 	}

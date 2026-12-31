@@ -255,6 +255,9 @@ func TestAddressLevel(t *testing.T) {
 		"14: a selector":                       {listed("{deviceSelector: {busPath: \"0*\"}, addresses: [192.0.2.10/24]}"), 2},
 		"16: a BGP instance":                   {docs(bare, yamlDoc("BGPInstanceConfig", "name: main\n")), 2},
 		"18: a kernel argument, not read":      {"version: v1alpha1\nmachine: {install: {extraKernelArgs: [ip=dhcp]}}\n---\n" + bare, 0},
+		"20: a VLAN document that says down":   {yamlDoc("VLANConfig", "name: eth0.5\nvlanID: 5\nparent: eth0\nup: false\n"+written), 2},
+		"21: a VLAN of the old list, set down": {docs(cards("{interface: eth0, vlans: [{vlanId: 5, dhcp: true}]}"), link("eth0.5", "up: false\n")), 0},
+		"22: an old dummy, a VLAN's name":      {docs(cards("{interface: eth0.5, dummy: true}"), vlan), 2},
 	} {
 		cfg, err := configloader.NewFromBytes([]byte(c.text))
 		if err != nil {
