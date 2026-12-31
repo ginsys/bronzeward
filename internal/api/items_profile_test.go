@@ -957,7 +957,9 @@ func TestProfileCardSecret(t *testing.T) {
 			decode[map[string]any](t, c.post(importer, body), http.StatusCreated)
 
 			rec := c.post(importer, cardBody(c.machine, "eth0", list("192.0.2.10/24"), nil, false))
-			if p := wantProblem(t, rec, http.StatusUnprocessableEntity, "validation-failed"); p["rule"] != "secret-not-here" {
+			p := wantProblem(t, rec, http.StatusUnprocessableEntity, "validation-failed")
+			// A card that a stored item sets up is refused as such, before its secret is asked about.
+			if want := map[string]string{"attach": "secret-not-here", "detach": "not-built"}[act]; p["rule"] != want {
 				t.Errorf("write: %v", p)
 			}
 			cards, _ := c.cardsRead(importer)
@@ -966,10 +968,10 @@ func TestProfileCardSecret(t *testing.T) {
 				t.Fatal(err)
 			}
 			n := slices.IndexFunc(read, func(x configurationCard) bool { return x.Name == "eth0" })
-			if n < 0 || read[n].Unchangeable != cardHoldsSecret {
+			if n < 0 || read[n].Unchangeable != p["detail"] {
 				t.Fatalf("read: %s", cards)
 			}
-			// A value that the machine has from a reference today is not shown, a detach of it or not.
+			// A value that the machine has from a reference today is not shown while its detach waits.
 			if act == "detach" && read[n].Addresses != nil {
 				t.Errorf("read shows the addresses: %s", cards)
 			}
