@@ -58,6 +58,14 @@ newest first: the number, the release, when it was made, who made it and what ma
 the cluster's oldest release, and a number never changes. It needs a server of API revision 70.
 `version` alone is something else: the version of your client and of the server.
 
+`version show <number|release> --cluster <cluster>` shows one version: the fragments for all
+machines, for the control plane and for the workers, then each machine with what it attaches itself.
+It names fragments by name and number (`fragment show <revision>` shows one) and never prints a
+machine's own text, which can hold a value nobody marked as secret
+([client contracts §11.3](../../spec/client-contracts.md#113-cli-review)). For each machine it says
+one of three things: you may read the text (`import-base document` shows it on a terminal), a warden
+hid the stored copy, or you may not read it. It needs a server of API revision 69.
+
 Before approving an apply, `release compare <release> <machine>` says whether the release composes the same
 configuration as the one applied to the machine. It answers *same*, *not the same* with the documents and places
 that differ, or *cannot tell* with the reason in words. **Same is about the texts and never about what the machine

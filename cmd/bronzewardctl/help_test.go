@@ -32,6 +32,7 @@ var leavesOfTheSpecification = []string{
 	"publish",
 	"release list", "release show", "release review", "release provenance", "release compare",
 	"version list",
+	"version show",
 	"plan list", "plan show", "plan create", "plan cancel", "plan apply",
 	"apply", "approve", "approval show", "approval revoke",
 	"rule list", "rule show", "rule create", "rule revoke",

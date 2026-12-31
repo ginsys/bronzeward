@@ -64,6 +64,91 @@ func TestMachineShowOlderAnswerHasNoVersions(t *testing.T) {
 	}
 }
 
+// versionDetail is one version with a shared fragment of a profile at all machines, one that only one of
+// the two control planes gets, and machines in each of the three words of their own text. The server
+// gives walnut its text, which no output of the CLI may hold.
+const versionDetail = `{"release":"rel_bbbbbbbbbbbbbbbbbbbbbbbbba","number":2,"publishedBy":{"principal":"prn_a","role":"publisher"},` +
+	`"publishedAt":"2026-01-02T03:04:05Z","madeBy":"publication","places":[` +
+	`{"place":"all","items":[{"fragment":"ntp","revision":"frv_a","revisionNumber":2,"profile":"base","machines":["mch_a","mch_b","mch_c"]}]},` +
+	`{"place":"controlplane","items":[{"fragment":"labels","revision":"frv_b","revisionNumber":1,"profile":null,"machines":["mch_a"]}]},` +
+	`{"place":"worker","items":[]}],"machines":[` +
+	`{"machine":"mch_a","name":"walnut","role":"controlplane","importBase":"ibr_a","ownText":"read","document":"BWSYNTH-own-text",` +
+	`"attached":[{"fragment":"data-disks","revision":"frv_c","revisionNumber":3,"profile":null}]},` +
+	`{"machine":"mch_b","name":null,"role":"controlplane","importBase":null,"ownText":"hidden","document":null,"attached":[]},` +
+	`{"machine":"mch_c","name":"hazel","role":null,"importBase":null,"ownText":"not-read","document":null,"attached":[]}]}`
+
+// versionServer serves cluster alpha, whose version list has two pages, and its version 2.
+func versionServer(t *testing.T) func() []string {
+	t.Helper()
+	setServerFacts(t, 69, nil)
+	versions := "GET /api/v1/clusters/" + clusterA + "/versions"
+	answers := clusterAnswers()
+	answers[versions] = `{"items":[{"release":"rel_ccccccccccccccccccccccccca","number":3}],"next":"c2"}`
+	answers[versions+"?cursor=c2"] = `{"items":[{"release":"rel_bbbbbbbbbbbbbbbbbbbbbbbbba","number":2}]}`
+	answers[versions+"/rel_bbbbbbbbbbbbbbbbbbbbbbbbba"] = versionDetail
+	return recoveryServer(t, answers, "")
+}
+
+// version show prints the places and the machines, by the version's number as by its release.
+func TestVersionShow(t *testing.T) {
+	for _, ref := range []string{"2", "rel_bbbbbbbbbbbbbbbbbbbbbbbbba"} {
+		t.Run(ref, func(t *testing.T) {
+			versionServer(t)
+			code, out, errOut := runDrift(t, "version", "show", ref, "--cluster", "alpha")
+			got := strings.Join(strings.Fields(out), " ")
+			for _, want := range []string{
+				"Version 2 rel_bbbbbbbbbbbbbbbbbbbbbbbbba", "by prn_a (publisher), publication",
+				"All machines ntp v2 (profile base)", "Control plane labels v1 (only walnut)", "Workers nothing",
+				"Machine walnut controlplane Of its own data-disks v3 Own text you may read it: bronzewardctl import-base document ibr_a",
+				"Machine mch_b controlplane Of its own nothing Own text a warden hid the stored copy",
+				"Machine hazel role not recorded Of its own nothing Own text you may not read this machine's own text",
+			} {
+				if code != 0 || !strings.Contains(got, want) {
+					t.Fatalf("exit %d, out %q, stderr %q; want %q", code, out, errOut, want)
+				}
+			}
+		})
+	}
+}
+
+// No form of version show prints a machine's own text.
+func TestVersionShowPrintsNoOwnText(t *testing.T) {
+	for _, form := range []string{"table", "json", "yaml"} {
+		t.Run(form, func(t *testing.T) {
+			versionServer(t)
+			code, out, errOut := runDrift(t, "version", "show", "2", "--cluster", "alpha", "-o", form)
+			if code != 0 || !strings.Contains(out, "walnut") || strings.Contains(out, "BWSYNTH") {
+				t.Errorf("exit %d, out %q, stderr %q; want walnut and no own text", code, out, errOut)
+			}
+		})
+	}
+}
+
+// A version the cluster does not have, a reference that is neither form, and a server below the
+// route's revision are each said plainly, the last before any lookup.
+func TestVersionShowRefusals(t *testing.T) {
+	for _, c := range []struct{ ref, want string }{
+		{"9", "no version 9"},
+		{"latest", "a version's number or its release"},
+		{"0", "a version's number or its release"},
+	} {
+		versionServer(t)
+		if code, out, errOut := runDrift(t, "version", "show", c.ref, "--cluster", "alpha"); code != 2 || out != "" || !strings.Contains(errOut, c.want) {
+			t.Errorf("%s: exit %d, out %q, stderr %q; want %q", c.ref, code, out, errOut, c.want)
+		}
+	}
+	setServerFacts(t, 68, nil)
+	seen := recoveryServer(t, clusterAnswers(), "")
+	if code, _, errOut := runDrift(t, "version", "show", "2", "--cluster", "alpha"); code != 2 || !strings.Contains(errOut, "needs revision 69 or later") {
+		t.Errorf("revision 68: exit %d, stderr %q", code, errOut)
+	}
+	for _, r := range seen() {
+		if strings.Contains(r, "/clusters") {
+			t.Errorf("version show looked a cluster up: %s", r)
+		}
+	}
+}
+
 // version list prints each version's number, release, time, author and what made it.
 func TestVersionList(t *testing.T) {
 	setServerFacts(t, 70, nil)

@@ -209,6 +209,8 @@ func (e *env) versionCmd(args []string) error {
 	// version list is the versions of a cluster, not this command's version.
 	if a, err := e.parse("version", args, -1, nil); err == nil && len(a) > 0 && a[0] == "list" {
 		return e.versionList(a[1:])
+	} else if err == nil && len(a) > 0 && a[0] == "show" {
+		return e.versionShow(a[1:])
 	}
 	if _, err := e.parse("version", args, 0, nil); err != nil {
 		return err
