@@ -44,7 +44,7 @@ const change = (id: string, over: Record<string, unknown> = {}): Change => ({
 
 let served: Record<string, unknown>;
 let sent: { method: string; path: string; body: unknown }[];
-let answers: (Response | (() => Response))[];
+let answers: (Response | (() => Response | Promise<Response>))[];
 let writes: Writes;
 let box: HTMLElement;
 let root: Root;
@@ -323,6 +323,21 @@ describe("a page that holds a newer answer back", () => {
 });
 
 describe("a press that stands open while a newer answer comes", () => {
+  test("stays open when the write of another line succeeds", async () => {
+    serve();
+    await mount();
+    await press(button("Detach", lineOf("time")));
+    let answer = () => {};
+    answers = [() => new Promise<Response>((done) => (answer = () => done(made({ act: "detach" })())))];
+    await press(button("Detach", section().querySelector(".press")!));
+    await press(button("Detach", lineOf("disks")));
+    expect(said()).toContain("disks (this cluster's) goes from every worker");
+    await act(async () => answer());
+    await settle();
+    expect(sent).toHaveLength(1);
+    expect(section().querySelector(".press")?.textContent).toContain("disks (this cluster's) goes from every worker");
+  });
+
   test("holds its Undo off while the page holds the answer back", async () => {
     serve();
     await mount("place=all");
