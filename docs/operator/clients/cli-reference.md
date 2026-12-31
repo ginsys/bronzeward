@@ -21,7 +21,7 @@ commands:
   cluster      list, show, add, discover, first-key, onboard, talosconfig, kubeconfig, delete, deletions, deletion
   machine      list, show, timeline, observations, add, set-endpoint, rename, freeze, unfreeze
   changes      show, undo
-  config       set, unset, leave-out, show
+  config       set, unset, leave-out, attach, detach, show
   drift        show, adopt, revert
   fragment     list, show, history, save, set, rm, adopt, detach, uses
   profile      list, show, history, save, set, rm, adopt, detach, uses
@@ -702,6 +702,8 @@ what each machine gets, and from where
   config set                  set one setting, as a change that waits
   config unset                remove what a place says of a setting, as a change that waits
   config leave-out            leave a setting out at a place, as a change that waits
+  config attach               attach a fragment at a place, as a change that waits
+  config detach               take a fragment away from a place, as a change that waits
   config show                 each setting of a machine or a place, what gives it and what that beats
 
 Run bronzewardctl help config <command> for a command's flags, notes and roles.
@@ -755,6 +757,45 @@ Nothing is sent to a machine: the change waits. The arguments are those of confi
 Roles: author.
 
 Flags: --base, --document, --expect-epoch, --expect-principal, --idempotency-key, --machine, --place
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+### config attach
+
+```text
+usage: bronzewardctl config attach <cluster> <fragment> (--place all|controlplane|worker | --machine <machine>) [--version <n>] [--from cluster|library] [--base <revision>]
+
+attach a fragment at a place, as a change that waits.
+
+Nothing is sent to a machine: the change waits, and changes undo takes it away. It attaches the whole fragment, and every other
+version of that name goes from each machine of the place, wherever it stood. <fragment> is a name. It takes the version that the
+fragment holds now; --version takes an older version of a library fragment, by the number that fragment history lists, while of the
+cluster's own fragment only the version it holds now can be attached. Where the cluster and the library both have the name, --from
+says which one is meant. Where a change waits for this fragment at this place already, --base names that change's revision.
+It needs API revision 65 or later.
+
+Roles: author.
+
+Flags: --base, --expect-epoch, --expect-principal, --from, --idempotency-key, --machine, --place, --version
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+### config detach
+
+```text
+usage: bronzewardctl config detach <cluster> <fragment> (--place all|controlplane|worker | --machine <machine>) [--from cluster|library] [--base <revision>]
+
+take a fragment away from a place, as a change that waits.
+
+Nothing is sent to a machine: the change waits, and changes undo takes it away. It takes the fragment away from each machine of the
+place; a version that a profile brings stays. The arguments are those of config attach, with no --version. It needs API revision 65
+or later.
+
+Roles: author.
+
+Flags: --base, --expect-epoch, --expect-principal, --from, --idempotency-key, --machine, --place
 
 Global flags and exit codes: bronzewardctl help global.
 ```

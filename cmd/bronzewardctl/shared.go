@@ -36,10 +36,11 @@ func (k sharedKind) adoptionPath(draft, name, suffix string) string {
 
 // sourceHead is the part of a fragment or profile head these verbs read; a shared one has no cluster.
 type sourceHead struct {
-	Id       string  `json:"id"`
-	Cluster  *string `json:"cluster"`
-	Name     string  `json:"name"`
-	Revision *string `json:"revision"`
+	Id             string  `json:"id"`
+	Cluster        *string `json:"cluster"`
+	Name           string  `json:"name"`
+	Revision       *string `json:"revision"`
+	RevisionNumber *int    `json:"revisionNumber"`
 }
 
 // readHeads reads every page of the kind's heads (GET serves no name filter), with the list's epoch.

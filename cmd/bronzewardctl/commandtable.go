@@ -189,6 +189,19 @@ var cmdTable = []cmdEntry{
 	{path: "config leave-out", line: "leave a setting out at a place, as a change that waits", roles: "author",
 		synopsis: "config leave-out <cluster> <setting> (--place all|controlplane|worker | --machine <machine>) [--document <Kind[/name]>] [--base <revision>]",
 		notes:    "Nothing is sent to a machine: the change waits. The arguments are those of config set, with no value. It needs API revision 58 or later."},
+	{path: "config attach", line: "attach a fragment at a place, as a change that waits", roles: "author",
+		synopsis: "config attach <cluster> <fragment> (--place all|controlplane|worker | --machine <machine>) [--version <n>] [--from cluster|library] [--base <revision>]",
+		notes: "Nothing is sent to a machine: the change waits, and changes undo takes it away. It attaches the whole fragment, and every other\n" +
+			"version of that name goes from each machine of the place, wherever it stood. <fragment> is a name. It takes the version that the\n" +
+			"fragment holds now; --version takes an older version of a library fragment, by the number that fragment history lists, while of the\n" +
+			"cluster's own fragment only the version it holds now can be attached. Where the cluster and the library both have the name, --from\n" +
+			"says which one is meant. Where a change waits for this fragment at this place already, --base names that change's revision.\n" +
+			"It needs API revision 65 or later."},
+	{path: "config detach", line: "take a fragment away from a place, as a change that waits", roles: "author",
+		synopsis: "config detach <cluster> <fragment> (--place all|controlplane|worker | --machine <machine>) [--from cluster|library] [--base <revision>]",
+		notes: "Nothing is sent to a machine: the change waits, and changes undo takes it away. It takes the fragment away from each machine of the\n" +
+			"place; a version that a profile brings stays. The arguments are those of config attach, with no --version. It needs API revision 65\n" +
+			"or later."},
 	{path: "config show", line: "each setting of a machine or a place, what gives it and what that beats", roles: "any",
 		synopsis: "config show <cluster> [--place all|controlplane|worker | --machine <machine>]",
 		notes: "<cluster> is an identifier or the name of one cluster. --place reads what the fragments give all machines, the default, or the\n" +
