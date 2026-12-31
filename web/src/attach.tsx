@@ -42,10 +42,11 @@ export function useOwners(changes: readonly Change[]): (c: Change) => string | u
   };
 }
 
-export function Fragments() {
+// `have` are the configuration answers the page read itself: the section reads only the places the page lacks.
+export function Fragments({ have }: { have: readonly (Answer | MachineAnswer)[] }) {
   const editing = useChanging();
   const revision = useServerRevision();
-  return editing === undefined || (revision !== undefined && revision < ATTACH_REVISION) ? null : <Section editing={editing} />;
+  return editing === undefined || (revision !== undefined && revision < ATTACH_REVISION) ? null : <Section editing={editing} have={have} />;
 }
 
 // One press that was opened: what it writes, and the waiting row of this fragment at this place as it was then.
@@ -60,13 +61,13 @@ interface Opened {
   readonly seen: { readonly id: string; readonly revision: number } | undefined;
 }
 
-function Section({ editing }: { editing: Editing }) {
+function Section({ editing, have }: { editing: Editing; have: readonly (Answer | MachineAnswer)[] }) {
   const { cluster, target, changes, author, off, ready } = editing;
   const base = `/clusters/${encodeURIComponent(cluster)}/configuration`;
   const machine = "machine" in target ? target.machine : undefined;
-  const got = useAnswers<Answer | MachineAnswer>([...(machine === undefined ? [] : [`${base}?machine=${encodeURIComponent(machine)}`]), ...PLACES.map((p) => `${base}?place=${p}`)]);
+  const got = useAnswers<Answer>(PLACES.filter((p) => !have.some((a) => "place" in a && a.place === p)).map((p) => `${base}?place=${p}`));
   const [list] = useList<Fragment>("/fragments", "", true);
-  const answers = got?.flatMap((l) => (l.kind === "ok" ? [l.data] : [])) ?? [];
+  const answers = [...have, ...(got?.flatMap((l) => (l.kind === "ok" ? [l.data] : [])) ?? [])];
   const stood = standing(answers);
   const pathOf = (revision: string) => `/fragment-revisions/${encodeURIComponent(revision)}`;
   const read = useEach(stood.map((s) => pathOf(s.revision)));
@@ -255,7 +256,7 @@ function Press({ editing, opened: p, elsewhere, close }: { editing: Editing; ope
         const rule = o.status === 409 ? o.problem?.["rule"] : undefined;
         if (rule === "comes-with-profile") {
           const profile = shown((o.problem?.["profile"] as { name?: string } | undefined)?.name);
-          return <Status role="alert">Not changed: {profile} brings it. Attach a newer {profile} or detach it.</Status>;
+          return <Status role="alert">Not changed: {profile} brings it. Attach a newer {profile} or detach it. Attaching and detaching a profile is not built yet.</Status>;
         }
         if (rule === "overlaps") {
           if (typeof o.problem?.["change"] === "string" && gone.has(o.problem["change"])) return null;
