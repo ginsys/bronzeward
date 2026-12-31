@@ -435,6 +435,25 @@ describe("the form of a card", () => {
     expect(body()).toMatchObject({ baseRevision: 7 });
   });
 
+  test("keeps its text where the cards cannot be read again, and says so", async () => {
+    serve([card("eth0"), card("eth1", { addresses: ["192.0.2.20/24"], gateways: [] })], [], [change("chg_1", { card: "eth1" })]);
+    await mount();
+    await show();
+    await change1("eth0");
+    await type(input("Gateway IPv6"), "2001:db8::1");
+    const data = served[CARDS];
+    delete served[CARDS];
+    served[LIST] = { items: [] };
+    answers = [new Response(null, { status: 204, headers: { "Bronzeward-Epoch": "e1" } })];
+    await press(button("Undo", item("eth1")));
+    expect(input("Gateway IPv6").value).toBe("2001:db8::1");
+    expect(saidAt(section())).toContain("The network cards could not be read again. What stands here was read before.");
+    served[CARDS] = data;
+    await press(button("Read again"));
+    expect(saidAt(section())).not.toContain("The network cards could not be read again. What stands here was read before.");
+    expect(input("Gateway IPv6").value).toBe("2001:db8::1");
+  });
+
   test("closes once the values that it opened on are hidden", async () => {
     serve([card("eth0")]);
     await mount();
