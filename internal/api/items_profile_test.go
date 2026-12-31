@@ -870,7 +870,9 @@ func TestProfileTwoSuccessors(t *testing.T) {
 	e := newItemEnv(t)
 	base := e.sharedProfile("base", e.item(true, "ntp", "cluster", labels("ntp", "l1")).revision)
 	other := e.item(true, "other", "cluster", labels("ntp", "l9"))
-	early := e.sharedProfile("early", e.revision(true, "ntp", "cluster", labels("ntp", "l2")))
+	// The first sets what the imported text sets too, which only the text in the old position wins.
+	early := e.sharedProfile("early", e.revision(true, "ntp", "cluster",
+		"version: v1alpha1\nmachine:\n  env:\n    BW_OWN: early\n"))
 	later := e.sharedProfile("later", e.revision(true, "ntp", "cluster", labels("ntp", "l3")))
 	e.adopt("fragment", "other", other.head, other.revision, 1)
 	e.assign([]string{"base"}, "cluster/other")
@@ -881,14 +883,15 @@ func TestProfileTwoSuccessors(t *testing.T) {
 			e.stored(rows[i])
 		}
 		b := e.waiting()
-		n := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return s.Pointer == nodeLabel("ntp") })
-		if n < 0 {
-			return "-"
-		}
 		out := []string{}
-		for _, v := range []*comparedValue{b.Settings[n].Stored, b.Settings[n].Would} {
-			got, _ := json.Marshal(v)
-			out = append(out, string(got))
+		for _, pointer := range []string{nodeLabel("ntp"), "/machine/env/BW_OWN"} {
+			n := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return s.Pointer == pointer })
+			if n < 0 {
+				out = append(out, pointer+" not listed")
+				continue
+			}
+			got, _ := json.Marshal(b.Settings[n].Would)
+			out = append(out, pointer+" "+string(got))
 		}
 		for _, x := range b.Blocked {
 			out = append(out, x.Message)
