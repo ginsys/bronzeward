@@ -329,7 +329,8 @@ to take one away. A change that you make here waits. No machine gets it yet.
   of them.
 - "Newer: version 4" stands where there is a newer version. **Attach** beside it takes that one.
 - A version that a profile brings stays, and its line names the profile. Where a profile brings it to
-  a machine of the place, no other version of that name can be attached there, and the page says so.
+  a machine of the place, no other version of that name can be attached there. The page says so where
+  the place's settings show the profile; otherwise the server refuses the press.
 - Where the page holds a newer answer back, the buttons of the list are off until you press
   **Read again**.
 - Where the server refuses, the page says what stands in the way: press **Undo that change**, or

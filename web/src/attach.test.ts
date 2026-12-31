@@ -275,6 +275,18 @@ describe("a newer version beside a waiting attach", () => {
 });
 
 describe("what stays elsewhere", () => {
+  test("an attach counts the other owner's fragment of the name too, a detach does not", async () => {
+    serve([], { controlplane: answer("controlplane", [line(side("time", "frv_c1", "role"), [ALDER])]), all: answer("all", [line(side("time", "frv_t3", "all"), [BIRCH, CEDAR])]) });
+    served["/fragment-revisions/frv_c1"] = rev("frv_c1", "time", CL, 1);
+    await mount();
+    const library = [...section().querySelectorAll<HTMLElement>("li.fragment")].find((li) => li.querySelector(".what")!.textContent!.includes("library"))!;
+    await press(button("Attach", library));
+    expect(said()).toContain("This cluster's version 1 stays on 1 control plane.");
+    await press(button("Cancel", section()));
+    await press(button("Detach", [...section().querySelectorAll<HTMLElement>("li.fragment")].find((li) => li.querySelector(".what")!.textContent!.includes("library"))!));
+    expect(said()).not.toContain("1 control plane");
+  });
+
   test("says nothing of a version that could not be read", async () => {
     serve([], { controlplane: answer("controlplane", [line(side("time", "frv_unread", "role"), [ALDER])]), all: answer("all", [line(side("time", "frv_t3", "all"), [BIRCH, CEDAR])]) });
     served["/fragment-revisions/frv_unread"] = undefined;
@@ -304,6 +316,34 @@ describe("a page that holds a newer answer back", () => {
     expect(presses().map((b) => b.disabled)).toEqual(presses().map(() => true));
     await press(button("Read again"));
     expect(presses().map((b) => b.disabled)).toEqual(presses().map(() => false));
+  });
+});
+
+describe("a press that stands open while a newer answer comes", () => {
+  test("holds its Undo off while the page holds the answer back, then refuses what a profile now bars", async () => {
+    serve();
+    await mount("place=all");
+    await press(button("Attach", lineOf("time")));
+    answers = [() => {
+      served[LIST] = { items: [change("chg_9", { place: "all", itemRevisionNumber: 3 })] };
+      return refusal("conflict", { rule: "overlaps", change: "chg_9" });
+    }];
+    await press(button("Attach", section().querySelector(".press")!));
+    await press(button("Change", box.querySelector("section.near")!));
+    const field = box.querySelector<HTMLInputElement | HTMLTextAreaElement>("section.near form input, section.near form textarea")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, "typed");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    serve([change("chg_9", { place: "all", itemRevisionNumber: 3 })], { all: answer("all", [line(side("time", "frv_t3", "all", { profile: "worker-os", value: "x" }), machines)]) });
+    await mount("place=all", ["viewer", "author"], 65, { ...reads, again: 1 });
+    expect(text()).toContain("holds it back");
+    const inPress = (label: string) => button(label, section().querySelector(".press")!)!;
+    expect(inPress("Undo that change").disabled).toBe(true);
+    await press(button("Read again"));
+    await until(() => section().querySelector(".press")!.textContent!.includes("cannot be attached"), box);
+    expect(said()).toContain("Version 4 cannot be attached here: profile worker-os brings another one.");
+    expect(inPress("Attach").disabled).toBe(true);
   });
 });
 
