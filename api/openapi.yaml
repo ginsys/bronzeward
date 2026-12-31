@@ -526,7 +526,7 @@ paths:
         Stores a change that waits, `201`, or replaces the change at the same place and setting or card, `200`
         (persistence and API §3.7). Nothing is published, planned or applied from it. This revision stores `set`,
         `unset` and `leave-out` of a setting that configures no network card, `set` of one card's `addresses`,
-        `gateways` and `dhcp` at one machine, and `attach` and `detach` of a `fragment` or, API revision 67, a
+        `gateways` and `dhcp` at one machine, and `attach` and `detach` of a `fragment` or, API revision 69, a
         `profile`; a card's setting by its document is `422 validation-failed` `rule: not-built`. A member that
         the act does not take, a `value` of at most 64 KiB with `unset` or `leave-out`, or a `value` over 512 KiB,
         is `400 invalid-request`. A card's address

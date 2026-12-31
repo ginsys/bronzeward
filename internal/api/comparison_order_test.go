@@ -53,7 +53,7 @@ func TestComparisonValueTodaysOrderLeavesOut(t *testing.T) {
 				shape.fragments[1].layer = "override"
 			}
 			m := shape.build(t, base)
-			items := waitingItems{heads: map[string]itemHead{}, attach: map[string]placedText{}, gone: map[string]bool{}}
+			items := waitingItems{heads: map[string]itemHead{}, attach: map[string][]placedText{}, gone: map[string]bool{}}
 			var waits []waitingRow
 			if c.typed != "" {
 				waits = []waitingRow{{id: "typed", place: "all", act: "set", key: key, text: c.typed}}
@@ -75,7 +75,7 @@ func TestComparisonValueTodaysOrderLeavesOut(t *testing.T) {
 				}
 				n.At = placeOfRow("all", "m")
 				r.keys = append(r.keys, namesOf(n)...)
-				items.attach[r.id] = n
+				items.attach[r.id] = []placedText{n}
 				r.index()
 				waits = []waitingRow{r}
 				items.rows = []*waitingRow{&waits[0]}
