@@ -24,14 +24,15 @@ type comparisonWarning struct {
 }
 
 const (
-	warnGateways = "two-default-gateways"
-	warnEviction = "eviction-limits"
+	warnNoAddress = "no-address"
+	warnGateways  = "two-default-gateways"
+	warnEviction  = "eviction-limits"
 )
 
 // warn gives the warnings of what the comparison shows as would, one for each sentence. Where Talos does not
 // load it, the answer has no warnings member. A warning says nothing of whether it is so today: a sentence
 // about cards can read the same and be about other routes.
-func (b *comparisonBody) warn(would places.Result) {
+func (b *comparisonBody) warn(today compile.Composed, would places.Result) {
 	text, keys, err := would.WriteOut()
 	if err != nil {
 		return
@@ -41,8 +42,77 @@ func (b *comparisonBody) warn(would places.Result) {
 	if !ok {
 		return
 	}
-	b.Warnings = append([]comparisonWarning{}, gatewayFindings(is.config, is.hides)...)
+	b.Warnings = []comparisonWarning{}
+	if was, err := today.Config(); err == nil {
+		if level := addressLevel(is.config); level < addressLevel(was) {
+			b.Warnings = append(b.Warnings, comparisonWarning{Kind: warnNoAddress, Message: noAddress[level]})
+		}
+	}
+	b.Warnings = append(b.Warnings, gatewayFindings(is.config, is.hides)...)
 	b.Warnings = append(b.Warnings, evictionFindings(is.config, is.hides)...)
+}
+
+const noAddressFirst = "No card that leads out of the machine gets an address of its own from these settings. "
+
+// noAddress is the sentence of each level that a machine can fall to (addressLevel).
+var noAddress = [2]string{
+	noAddressFirst + "If the machine gets none in another way, it leaves the network.",
+	noAddressFirst + "Talos asks for one by itself only on cards that the settings do not name.",
+}
+
+// addressLevel says what a card that leads out gets from these settings: 2, an address, or Talos asks by
+// itself and the old list names no such card; 1, Talos asks by itself, on the cards that the settings do not
+// name; 0, neither. It reads the settings alone, and counts a card as addressed where they cannot say
+// (persistence-api.md §3.7).
+func addressLevel(cfg talos.Provider) int {
+	if len(cfg.NetworkBGPInstanceConfigs()) > 0 { // BGP can reach an address that stands on no card that leads out
+		return 2
+	}
+	inside, down := map[string]bool{"lo": true}, map[string]bool{}
+	for _, l := range cfg.NetworkCommonLinkConfigs() {
+		switch l.(type) {
+		case config.NetworkDummyLinkConfig, config.NetworkWireguardConfig:
+			inside[l.Name()] = true
+		}
+		// With a link alias two names can be one card, and the later document decides.
+		down[l.Name()] = !l.Up().ValueOr(true) && len(cfg.NetworkLinkAliasConfigs()) == 0
+	}
+	asks := func(on bool, o config.DHCPOptions) bool { return on && (o.IPv4() || o.IPv6()) }
+	named := false // an entry of the old list is for a card that leads out
+	for _, d := range devices(cfg) {
+		name := d.Interface() // empty where a selector chooses the card
+		if d.Ignore() {       // Talos does not ask on it, and it adds nothing
+			named = named || name != "lo"
+			continue
+		}
+		if name == "lo" || d.Dummy() || d.WireguardConfig() != nil {
+			if name != "" {
+				inside[name] = true
+			}
+			continue
+		}
+		if inside[name] {
+			continue
+		}
+		named = true
+		if !down[name] && (len(d.Addresses()) > 0 || asks(d.DHCP(), d.DHCPOptions())) ||
+			slices.ContainsFunc(d.Vlans(), func(v config.Vlan) bool { return len(v.Addresses()) > 0 || asks(v.DHCP(), v.DHCPOptions()) }) {
+			return 2
+		}
+	}
+	counts := func(name string) bool { return !inside[name] && !down[name] }
+	if slices.ContainsFunc(cfg.NetworkCommonLinkConfigs(), func(l config.NetworkCommonLinkConfig) bool {
+		return counts(l.Name()) && len(l.Addresses()) > 0
+	}) || slices.ContainsFunc(cfg.NetworkDHCPConfigs(), func(d config.NetworkDHCPConfig) bool { return counts(d.Name()) }) {
+		return 2
+	}
+	switch {
+	case !cfg.RunDefaultDHCPOperators():
+		return 0
+	case named:
+		return 1
+	}
+	return 2
 }
 
 // defaultGateway is one default route with a gateway in the main table. secret says that the card's name

@@ -3507,11 +3507,35 @@ says no card's name.
 | --- | --- | --- |
 | `eviction-limits` | a list of hard eviction limits is given that does not name each of the five that the kubelet has by default, and `mergeDefaultEvictionSettings` is not `true`; or the kubelet's `eviction-hard` argument is given without one of the five, an empty one too, whatever the merge says, because the argument replaces the merged list | "This list of eviction limits switches others off: nodefs.inodesFree. Add them, or set mergeDefaultEvictionSettings to true." The five and the merging were read in Kubernetes v1.38.0. Where the kubelet's image is of no v1.38 version it says "may switch". For the argument it says "may switch" too, and ends "Add them to the eviction-hard argument of the kubelet." Where the argument comes from a secret, what it names is not known, and no warning is given. |
 | `two-default-gateways` | two default gateways of one address family and one priority in the main table | "Two cards have a default gateway of the same priority (IPv4): eth0 and eth1. Only one is used. Take one away or give one another metric." |
+| `no-address` | the level of an address, below, is lower with the changes than today | At level 0: "No card that leads out of the machine gets an address of its own from these settings. If the machine gets none in another way, it leaves the network." At level 1: the same first sentence, then "Talos asks for one by itself only on cards that the settings do not name." |
 
 - The warnings read the configuration that the comparison shows as `would`,
   today's order of composition included. They read a secret as a made-up text, so a
-  secret key does not stop them. A warning does not say whether the machine's
-  settings of today give it too.
+  secret key does not stop them. `eviction-limits` and `two-default-gateways` do not
+  say whether the machine's settings of today give them too. `no-address` compares
+  `would` with today's configuration.
+- The level of an address is what Talos 1.14 and 1.15 do with a configuration:
+  - **2**: a card gets an address; or a BGP instance is configured, which can reach
+    an address that stands on no card that leads out; or Talos asks by itself and
+    the old interface list has no entry for a card that leads out.
+  - **1**: Talos asks for an address by itself, on the cards that the settings do
+    not name, and the old list has such an entry, an ignored one too.
+  - **0**: neither.
+- Talos asks by itself where no link document and no DHCP document is configured.
+  A card gets an address from an address of a link document, from an address or
+  `dhcp` of an entry of the old list and of its VLANs, and from a DHCP document. It
+  does not count where it is `lo`, a dummy or a WireGuard card, or where its link
+  document says `up: false` and no link alias is configured. A virtual address is no
+  card's own. An entry of the old list that is ignored adds nothing.
+- `no-address` reads the settings alone. It does not know an address from an IPv6
+  router advertisement, from the kernel's arguments or from the platform, so the
+  warned machine can stay reachable.
+- A card is counted as addressed, and the warning can be missing, where the
+  settings cannot say: a selector of the old list or a link alias that matches no
+  card, DHCP of the old list after an ignored entry of the same name, a VLAN on a
+  card that is down, and a member of a bond or bridge with an address of its own.
+  Where Talos still asks by itself and the old list has no entry, nothing says which
+  cards there are, and there is no warning.
 - `warnings` is `[]` where there is none. It is absent where nothing is compared,
   and where Talos does not load that configuration. With entries
   under `blocked`, the warnings are of what the comparison shows.

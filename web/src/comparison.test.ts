@@ -122,6 +122,13 @@ describe("warnings", () => {
     expect(t).toContain("Warning: A limit is off.");
   });
 
+  test("the warning about a machine's address is read whole", async () => {
+    const said = "No card that leads out of the machine gets an address of its own from these settings. " +
+      "Talos asks for one by itself only on cards that the settings do not name.";
+    const t = await one(answer("mch_w1", { warnings: [{ kind: "no-address", message: said }] }));
+    expect(t).toContain(`Warning: ${said}`);
+  });
+
   test("a long sentence is shown whole, so that what to do stays", async () => {
     const t = await one(answer("mch_w1", { warnings: [warning(`Cards ${"eth0, ".repeat(300)}eth1. Take one away.`)] }));
     expect(t).toContain("eth1. Take one away.");
