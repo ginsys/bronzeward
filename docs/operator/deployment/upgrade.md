@@ -87,6 +87,10 @@ API reads failed during the update and is not explained; none of 156 did during 
 The update between two published releases, from `v0.1.0-alpha.1` to `v0.1.0-alpha.2`, ran once, on a cluster in use
 with one replica: 18 page requests about 5 seconds apart, all answered `200`; the older server served for two minutes
 on the migrated database with no error in its log. That run says nothing about going back.
+On a throwaway cluster, without a gateway, `v0.1.0-alpha.2` was also updated to a build of `main` and taken back
+([record](../../design/research/20261224-kube-shape-rehearsal.md#the-update-to-the-next-release)). At each of the
+four replacements of the pod under load, one request on a connection held open to the old pod got no answer when
+that pod went: where it was a save, read again whether it was stored, and if not, save again.
 
 **With the Kubernetes manifests of `v0.1.0-alpha.1`, replacing the pods can fail a few requests** with `503`:
 a gateway still sends to a pod that is stopping. Later manifests let both containers wait 10 seconds before they
@@ -251,7 +255,9 @@ kubectl -n bronzeward logs -f job/bronzeward-check-library --pod-running-timeout
 
 The Job was validated against the Kubernetes schemas, made from both the plain manifests and the
 ResourceSet's. It ran once on a cluster in use, without the volumes the two programs do not use and without
-`ttlSecondsAfterFinished`: 22 seconds, `20 checked, 0 refused, 0 not checked`.
+`ttlSecondsAfterFinished`: 22 seconds, `20 checked, 0 refused, 0 not checked`. On a throwaway cluster it also named a
+text that only the new version refuses
+([record](../../design/research/20261224-kube-shape-rehearsal.md#the-update-to-the-next-release)).
 
 ### The update to the Talos v1.15 library
 
