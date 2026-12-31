@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"os"
 	"reflect"
 	"runtime"
 	"slices"
@@ -37,7 +38,13 @@ type nestedChange struct{ act, pointer, text string }
 
 // nestedSetting is the setting X on which the table runs, the shapes and typed rows that it runs there,
 // and what it counts: at least enough cases of each kind, and exactly emptyApart and notCompared.
+//
+// The full tables take about 25 minutes, more than the package's time bound leaves. So a normal run
+// takes one case in every part cases, spread over all shapes, and only looks for a wrong answer.
+// `mise run go-tables` runs all cases and checks the counts too: run it when internal/places or the
+// comparison changes. part shares no factor with the number of rows, so that no row drops out.
 type nestedSetting struct {
+	part                    int
 	document, at            string
 	kind                    machine.Type
 	text                    func(x string) string // a stored text with x at X, "" for none
@@ -73,7 +80,7 @@ func TestComparisonNested(t *testing.T) {
 			}
 		}
 	}
-	comparisonNested(t, nestedSetting{at: at, kind: machine.TypeWorker, shapes: shapes, rows: nestedRows(at),
+	comparisonNested(t, nestedSetting{part: 5, at: at, kind: machine.TypeWorker, shapes: shapes, rows: nestedRows(at),
 		text: func(x string) string {
 			if x == "" {
 				return ""
@@ -111,7 +118,7 @@ func TestComparisonNestedValue(t *testing.T) {
 			}
 		}
 	}
-	comparisonNested(t, nestedSetting{document: "KubeAuditPolicyConfig", at: at, kind: machine.TypeControlPlane,
+	comparisonNested(t, nestedSetting{part: 5, document: "KubeAuditPolicyConfig", at: at, kind: machine.TypeControlPlane,
 		shapes: shapes,
 		rows: append(nestedRows(at), nestedChange{"unset", at + "/other", ""},
 			nestedChange{"leave-out", at + "/other", ""}),
@@ -227,11 +234,14 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 	}
 	same := func(a, b any) bool { return emptyValue(a) && emptyValue(b) || reflect.DeepEqual(a, b) }
 
-	queue := make(chan nestedStored)
+	whole := os.Getenv("BW_FULL_TABLES") == "1"
+	var cases, taken int
+	queue := make(chan int)
 	var wg sync.WaitGroup
 	for range runtime.GOMAXPROCS(0) {
 		wg.Go(func() {
-			for p := range queue {
+			for index := range queue {
+				p, next := setting.shapes[index], index
 				var shape storedShape
 				shape.extra = text(p.own)
 				for _, f := range p.fragments {
@@ -297,6 +307,12 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 				orderedAt := stood.opened()
 
 				run := func(all, mine nestedChange, item *nestedItem) {
+					next++
+					count(&cases, 1)
+					if !whole && next%setting.part != 0 {
+						return
+					}
+					count(&taken, 1)
 					var waits []waitingRow
 					for _, r := range []struct {
 						id, place string
@@ -793,11 +809,22 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 			}
 		})
 	}
-	for _, s := range setting.shapes {
-		queue <- s
+	for i := range setting.shapes {
+		queue <- i
 	}
 	close(queue)
 	wg.Wait()
+	t.Logf("ran %d of %d cases", taken, cases)
+	for kind, all := range faults {
+		slices.Sort(all)
+		t.Errorf("%s: %d cases, the first:\n%s", kind, len(all), strings.Join(all[:min(5, len(all))], "\n"))
+	}
+	if !whole {
+		if counted == 0 || ordered == 0 || structural == 0 {
+			t.Errorf("the part compares nothing of a kind: %d, %d at today's order, %d with an item row", counted, ordered, structural)
+		}
+		return
+	}
 
 	t.Logf("compared %d, of those %d at a setting that today's order decides and %d with an item row; refused by the write or not storable %d, with a row that has no place %d; %d settings for would, %d for changed, %d refusals",
 		counted, ordered, structural, refusedByWrite, unplaced, decidedKeys, changedKeys, refusals)
@@ -819,10 +846,6 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 	// Every reason that the table accepts, with how often.
 	if !maps.Equal(notCompared, setting.notCompared) {
 		t.Errorf("not compared: %#v, want %#v", notCompared, setting.notCompared)
-	}
-	for kind, all := range faults {
-		slices.Sort(all)
-		t.Errorf("%s: %d cases, the first:\n%s", kind, len(all), strings.Join(all[:min(5, len(all))], "\n"))
 	}
 }
 

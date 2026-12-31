@@ -140,6 +140,7 @@ mise run dev-db                                    # a disposable development Po
 mise run dev-bao                                   # a disposable dev-mode OpenBao on http://127.0.0.1:11200, root token bw-dev-root-token
 mise run dev-down                                  # stop dev-db, dev-bao and dev-idp, which removes them and their data (shared by every worktree on the host; with BW_DEV_INSTANCE, only that instance's)
 mise run go-db                                     # the root module's tests against PostgreSQL and OpenBao (BW_TEST_PG_DSN and BW_TEST_BAO_ADDR/BW_TEST_BAO_TOKEN, else dev-db's and dev-bao's, those of BW_DEV_INSTANCE when set); a missing service fails
+mise run go-tables                                 # all cases of the comparison's tables (about 25 minutes): run it when internal/places or the comparison changes; `go test` takes a sample
 mise run dev-idp && mise run go-idp                # the sign-in self-test against a Zitadel test provider and dev-db's database (fixtures/README.md); mise run dev-idp-down removes the provider
 BW_DEV_INSTANCE=mine mise run dev-db               # instance "mine" of the same services, beside the default ones: see "Several instances on one host" below
 mise run build                                     # bin/bronzeward and the fixture issuer bin/oidc-fixture (bin/ is gitignored)
