@@ -64,14 +64,15 @@ var clusterLeaves = map[string]clusterLeaf{
 	"config attach": {args: "config attach {c} base --place all", says: "needs revision 65"},
 	"config detach": {args: "config detach {c} base --place all", says: "needs revision 65"},
 	// TestConfigCards and TestConfigCardWrites have the requests of these two.
-	"config cards":  {args: "config cards {c} --machine mch_w", says: "needs revision 67"},
-	"config card":   {args: "config card {c} eth0 --machine mch_w --no-address --dhcp on", says: "needs revision 67"},
-	"changes show":  {args: "changes show {c}", says: "needs revision 55"},
-	"changes undo":  {args: "changes undo {c} chg_a --base 1", says: "needs revision 55"},
-	"draft list":    {args: "draft list --cluster {c}", says: "drf_a", not: "drf_b"},
-	"draft create":  {args: "draft create --cluster {c} --title t", sends: `"cluster":"{a}"`},
-	"release list":  {args: "release list --cluster {c}", says: "rel_a", not: "rel_b"},
-	"version list":  {args: "version list --cluster {c}", sends: "/api/v1/clusters/{a}/versions"},
+	"config cards": {args: "config cards {c} --machine mch_w", says: "needs revision 67"},
+	"config card":  {args: "config card {c} eth0 --machine mch_w --no-address --dhcp on", says: "needs revision 67"},
+	"changes show": {args: "changes show {c}", says: "needs revision 55"},
+	"changes undo": {args: "changes undo {c} chg_a --base 1", says: "needs revision 55"},
+	"draft list":   {args: "draft list --cluster {c}", says: "drf_a", not: "drf_b"},
+	"draft create": {args: "draft create --cluster {c} --title t", sends: `"cluster":"{a}"`},
+	"release list": {args: "release list --cluster {c}", says: "rel_a", not: "rel_b"},
+	// The fake server serves an older API revision, which the command refuses first; TestVersionList has the request.
+	"version list":  {args: "version list --cluster {c}", says: "needs revision 68 or later"},
 	"proposal list": {args: "proposal list --cluster {c}", sends: "/api/v1/clusters/{a}/proposals"},
 	// proposal show and accept refuse here without a terminal, before any lookup: what they send is asserted by
 	// TestProposalClusterByNameAndIdentifier on a terminal.

@@ -375,8 +375,11 @@ func (e *env) machineShow(c *client.Client, id string) error {
 		}
 		tf(w, "Hardware\tnode ID %s\tSMBIOS UUID %s\n", deref(m.Hardware.TalosNodeId), deref(m.Hardware.SmbiosUuid))
 		tf(w, "Scope\t%s\n", m.ScopeState)
-		should, runs := versionLines(m)
-		tf(w, "Versions\tshould run %s, runs %s\n", should, runs)
+		// A server without the numbers leaves them out of its answer: "none" would be false.
+		if c.Revision >= versionsRevision {
+			should, runs := versionLines(m)
+			tf(w, "Versions\tshould run %s, runs %s\n", should, runs)
+		}
 		for _, s := range sentences(m, obs) {
 			fmt.Fprintln(w, s)
 		}
