@@ -2,12 +2,17 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"net/url"
 	"text/tabwriter"
 
 	"github.com/ginsys/bronzeward/internal/client"
 	"github.com/ginsys/bronzeward/internal/client/apitypes"
 )
+
+// versionsRevision is the API revision that serves the versions of a cluster and a machine's two
+// numbers. A server below it says nothing of either.
+const versionsRevision = 68
 
 // versionList prints the versions of a cluster, newest first (persistence-api.md §3.8). They are not
 // this client's version, which `version` alone prints.
@@ -21,6 +26,10 @@ func (e *env) versionList(args []string) error {
 		return usageError{errors.New("version list needs --cluster; nothing was read")}
 	}
 	at := func(c *client.Client) (string, url.Values, error) {
+		// Before the lookup: the route's 404 would read as a cluster that does not exist.
+		if c.Revision < versionsRevision {
+			return "", nil, usageError{fmt.Errorf("the server serves API revision %d; listing the versions of a cluster needs revision %d or later; nothing was read", c.Revision, versionsRevision)}
+		}
 		id, err := clusterID(c, cluster)
 		return "/clusters/" + url.PathEscape(id) + "/versions", url.Values{}, err
 	}
