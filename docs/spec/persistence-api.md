@@ -3486,12 +3486,13 @@ texts are put together, not by their place
 comparison computes a change there, save in one case. Where at one setting one
 text that reaches the machine, stored or with the changes, gives a value (a
 text, number or boolean, or a list with something in it) and another a block or
-a setting inside one, where today's order decides at, inside or around that
-setting, in the stored texts or in what the changes of items leave of them, and
-where a waiting row stands at, inside or around it, the machine is not compared
-(`todays-order`): `settings` holds only the settings that this order decides and
-a row meets, each with what is `stored` and the rows, with no `would` and no
-`changed`.
+a setting inside one (a leave-out or a delete gives neither), where today's order
+decides at, inside or around that setting, in the stored texts or in what the
+changes of items leave of them, and where a waiting row stands at, inside or
+around it, the machine is not compared (`todays-order`): `settings` holds only
+the settings that this order decides and a row meets, each with what is `stored`
+and the rows, with no `would` and no `changed`. Such a clash can stand only in a
+free map, as the kubelet's extra configuration or the audit policy.
 
 | Change | What the machine `would` get |
 | --- | --- |

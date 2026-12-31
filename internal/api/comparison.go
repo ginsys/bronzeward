@@ -717,7 +717,8 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 // clashes is whether, at one setting that today's order decides and a row meets, one of texts gives a
 // value and another a block or a setting inside one. A change there can take either, and what the other
 // gives would be lost with it, so such a machine is not compared (persistence-api.md, "A setting that
-// today's order still decides"). Nothing, a delete and an empty list are no value: many texts hold one.
+// today's order still decides"). Nothing and an empty list are no value: many texts hold one. A delete
+// gives neither a value nor a block, so what leaves out inside a value takes nothing.
 func clashes(at places.Machine, texts []placedText, open func(places.Key) bool, rows []waitingRow) (bool, error) {
 	values, blocks := map[places.Key]bool{}, map[places.Key]bool{}
 	for _, t := range texts {
@@ -728,11 +729,13 @@ func clashes(at places.Machine, texts []placedText, open func(places.Key) bool, 
 			return false, err
 		}
 		for _, s := range r.Lift().Settings {
+			if s.Winner.Deletes() {
+				continue
+			}
 			for b := range s.Key.Blocks() {
 				blocks[b] = true
 			}
 			switch {
-			case s.Winner.Deletes():
 			case s.Winner.Node.Kind == yaml.MappingNode:
 				blocks[s.Key] = true
 			case s.Winner.Empty() || s.Winner.Node.Tag == "!!null":
