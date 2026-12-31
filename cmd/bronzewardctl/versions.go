@@ -78,7 +78,8 @@ func (e *env) versionShow(args []string) error {
 		path := "/clusters/" + url.PathEscape(of) + "/versions"
 		release := ref
 		if numberErr == nil {
-			if release, err = releaseOfVersion(c, path, number); err != nil {
+			list := c.Context.Command("version list --cluster " + client.ShellWord(cluster))
+			if release, err = releaseOfVersion(c, path, number, list); err != nil {
 				return "", err
 			}
 		}
@@ -97,7 +98,7 @@ func (e *env) versionShow(args []string) error {
 }
 
 // releaseOfVersion reads the version list, newest first, until it holds the version of number.
-func releaseOfVersion(c *client.Client, path string, number int) (string, error) {
+func releaseOfVersion(c *client.Client, path string, number int, list string) (string, error) {
 	q := url.Values{"limit": {"200"}}
 	for {
 		r, err := c.Get(path + "?" + q.Encode())
@@ -115,7 +116,7 @@ func releaseOfVersion(c *client.Client, path string, number int) (string, error)
 		}
 		next := page[0].Next
 		if next == nil || *next == "" || len(page[0].Items) == 0 || page[0].Items[len(page[0].Items)-1].Number < number {
-			return "", usageError{fmt.Errorf("the cluster has no version %d; `version list` shows those it has", number)}
+			return "", usageError{fmt.Errorf("the cluster has no version %d; %s shows those it has", number, list)}
 		}
 		q.Set("cursor", *next)
 	}

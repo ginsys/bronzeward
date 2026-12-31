@@ -128,7 +128,7 @@ func TestVersionShowPrintsNoOwnText(t *testing.T) {
 // route's revision are each said plainly, the last before any lookup.
 func TestVersionShowRefusals(t *testing.T) {
 	for _, c := range []struct{ ref, want string }{
-		{"9", "no version 9"},
+		{"9", "no version 9; bronzewardctl --context 'lab' version list --cluster 'alpha' shows those it has"},
 		{"latest", "a version's number or its release"},
 		{"0", "a version's number or its release"},
 	} {
