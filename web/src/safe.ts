@@ -16,8 +16,10 @@ export const safeLines = (s: string): string => s.replace(new RegExp(`(?!\\r\\n|
 // reads U+FFFD in its place, and a text over 1000 code points is cut and says so (A8 rule 6). A sentence is the
 // thing a person must read, so it is never replaced by "(not shown)". For display only: a match on the text reads the raw one.
 const SENTENCE_MAX = 1000;
+// The same without the cut, for a sentence that ends with what to do.
+export const safeWhole = (s: string): string => s.replace(new RegExp(`[${UNSAFE}]`, "gu"), "�");
 export function safeSentence(s: string): string {
-  const shown = s.replace(new RegExp(`[${UNSAFE}]`, "gu"), "�");
+  const shown = safeWhole(s);
   const points = Array.from(shown);
   return points.length > SENTENCE_MAX ? `${points.slice(0, SENTENCE_MAX).join("")}${CUT_SENTENCE}` : shown;
 }

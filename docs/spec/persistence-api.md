@@ -3449,32 +3449,35 @@ all.
   attach a fragment that it brought, then undo the detach. Nothing else changes,
   and the clash stands under `blocked`.
 
-A warning refuses nothing. Each has a `kind`, a `message` that the page and the
-command show as it is, `standsToday`, the `settings` of the answer that it reads,
-and the waiting `changes` that touch one of them. A message holds names of cards
-and of eviction limits, and no other value of a setting.
+A warning refuses nothing. Each has a `kind` and a `message` that the page and the
+command show as it is. A message holds names of cards and of eviction limits, and
+no other value of a setting. Where a card's name comes from a secret, the message
+says no card's name.
 
 | `kind` | When | The message |
 | --- | --- | --- |
-| `eviction-limits` | a list of hard eviction limits is given that does not name each of the five that the kubelet has by default, and `mergeDefaultEvictionSettings` is not `true` | "This list of eviction limits switches others off: nodefs.inodesFree. Add them, or set mergeDefaultEvictionSettings to true." The five and the merging were read in Kubernetes v1.38.0. Where the kubelet's image is of no v1.38 version, or the list is its `eviction-hard` argument, it says "may switch" |
+| `eviction-limits` | a list of hard eviction limits is given that does not name each of the five that the kubelet has by default, and `mergeDefaultEvictionSettings` is not `true`; or the kubelet's `eviction-hard` argument is given without one of the five, an empty one too, whatever the merge says, because the argument replaces the merged list | "This list of eviction limits switches others off: nodefs.inodesFree. Add them, or set mergeDefaultEvictionSettings to true." The five and the merging were read in Kubernetes v1.38.0. Where the kubelet's image is of no v1.38 version it says "may switch". For the argument it says "may switch" too, and ends "Add them to the eviction-hard argument of the kubelet." |
 | `no-address` | no card of the result gets an address, and a card of today's configuration gets one | "No card gets an address from these settings: this machine would leave the network." |
 | `two-default-gateways` | two default gateways of one address family and one priority in the main table | "Two cards have a default gateway of the same priority (IPv4): eth0 and eth1. Only one is used. Take one away or give one another metric." |
 
 - The warnings read the two configurations that the comparison shows, today's
-  order of composition included. Where the settings of today warn the same, the
-  warning says `standsToday: true` and its message ends with "This is so today
-  already."
+  order of composition included. They read a secret as a made-up text, so a
+  secret key does not stop them. Where the settings of today warn the same, the
+  message ends with "This is so today already."
 - `warnings` is `[]` where there is none. It is absent where nothing is compared,
   and where Talos does not load one of the two configurations. With entries
-  under `blocked`, the warnings are of the rest: a blocked or refused setting is
-  in no result.
+  under `blocked`, the warnings are of what the comparison shows.
 - A gateway is counted where a link document or the old interface list writes a
   default route. Priority is Talos's: the metric, 1024 where none or 0 is
   written. A gateway that a DHCP server gives stands in no text, so it is not
-  counted.
-- A card gets an address where an address is written for it or DHCP is on for it,
-  which Talos also does by itself where no document configures a card. `lo`, a
-  dummy card, a WireGuard card and an ignored card do not count.
+  counted. A selector of the old list counts as one card: the texts do not say
+  how many cards it chooses. Two priorities that would read as the same sentence
+  give one warning.
+- A card gets an address where an address is written for it or DHCP is on for it.
+  `lo`, a dummy card, a WireGuard card and an ignored card do not count. Where no
+  document configures a card, Talos asks for DHCP by itself on the cards that no
+  text states; the texts do not say whether there is one, so no warning is given,
+  also where the old list states every card that the machine has.
 
 #### Who gets what
 

@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/siderolabs/talos/pkg/machinery/config"
+	"github.com/siderolabs/talos/pkg/machinery/config/configloader"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/ginsys/bronzeward/internal/ingest"
@@ -56,7 +58,15 @@ type Composed struct {
 	TwoForms []TwoForms
 
 	text Materialized // with the made-up text: never given out
+	by   *Preview
 }
+
+// Config is the composition as Talos loads it, with the made-up text in the place of each secret, where the
+// references of Text would not load. No text that it holds is given out where Hides says so.
+func (c Composed) Config() (config.Provider, error) { return configloader.NewFromBytes(c.text.bytes()) }
+
+// Hides reports whether s holds a made-up text.
+func (c Composed) Hides(s string) bool { return c.by.holds(s) }
 
 // Hostname is what the compiler decides about the name of a machine that gets this (§6 step 5a). Each
 // secret in it is text, so no secret boolean has a second value to try.
@@ -103,7 +113,7 @@ func (p *Preview) Compose(parts []Part) (out Composed, err error) {
 	if p.holds(string(out.Text.Documents()) + fmt.Sprint(out.TwoForms)) {
 		return Composed{}, errTakenApart
 	}
-	out.text = m
+	out.text, out.by = m, p
 	out.Digest, err = m.Digest()
 	return out, err
 }

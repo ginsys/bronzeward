@@ -246,6 +246,30 @@ func TestChangeCardRefusals(t *testing.T) {
 	}
 }
 
+// §3.7: the check of a card write reads a control plane, whose CA keys are references, as it reads a
+// worker.
+func TestChangeCardWithSecretKeys(t *testing.T) {
+	const version = "version: v1alpha1\nmachine:\n  type: "
+	for role, base := range map[string]*seededBase{
+		"worker": {document: version + "worker\n", embedded: "[]", references: []string{}},
+		"controlplane": {document: version + "controlplane\n  ca:\n    key: !bwref lab/machine-ca\ncluster:\n  ca:\n    key: !bwref lab/cluster-ca\n",
+			embedded: "[]", references: []string{"lab/machine-ca", "lab/cluster-ca"}},
+	} {
+		t.Run(role, func(t *testing.T) {
+			c := newChangeEnv(t, base)
+			c.imported("document", "h-importer")
+			// The other card's routes come from a fragment, so writing eth1 would move them behind its own.
+			c.attach("cards", "version: v1alpha1\nmachine:\n  env:\n    BW_PASS: !bwref frag\n---\n"+
+				link("eth0", "routes: [{gateway: 198.51.100.1}]\n")+"---\n"+link("eth1", "routes: [{gateway: 192.0.2.1}]\n"), "frag")
+			rec := c.post(c.human("h-importer"), cardBody(c.machine, "eth1", list("192.0.2.10/24"), list("192.0.2.1"), false))
+			t.Logf("POST changes\n  -> %d %s", rec.Code, rec.Body)
+			if p := wantProblem(t, rec, http.StatusUnprocessableEntity, "validation-failed"); p["detail"] != cardNotKept || c.rows() != 0 {
+				t.Errorf("%v, %d rows", p, c.rows())
+			}
+		})
+	}
+}
+
 // A library item that gives the card more than plain addresses and a plain gateway: the write is refused
 // and says so.
 func TestChangeCardOverLibraryRoutes(t *testing.T) {
