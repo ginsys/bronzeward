@@ -4256,7 +4256,9 @@ components:
         madeBy: {type: string, description: 'As in the list.'}
         places:
           type: array
-          description: 'The places `all`, `controlplane` and `worker`, each with its items in composition order.'
+          description: 'The places `all`, `controlplane` and `worker`. Read for one machine, the items of a place
+            stand in that machine''s composition order; an item stands twice where two machines compose two in
+            opposite order.'
           items: {$ref: '#/components/schemas/VersionPlace'}
         machines:
           type: array

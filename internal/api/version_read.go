@@ -111,7 +111,11 @@ func versionDetailOf(ctx context.Context, tx *sql.Tx, q *request, cluster, relea
 		return body, err
 	}
 
-	shared := []versionPlace{{"all", []versionPlaceItem{}}, {"controlplane", []versionPlaceItem{}}, {"worker", []versionPlaceItem{}}}
+	shared := []versionPlace{{Place: "all"}, {Place: "controlplane"}, {Place: "worker"}}
+	own := make([][][]versionItem, len(shared)) // by place, then by machine
+	for p := range own {
+		own[p] = make([][]versionItem, len(machines))
+	}
 	for i, m := range machines {
 		out := versionMachine{Machine: m.machine, Name: optional(m.name), Role: optional(m.role),
 			OwnText: texts.word(m.importBase), Attached: []versionItem{}}
@@ -132,24 +136,62 @@ func versionDetailOf(ctx context.Context, tx *sql.Tx, q *request, cluster, relea
 				out.Attached = append(out.Attached, c.versionItem)
 				continue
 			}
-			same := func(item versionPlaceItem) bool {
-				return item.Revision == c.Revision && equalProfile(item.Profile, c.Profile)
-			}
-			j := slices.IndexFunc(shared[p].Items, same)
-			if j < 0 {
-				j = len(shared[p].Items)
-				shared[p].Items = append(shared[p].Items, versionPlaceItem{versionItem: c.versionItem, Machines: []string{}})
-			}
-			shared[p].Items[j].Machines = append(shared[p].Items[j].Machines, m.machine)
+			own[p][i] = append(own[p][i], c.versionItem)
 		}
 		body.Machines = append(body.Machines, out)
+	}
+	for p := range shared {
+		shared[p].Items = mergeOrders(machines, own[p])
 	}
 	body.Places = shared
 	return body, nil
 }
 
-func equalProfile(a, b *string) bool {
-	return (a == nil) == (b == nil) && (a == nil || *a == *b)
+// same is true for one revision brought the same way.
+func (a versionItem) same(b versionItem) bool {
+	return a.Revision == b.Revision && (a.Profile == nil) == (b.Profile == nil) &&
+		(a.Profile == nil || *a.Profile == *b.Profile)
+}
+
+// mergeOrders is one list of a place's items from own, each machine's items in composition order:
+// read for one machine, the list keeps that order. An item stands twice only where two machines order
+// two items in opposite ways.
+func mergeOrders(machines []snapshotMachine, own [][]versionItem) []versionPlaceItem {
+	out := []versionPlaceItem{}
+	// waits is true while a machine has another item before c.
+	waits := func(c versionItem) bool {
+		return slices.ContainsFunc(own, func(s []versionItem) bool {
+			return len(s) > 0 && !c.same(s[0]) && slices.ContainsFunc(s, c.same)
+		})
+	}
+	for {
+		// The next item is one that no machine waits with; where all wait, the orders disagree and
+		// the first machine's goes.
+		next := -1
+		for i, s := range own {
+			if len(s) == 0 {
+				continue
+			}
+			if !waits(s[0]) {
+				next = i
+				break
+			}
+			if next < 0 {
+				next = i
+			}
+		}
+		if next < 0 {
+			return out
+		}
+		item := versionPlaceItem{versionItem: own[next][0], Machines: []string{}}
+		for i, s := range own {
+			if len(s) > 0 && item.same(s[0]) {
+				item.Machines = append(item.Machines, machines[i].machine)
+				own[i] = s[1:]
+			}
+		}
+		out = append(out, item)
+	}
 }
 
 type composedItem struct {
