@@ -113,6 +113,33 @@ const one = async (a: Comparison, items = [change("chg_1")]) => {
   return entry("w1").textContent!;
 };
 
+const warning = (message: string) => ({ kind: "no-address", message, standsToday: false, settings: [], changes: [] });
+
+describe("warnings", () => {
+  test("the server's sentence is shown, and the machine's line counts it", async () => {
+    const t = await one(answer("mch_w1", { settings: [takes], warnings: [warning("No card gets an address.")] }));
+    expect(summaries()).toEqual(["w1 1 setting changes · 1 warning"]);
+    expect(t).toContain("Warning: No card gets an address.");
+  });
+
+  test("two are counted, also where no change reaches the machine", async () => {
+    await one(answer("mch_w1", { changes: [{ id: "chg_1", revision: 7, reaches: false }], warnings: [warning("a."), warning("b.")] }));
+    expect(summaries()).toEqual(["w1 No waiting change reaches it · 2 warnings"]);
+  });
+
+  test("a machine with a warning opens by itself", async () => {
+    serve([change("chg_1")], [mch("mch_w1", "w1")], { mch_w1: answer("mch_w1", { warnings: [warning("a.")] }) });
+    await mount();
+    expect(entry("w1").open).toBe(true);
+  });
+
+  test("none, and nothing is said of them", async () => {
+    const t = await one(answer("mch_w1", { warnings: [] }));
+    expect(summaries()).toEqual(["w1 Nothing changes"]);
+    expect(t).not.toContain("Warning");
+  });
+});
+
 describe("one machine", () => {
   test("a setting that changes shows today's value and its source, the new one and what it beats", async () => {
     const t = await one(answer("mch_w1", { settings: [takes] }));

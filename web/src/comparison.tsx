@@ -71,9 +71,10 @@ function Section({ cluster, changes, machines, placeOf, read, readAgain }: Props
   const [settled, setSettled] = useState(false);
   if (!settled) {
     const unread = state.findIndex((m) => m.body === undefined);
-    // The first machine that the changes are known to do something to; once all are read, else the first with something
-    // else to read.
-    const first = state.slice(0, unread < 0 ? state.length : unread).find((m) => m.answer !== undefined && acts(m.answer))
+    // The first machine that the changes are known to do something to, or that has a warning; once all are read, else the
+    // first with something else to read.
+    const first = state.slice(0, unread < 0 ? state.length : unread)
+      .find((m) => m.answer !== undefined && (acts(m.answer) || (m.answer.warnings?.length ?? 0) > 0))
       ?? (unread < 0 ? state.find((m) => m.answer !== undefined && unsure(m.answer)) : undefined);
     if (first !== undefined) {
       setSettled(true);
@@ -130,6 +131,7 @@ function One({ cluster, answer: a, changes, placeOf }: { cluster: string; answer
       <ReleaseSaid release={a.release} />
       {a.machine.role === null && a.changes.some((c) => !c.reaches) && <p>{NO_ROLE}</p>}
       {a.withheld && <p>You may not read this machine's own settings, so it is not compared for you.</p>}
+      {(a.warnings ?? []).map((w, i) => <Status key={i}>Warning: {safeSentence(w.message)}</Status>)}
       {(a.blocked ?? []).map((b, i) => {
         const named = b.change === undefined ? undefined : change(b.change);
         // A change that does not fit and is named says the whole of it: the server's message would say it twice more.

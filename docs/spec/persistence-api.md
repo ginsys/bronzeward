@@ -3052,16 +3052,17 @@ release reads it, and today's drafts work as before. Step 4 saves the list as a
 version and takes a typed secret; [§3.8](#38-versions-decided-not-built), not
 built, says what then changes here.
 
-**What is built** (API revision 65): the table, the list, Undo, the write of a
+**What is built** (API revision 66): the table, the list, Undo, the write of a
 `set`, `unset` or `leave-out` of a setting, the write of the
 [address of one network card](#the-address-of-a-network-card) at a machine,
 `attach` and `detach` of a fragment, and the [comparison](#the-comparison) of the
-stored cluster with the cluster that has the waiting changes. `attach` and
+stored cluster with the cluster that has the waiting changes, with its
+`warnings`. `attach` and
 `detach` of a `profile`, DHCP for a card at another place than a machine, and a
 change by its path in a document that configures a network card (or in
 `machine.network.interfaces`, or an `unset` or `leave-out` of the whole
 `machine.network`) answer `422 validation-failed`, `rule: not-built`. Of the
-comparison, what the machine `runs`, `published`, `warnings` and `configuration`
+comparison, what the machine `runs`, `published` and `configuration`
 are not built, and Talos is not asked about the result, so `blocked` holds no
 refusal of Talos. Of the [rules for typed values](#rules-for-typed-values),
 those of one card's address are built. The web client and the command line write,
@@ -3358,7 +3359,7 @@ all.
 | `published` | every setting in which the stored cluster, without the rows, differs from what the machine `runs`, whatever `sameTexts` says: "published, not on this machine yet" |
 | `blocked` | "Cannot be saved": what Talos refuses in the result and not in the stored cluster, what the place rules refuse (`kind` `place`), and each stored row that the write would no longer take (`does-not-fit`), with its `settings`, its `change` and a `message` that holds no value |
 | `refused` | what a publication refuses in the machine's selections, as §3.1.2 gives it |
-| `warnings` | the table below |
+| `warnings` | what the result would do that a person may not expect: the table below |
 | `configuration` | what the machine would get, as YAML, secrets as their names |
 
 - Where a row that reaches the machine stands at, around or inside a setting that
@@ -3448,11 +3449,32 @@ all.
   attach a fragment that it brought, then undo the detach. Nothing else changes,
   and the clash stands under `blocked`.
 
-| Warning | When | The page says |
+A warning refuses nothing. Each has a `kind`, a `message` that the page and the
+command show as it is, `standsToday`, the `settings` of the answer that it reads,
+and the waiting `changes` that touch one of them. A message holds names of cards
+and of eviction limits, and no other value of a setting.
+
+| `kind` | When | The message |
 | --- | --- | --- |
-| eviction limits | hard limits are given, fewer than the five that the kubelet has by default, and `mergeDefaultEvictionSettings` is not `true` | "These limits are switched off: …". This was read in Kubernetes v1.38.0. For a cluster at another version it says "may be switched off" |
-| no address | no card of the result gets an address | "No card gets an address: this machine would leave the network." |
-| two gateways | two default gateways of one priority | Talos's own warning: only one is used |
+| `eviction-limits` | a list of hard eviction limits is given that does not name each of the five that the kubelet has by default, and `mergeDefaultEvictionSettings` is not `true` | "This list of eviction limits switches others off: nodefs.inodesFree. Add them, or set mergeDefaultEvictionSettings to true." The five and the merging were read in Kubernetes v1.38.0. Where the kubelet's image is of no v1.38 version, or the list is its `eviction-hard` argument, it says "may switch" |
+| `no-address` | no card of the result gets an address, and a card of today's configuration gets one | "No card gets an address from these settings: this machine would leave the network." |
+| `two-default-gateways` | two default gateways of one address family and one priority in the main table | "Two cards have a default gateway of the same priority (IPv4): eth0 and eth1. Only one is used. Take one away or give one another metric." |
+
+- The warnings read the two configurations that the comparison shows, today's
+  order of composition included. Where the settings of today warn the same, the
+  warning says `standsToday: true` and its message ends with "This is so today
+  already."
+- `warnings` is `[]` where there is none. It is absent where nothing is compared,
+  and where Talos does not load one of the two configurations. With entries
+  under `blocked`, the warnings are of the rest: a blocked or refused setting is
+  in no result.
+- A gateway is counted where a link document or the old interface list writes a
+  default route. Priority is Talos's: the metric, 1024 where none or 0 is
+  written. A gateway that a DHCP server gives stands in no text, so it is not
+  counted.
+- A card gets an address where an address is written for it or DHCP is on for it,
+  which Talos also does by itself where no document configures a card. `lo`, a
+  dummy card, a WireGuard card and an ignored card do not count.
 
 #### Who gets what
 
@@ -3482,7 +3504,7 @@ reads the value.
 - The list, the write of a `set` and Undo are API revision 55, the write of
   `unset` and `leave-out` is API revision 58, the comparison is API revision 62,
   the address of a card is API revision 64, `attach` and `detach` of a fragment
-  API revision 65 (§9.1). The list shows a
+  API revision 65, the comparison's `warnings` are API revision 66 (§9.1). The list shows a
   machine's value under the same test as the read of its import base (§3.2.1).
 
 #### Tests the contract requires
@@ -5532,6 +5554,7 @@ API revisions:
 | 63 | A bound on what stands before the entries of a text (compilation §2.3 step 2, [ginsys/bronzeward#1774](https://github.com/ginsys/bronzeward/issues/1774)): a text in which the paths of the keys and list items, with the indentation of the further lines, come to more than 4 MiB, with aliases or without, is refused `text-too-large`, and so is a value of a change that is over the bound (§3.7); where it is already stored the reads and writes of §3.1.2 say so; no client minimum moves |
 | 64 | The address of a network card as one change (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `POST /clusters/{id}/changes` takes `card`, `addresses`, `gateways` and `dhcp` at one machine, with the rules `card-one-machine`, `network-address`, `broadcast-address`, `loopback-address`, `gateway-without-address` and `gateway-twice`; the list gives the three for a card's row to a caller who may read them, and the comparison compares it. A client of an earlier revision is unaffected: it sends no `card`, and reads a card's row as one without a value. No client minimum moves |
 | 65 | Attach and detach of a fragment as a change that waits (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `POST /clusters/{id}/changes` takes `fragment` and, with `attach`, `revision`, with the refusals `revision-not-current` and `comes-with-profile`; a row of the list and the answer to a write carry `itemName` and, for `attach`, `itemRevisionNumber`, and the comparison compares it. A client of an earlier revision is unaffected: it writes no such row, and reads one as a change with no value. No client minimum moves |
+| 66 | Warnings of the comparison (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `GET /clusters/{id}/changes/comparison` answers `warnings` where it compares, to a caller who reads the machine's own settings. A client of an earlier revision ignores the member. No client minimum moves |
 
 ### 9.2 Resources and routes
 

@@ -295,6 +295,9 @@ func TestComparisonWithheld(t *testing.T) {
 		if !b.Withheld || b.Compared != nil || b.Blocked != nil || b.Refused != nil || b.Reason != "" || b.Release == nil || len(b.Changes) != 3 {
 			t.Errorf("a viewer reads %s", raw)
 		}
+		if strings.Contains(raw, "warnings") {
+			t.Errorf("a viewer reads warnings or their number: %s", raw)
+		}
 		var got []string
 		for _, s := range b.Settings {
 			got = append(got, fmt.Sprintf("%s %s %d", s.Document, s.Pointer, len(s.Changes)))

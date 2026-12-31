@@ -264,9 +264,21 @@ func (v changesView) table(reach []string, one bool, revision int) error {
 	return errors.Join(failed, moved)
 }
 
-// comparisonLine is the one line of a machine. It reads "Nothing changes" only where the answer compared and found no
-// difference.
+// comparisonLine is the one line of a machine, with the number of its warnings.
 func comparisonLine(a apitypes.Comparison) string {
+	switch n := len(listed(a.Warnings)); n {
+	case 0:
+		return changesLine(a)
+	case 1:
+		return strings.TrimSuffix(changesLine(a), ".") + ". 1 warning."
+	default:
+		return strings.TrimSuffix(changesLine(a), ".") + fmt.Sprintf(". %d warnings.", n)
+	}
+}
+
+// changesLine says what the changes do to a machine. It reads "Nothing changes" only where the answer compared and
+// found no difference.
+func changesLine(a apitypes.Comparison) string {
 	const noneReaches, noRole = "No waiting change reaches it.", "Its role is not recorded"
 	withheld := a.Withheld != nil && *a.Withheld
 	unread := ""
@@ -369,6 +381,9 @@ func (v changesView) detail(a apitypes.Comparison) error {
 	}
 	if a.Withheld != nil && *a.Withheld {
 		t.say("%s", withheldSays)
+	}
+	for _, w := range listed(a.Warnings) {
+		t.say("Warning: %s", w.Message)
 	}
 	row := func(id string) *apitypes.ChangeBody {
 		if i := slices.IndexFunc(v.rows, func(r apitypes.ChangeBody) bool { return r.Id == id }); i >= 0 {
