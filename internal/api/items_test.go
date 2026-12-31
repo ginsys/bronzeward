@@ -256,16 +256,16 @@ func TestItemRefusals(t *testing.T) {
 		{"a shared revision in another layer", author, attach("all", moved), 422, ""},
 		{"a shared revision with a secret", author, attach("all", referencing), 422, "library-reference"},
 		{"a base where no row is", author, attach("all", shared, 7), 409, "stale-base"},
-		// not-built answers after not-found.
 		{"an unknown profile", author, detachProfile(id.New(id.Profile)), 404, ""},
 		{"another cluster's profile", author, detachProfile(foreign), 404, ""},
 		{"an unknown profile revision", author, attachProfile(id.New(id.ProfileRevision)), 404, ""},
-		{"a profile's detach", author, detachProfile(profile), 422, "not-built"},
-		{"a profile's attach", author, attachProfile(prv), 422, "not-built"},
 	} {
 		e.refused(tc.name, tc.token, tc.body, tc.status, tc.rule)
 	}
 	// The controls: a removed item can be detached, and the current revisions attached.
+	e.stored(detachProfile(profile))
+	e.stored(attachProfile(prv))
+	e.empty()
 	e.stored(detaches("worker", removed))
 	row := e.stored(attach("all", shared))
 	e.refused("the row not seen", author, attach("all", shared), 409, "stale-base")
