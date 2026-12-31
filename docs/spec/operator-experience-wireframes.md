@@ -96,14 +96,17 @@ item 2).
 
 ```text
 Machines                          Cluster: all ▾   State: all ▾   [Add machine] [Enter a cluster by hand]  (warden, human)
-+------------+----------------+-------------+--------------------------+--------------------------+----------------------------------------+
-| Machine    | Endpoint       | Desired     | Applied (source)         | Observed                 | State                                  |
-+------------+----------------+-------------+--------------------------+--------------------------+----------------------------------------+
-| mch_k2p…7x | 10.5.0.2:50000 | rel_fgqv…   | rel_fgqv… (operation)    | = applied, 2 min ago     | (•) Last read matched what was applied |
-| mch_tqhc…35| 10.5.0.3:50000 | rel_fgqv…   | rel_p4nx… (adoption)     | = applied, 1 min ago     | (•) Release not applied yet            |
-| mch_w4ze…n3| 10.5.0.4:50000 | rel_fgqv…   | rel_fgqv… (operation)    | no match, 5 min ago      | (•) Changed on the machine (•) Frozen  |
-| mch_b3c…aa | 10.5.0.5:50000 | none        | none                     | —                        | (•) Not adopted yet                    |
-+------------+----------------+-------------+--------------------------+--------------------------+----------------------------------------+
+[All 4] [1 changed on the machine] [1 release not applied yet] [1 not imported] [1 up to date]
++------------+----------------+-------------+--------------------------+-------------------------------------------+-----------------------------+
+| Machine    | Endpoint       | Desired     | Applied (source)         | Observed                                  | State                       |
++------------+----------------+-------------+--------------------------+-------------------------------------------+-----------------------------+
+| mch_k2p…7x | 10.5.0.2:50000 | rel_fgqv…   | rel_fgqv… (operation)    | = applied, 2 min ago                      | (•) Up to date              |
+| mch_tqhc…35| 10.5.0.3:50000 | rel_fgqv…   | rel_p4nx… (adoption)     | = applied, 1 min ago                      | (•) Release not applied yet |
+| mch_w4ze…n3| 10.5.0.4:50000 | rel_fgqv…   | rel_fgqv… (operation)    | differs from the release applied, 5 min ago | (•) Changed on the machine  |
+|            |                |             |                          |                                           | Decide on the change        |
+|            |                |             |                          |                                           | (•) Frozen                  |
+| mch_b3c…aa | 10.5.0.5:50000 | none        | none                     | —                                         | (•) Not imported            |
++------------+----------------+-------------+--------------------------+-------------------------------------------+-----------------------------+
 The server filters by cluster; the browser filters by state over all pages (gap G9). Showing 4 of 4. Health is not checked.
 ```
 

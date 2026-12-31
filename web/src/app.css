@@ -180,6 +180,11 @@ tbody th[scope="rowgroup"] { background-color: var(--muted); font-size: 0.8125re
 /* The page Changes: one heading row per place, apart from the rows above it. A machine's name keeps its own letters. */
 tbody tr.place th { background-color: var(--muted); border-top: 2px solid var(--border); color: var(--foreground); font-size: 1rem; font-weight: bold; letter-spacing: normal; text-transform: none; }
 .panel > .chips + p.muted { margin-block: 0 var(--s3); }
+/* The Machines list's state: two lines of a set width, there before the position is read, so no row moves. */
+.machine-state { min-inline-size: 15rem; }
+.machine-state > div { min-block-size: 1.6rem; }
+.machine-state > small { display: block; }
+.chips > .muted { align-self: center; }
 .panel > .scroll table { font-size: 0.9375rem; }
 dd > small { display: block; color: var(--muted-foreground); }
 

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import { type Dropped, type Listed, type Load, More, type Reads, ReadsProvider, readPages, RESTARTED, settledRead, settleKept, settling, usePending } from "./list.tsx";
 import type { ReadResult } from "./request.ts";
-import { badges, type Machine, observed } from "./machines.tsx";
+import { facts, type Machine, observed } from "./machines.tsx";
 
 // A client over a list of answers, recording each path read.
 function client(answers: ReadResult<unknown>[]) {
@@ -142,26 +142,28 @@ const machine = (over: Partial<Machine>): Machine => ({
   observed: { observation: "obs_a", at: "2026-10-26T09:46:00Z", release: "rel_new" }, frozen: false, scopeState: "normal", openDrift: null, ...over,
 });
 
-describe("W2 badges and the observed column", () => {
+describe("W2 state filter and the observed column", () => {
   test("each state from the list's fields", () => {
-    expect(badges(machine({}))).toEqual(["Last read matched what was applied"]);
-    expect(badges(machine({ pendingConvergence: true, desired: "rel_next" }))).toEqual(["Release not applied yet"]);
-    expect(badges(machine({ pendingConvergence: true, formOnly: true, desired: "rel_next" }))).toEqual(["Release not applied yet", "Differs in form only (comments and encoding)"]);
-    expect(badges(machine({ openDrift: { revision: 1, observation: "obs_k", lastObservation: "obs_m", lateLanding: null }, frozen: true }))).toEqual(["Changed on the machine", "Frozen"]);
-    expect(badges(machine({ desired: null, applied: null, observed: null }))).toEqual(["Not adopted yet"]);
+    expect(facts(machine({}))).toEqual(["Last read matched what was applied"]);
+    expect(facts(machine({ pendingConvergence: true, desired: "rel_next" }))).toEqual(["Release not applied yet"]);
+    expect(facts(machine({ openDrift: { revision: 1, observation: "obs_k", lastObservation: "obs_m", lateLanding: null }, frozen: true }))).toEqual(["Changed on the machine", "Frozen"]);
+    expect(facts(machine({ desired: null, applied: null, observed: null }))).toEqual(["Not adopted yet"]);
   });
 
   test("openDrift is the only authority for drift: an observation equal to Desired with drift open is no match of Applied", () => {
     const m = machine({ desired: "rel_next", observed: { observation: "obs_b", at: "2026-10-26T09:46:00Z", release: "rel_next" }, openDrift: { revision: 2, observation: "obs_b", lastObservation: "obs_b", lateLanding: null } });
-    expect(badges(m)).toEqual(["Changed on the machine"]);
+    expect(facts(m)).toEqual(["Changed on the machine"]);
     expect(observed(m, NOW)).toBe("= desired, 2 d ago");
     // A read that matched neither, without drift open, is not drift and not a match.
-    expect(badges(machine({ observed: { observation: "obs_c", at: "2026-10-26T09:46:00Z", release: null } }))).toEqual([]);
+    expect(facts(machine({ observed: { observation: "obs_c", at: "2026-10-26T09:46:00Z", release: null } }))).toEqual([]);
   });
 
   test("observed names what the read matched, or none", () => {
     expect(observed(machine({}), NOW)).toBe("= applied, 2 d ago");
-    expect(observed(machine({ observed: { observation: "obs_c", at: "2026-10-26T09:46:00Z", release: null } }), NOW)).toBe("no match, 2 d ago");
+    const unmatched = { observation: "obs_c", at: "2026-10-26T09:46:00Z", release: null };
+    expect(observed(machine({ observed: unmatched }), NOW)).toBe("differs from the release applied, 2 d ago");
+    expect(observed(machine({ observed: unmatched, applied: null }), NOW)).toBe("differs from the release desired, 2 d ago");
+    expect(observed(machine({ observed: unmatched, applied: null, desired: null }), NOW)).toBe("nothing to compare with, 2 d ago");
     expect(observed(machine({ observed: null }), NOW)).toBe("none");
   });
 

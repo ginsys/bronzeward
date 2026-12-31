@@ -1,10 +1,14 @@
 // The machine list (wireframe W2). The server filters machines
-// by cluster; the browser filters them by state over all pages (G9). A machine is shown by its name
+// by cluster; the browser filters them by state over all pages (G9). A row's state and the counts above
+// the list are cluster-state.ts's, from each machine's position. A machine is shown by its name
 // where the body carries one and it passes the grammar, else by its address, else as an unnamed machine;
 // its identifier is the link's title (G8, client contracts A9).
 
+import { useState } from "react";
 import type { components } from "./api/v1";
 import { adoptedPending } from "./adoption.ts";
+import { StateBadge, StateChips, usePositionRound } from "./cluster-page.tsx";
+import { badgeOf, chips, rowStep, type Seen } from "./cluster-state.ts";
 import { AddClusterAction, RecordMachineAction } from "./forms.tsx";
 import { MACHINE_NAME } from "./machine-name.ts";
 import { OnboardClusterAction } from "./onboard.tsx";
@@ -19,7 +23,7 @@ export type Machine = components["schemas"]["MachineBody"];
 export type Cluster = components["schemas"]["ClusterBody"];
 type Draft = components["schemas"]["DraftBody"];
 
-// The state filter's values, each a badge text.
+// The state filter's values, each a fact about a machine.
 export const STATES = [
   ["drifted", CHANGED_ON_THE_MACHINE],
   ["frozen", "Frozen"],
@@ -28,15 +32,15 @@ export const STATES = [
   ["not-handed-over", NOT_MANAGED_YET],
 ] as const;
 
-// A machine's badges, from the list's fields alone: openDrift is the only authority for drift, and a
-// match is never health (journeys §2.4).
-export function badges(m: Machine): string[] {
+// The filter's facts that hold for a machine, from the list's fields alone: openDrift is the only authority for drift,
+// and a match is never health (journeys §2.4). These filter the list and are not the state a row shows: that is
+// cluster-state.ts's, from the machine's position, so a row under one filter can show another state.
+export function facts(m: Machine): string[] {
   const out: string[] = [];
   if (m.openDrift !== null) out.push(CHANGED_ON_THE_MACHINE);
   if (m.frozen) out.push("Frozen");
   // An adopted machine's release is not one that waits to be applied, so it is outside that filter.
-  if (m.pendingConvergence) out.push(adoptedPending(m) ? "Adopted" : RELEASE_NOT_APPLIED_YET);
-  if (m.formOnly) out.push(DIFFERS_IN_FORM_ONLY);
+  if (m.pendingConvergence && !adoptedPending(m)) out.push(RELEASE_NOT_APPLIED_YET);
   if (m.desired === null && m.applied === null) out.push(NOT_MANAGED_YET);
   else if (m.openDrift === null && !m.pendingConvergence && m.applied !== null && m.observed?.release === m.applied.release) out.push(LAST_READ_MATCHED);
   return out;
@@ -60,7 +64,8 @@ export function observed(m: Machine, now: number): string {
   const o = m.observed;
   if (o === null) return "none";
   const to = o.release ?? undefined;
-  const what = to !== undefined && to === m.applied?.release ? "= applied" : to !== undefined && to === m.desired ? "= desired" : "no match";
+  const what = to !== undefined && to === m.applied?.release ? "= applied" : to !== undefined && to === m.desired ? "= desired"
+    : m.applied !== null ? "differs from the release applied" : m.desired !== null ? "differs from the release desired" : "nothing to compare with";
   return `${what}, ${age(o.at, now)}`;
 }
 
@@ -185,6 +190,25 @@ export function Filter({ label, value, options, onChange }: { label: string; val
   );
 }
 
+// A row's state: the cluster page's badge of the same position, and for a changed machine the way to its decision. A
+// freeze that the badge does not name, and a difference in form only, stand beside it. The box keeps its size while the
+// position is read (`app.css`), so no row moves when the answer comes.
+function RowState({ m, reading, seen }: { m: Machine; reading: boolean; seen: Seen }) {
+  const state = badgeOf(seen);
+  const step = state.key === "drift" ? rowStep(seen) : undefined;
+  const frozen = m.frozen && state.key !== "frozen";
+  return (
+    <div className="machine-state">
+      <div>{reading ? "Reading state" : <StateBadge of={state} />}</div>
+      <div>
+        {step?.to !== undefined && <><Ref to={step.to}>{step.text}</Ref>{" "}</>}
+        {frozen && <StateBadge of={{ word: "Frozen", tone: "grey" }} />}
+      </div>
+      {m.formOnly && <small className="muted">{DIFFERS_IN_FORM_ONLY}</small>}
+    </div>
+  );
+}
+
 export function Machines({ query, go }: { query: string; go: (to: string) => void }) {
   const q = new URLSearchParams(query);
   const cluster = q.get("cluster") ?? "";
@@ -197,19 +221,29 @@ export function Machines({ query, go }: { query: string; go: (to: string) => voi
   // says "all" over a filtered list.
   if (cluster !== "" && !options.some(([id]) => id === cluster)) options.push([cluster, `a cluster ${NAME_NOT_READ}`]);
   let body = usePending(list, "machines");
+  const matching = list.kind === "ok" ? list.data.items.filter((m) => state === undefined || facts(m).includes(state[1])) : undefined;
+  // One position read for each machine of the list in hand that the filter shows, all sent at once (console pages §5.4).
+  // Until a round is complete the earlier answers stand; a machine with none yet says it is being read.
+  const positions = usePositionRound(matching?.map((m) => m.id)) ?? {};
+  const [picked, setPicked] = useState<string>();
   const filter = (k: string, v: string) => {
     if (v === "") q.delete(k);
     else q.set(k, v);
     go(q.size > 0 ? `/machines?${q}` : "/machines");
   };
-  if (list.kind === "ok") {
+  if (list.kind === "ok" && matching !== undefined) {
     const now = Date.now();
-    const shown = list.data.items.filter((m) => state === undefined || badges(m).includes(state[1]));
     const shared = sharedAddresses(list.data.items);
-    body = shown.length === 0 && more === undefined
+    // Counted once every row has its answer; until then a picked count filters nothing.
+    const counted = matching.every((m) => m.id in positions) ? chips({ positions: matching.map((m) => positions[m.id]) }) : [];
+    const on = counted.some((c) => c.key === picked) ? picked : undefined;
+    const shown = on === undefined ? matching : matching.filter((m) => badgeOf(positions[m.id]).key === on);
+    body = matching.length === 0 && more === undefined
       ? <EmptyList list={list.data} text={cluster === "" && state === undefined ? "No machines recorded yet." : "No machine matches this filter."} />
       : (
         <>
+          <StateChips all={more === undefined ? `All ${matching.length}` : `${matching.length} shown, more below`} counted={counted} on={on} pick={setPicked}
+            {...(more !== undefined && { note: "Counts are of the shown rows." })} />
           <Scroll label="Machines">
             <Head cols={["Machine", "Endpoint", "Node", "Desired", "Applied (source)", "Observed", "State"]} />
             <tbody>
@@ -221,7 +255,7 @@ export function Machines({ query, go }: { query: string; go: (to: string) => voi
                   <td>{release(m.desired)}</td>
                   <td>{m.applied === null ? "none" : <>{release(m.applied.release)} ({safeWord(m.applied.source)})</>}</td>
                   <td title={m.observed?.at}>{observed(m, now)}</td>
-                  <td>{badges(m).join(", ")}</td>
+                  <td><RowState m={m} reading={!(m.id in positions)} seen={positions[m.id]} /></td>
                 </tr>
               ))}
             </tbody>

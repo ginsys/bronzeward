@@ -1,0 +1,149 @@
+// @vitest-environment happy-dom
+// The cluster's page and the Machines page say the same of a machine (ginsys/bronzeward#1832): one served machine
+// and position, drawn on both, gives one word in one colour, for every state the pages know.
+
+import { act, createElement as h, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { ClusterItem } from "./cluster-page.tsx";
+import { badgeOf, KINDS } from "./cluster-state.ts";
+import { driftPath } from "./plan.tsx";
+import { WritesProvider } from "./forms.tsx";
+import { type Reads, ReadsProvider } from "./list.tsx";
+import { Machines } from "./machines.tsx";
+import type { Position } from "./nextstep.tsx";
+import { type Role, ShellContext } from "./shell.tsx";
+import { Writes } from "./write.ts";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const CL = "cl_a";
+const MCH = "mch_b";
+const cluster = { id: CL, name: "office", endpoint: "https://192.0.2.1:6443", contract: "v1.14", talosClusterId: "tcid-office" };
+const machine = {
+  id: MCH, cluster: CL, name: "ash", role: "worker", hardware: { smbiosUuid: null, talosNodeId: "node-a", serial: null }, platform: "metal",
+  talosEndpoint: "192.0.2.11:50000", desired: null, applied: null, pendingConvergence: false, formOnly: false, observed: null, frozen: false,
+  scopeState: "normal", openDrift: null,
+};
+const drift = { revision: 1, observation: "obs_1", lastObservation: "obs_1", lateLanding: null };
+const applied = (release: string, source = "operation") => ({ release, source, importBase: null });
+const plan = (over: object = {}) => ({ id: "pln_1", state: "proposed", operation: "apply-config", release: "rel_2", approvalCurrent: null, createdAt: "", expiresAt: "", ...over });
+const operation = (state: string) => ({ id: "op_1", kind: "apply-config", state, plan: "pln_1", createdAt: "" });
+const position = (over: object = {}, of: object = {}): Position =>
+  ({ ingestion: null, draft: null, plan: null, operation: null, rolloutHeldBy: null, hostnameHeldBy: null, step: "no-step", ...over, machine: { ...machine, ...of } }) as unknown as Position;
+
+// One position for each state of cluster-state.ts, by its word; `null` is a position that cannot be read.
+const CASES: [string, Position | null, string][] = [
+  ["an unresolved operation", position({ operation: operation("unresolved") }), "Outcome unknown"],
+  ["a scope in recovery", position({}, { scopeState: "pre-restore-unaccounted" }), "In recovery"],
+  ["a changed machine that was adopted", position({}, { openDrift: drift, desired: "rel_1", applied: applied("rel_1", "adoption"), pendingConvergence: true }), "Changed on the machine"],
+  ["a changed and frozen machine", position({}, { openDrift: drift, frozen: true }), "Changed on the machine"],
+  ["a stalled import", position({ step: "import-stalled" }), "Importing"],
+  ["a changed machine with a plan that waits", position({ step: "awaiting-approval", plan: plan() }, { openDrift: drift }), "Waits for approval"],
+  ["an approval whose apply is not started", position({ step: "awaiting-apply", plan: plan({ state: "approved", approvalCurrent: true, awaitsApplyStart: true }) }), "Waits to start"],
+  ["a paused import", position({ step: "import-paused" }), "Importing"],
+  ["an import in an open draft", position({ step: "draft-to-publish", draft: { id: "drf_1", state: "open", revision: 3 } }), "Imported"],
+  ["a new import over an applied release", position({ step: "draft-to-publish", draft: { id: "drf_1", state: "open", revision: 3 } }, { desired: "rel_1", applied: applied("rel_1") }), "Imported again"],
+  ["a release not applied", position({}, { desired: "rel_2", applied: applied("rel_1"), pendingConvergence: true }), "Release not applied yet"],
+  ["no import", position({ step: "not-handed-over" }), "Not imported"],
+  ["a running import", position({ step: "import-running" }), "Importing"],
+  ["a current approval", position({ step: "awaiting-dispatch", plan: plan({ state: "approved", approvalCurrent: true }) }), "Approved"],
+  ["an operation in flight", position({ operation: operation("sending") }), "Applying"],
+  ["an adoption whose release compiled other bytes", position({}, { desired: "rel_1", applied: applied("rel_1", "adoption"), pendingConvergence: true }), "Adopted"],
+  ["nothing left", position({}, { desired: "rel_2", applied: applied("rel_2") }), "Up to date"],
+  ["a freeze", position({}, { frozen: true }), "Frozen"],
+  ["an applied machine with no Desired", position({}, { applied: applied("rel_1") }), "State not shown"],
+  ["a position that cannot be read", null, "State not read"],
+];
+
+let root: Root;
+let box: HTMLElement;
+let served: Record<string, unknown>;
+const reads = (): Reads => ({
+  client: {
+    read: async (path: string) => {
+      const bare = path.split("?")[0]!;
+      if (bare in served) return { kind: "ok", data: served[bare] };
+      return { kind: "refused", status: 404, problem: null };
+    },
+  },
+  settle: (res: unknown, set: (r: unknown) => void, live: () => boolean) => {
+    if (live()) set(res);
+    return false;
+  },
+  undropped: () => () => true,
+  view: "v", again: 0, regained: 0, go: () => {}, failure: () => "FAILED",
+}) as unknown as Reads;
+const shown = async (page: ReactNode, roles: Role[] = ["viewer"]) => {
+  await act(async () => void root.render(h(WritesProvider, { value: new Writes(() => "p") }, h(ShellContext, { value: { roles, offline: false } }, h(ReadsProvider, { value: reads() }, page)))));
+  await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+};
+// What a page's row says of the machine's state, and in which colour.
+const said = (table: string) => {
+  const cell = box.querySelector(`[aria-label="${table}"] tbody tr`)!;
+  const badge = cell.querySelector(".state");
+  return { word: (badge ?? cell.lastElementChild!).textContent!.replace(/^\S /, badge === null ? "$&" : ""), tone: badge?.getAttribute("data-tone") };
+};
+
+beforeEach(() => {
+  box = document.createElement("div");
+  document.body.append(box);
+  root = createRoot(box);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  box.remove();
+});
+
+const serve = (p: Position | null) => {
+  served = {
+    [`/clusters/${CL}`]: cluster, "/clusters": { items: [cluster] }, "/drafts": { items: [] }, "/releases": { items: [] },
+    "/machines": { items: [p?.machine ?? machine] }, ...(p !== null && { [`/machines/${MCH}/position`]: p }),
+  };
+};
+
+describe("the Machines page says of a machine what its cluster's page says", () => {
+  test.each(CASES)("%s", async (_, p, word) => {
+    serve(p);
+    await shown(h(ClusterItem, { id: CL }));
+    const cluster = said("Machines of this cluster");
+    await act(async () => root.unmount());
+    root = createRoot(box);
+    await shown(h(Machines, { query: "", go: () => {} }));
+    expect(cluster.word).toBe(word);
+    expect(said("Machines")).toEqual(cluster);
+  });
+  // Two changed machines: each row's link is its own, and the counts name the shown rows.
+  const two = (next?: string) => {
+    const a = position({}, { openDrift: drift });
+    const b = position({}, { id: "mch_c", name: "birch", openDrift: drift });
+    served = {
+      "/clusters": { items: [cluster] }, "/machines": { items: [a.machine, b.machine], ...(next !== undefined && { next }) },
+      [`/machines/${MCH}/position`]: a, "/machines/mch_c/position": b,
+    };
+  };
+  const chips = () => [...box.querySelectorAll('[aria-label="Machines by state"] button')].map((c) => c.textContent!.replace(/^\S (?=\d+ [a-z])/, ""));
+  test("a changed row leads to its own machine's decision, and is counted above the list", async () => {
+    two();
+    await shown(h(Machines, { query: "", go: () => {} }));
+    const links = [...box.querySelectorAll('[aria-label="Machines"] a')].filter((a) => a.textContent === "Decide on the change");
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([driftPath(MCH), driftPath("mch_c")]);
+    expect(chips()).toEqual(["All 2", "2 changed on the machine"]);
+  });
+  test("with more pages to read, the first count says so and the row says what is counted", async () => {
+    two("c1");
+    await shown(h(Machines, { query: "", go: () => {} }));
+    expect(chips()).toEqual(["2 shown, more below", "2 changed on the machine"]);
+    expect(box.querySelector('[aria-label="Machines by state"]')!.textContent).toContain("Counts are of the shown rows.");
+  });
+  test("an old filter address still filters, and reads only the matching machines", async () => {
+    serve(position({}, { openDrift: drift }));
+    (served["/machines"] as { items: object[] }).items.push({ ...machine, id: "mch_c", name: "birch" });
+    await shown(h(Machines, { query: "state=drifted", go: () => {} }));
+    expect([...box.querySelectorAll('[aria-label="Machines"] tbody tr')]).toHaveLength(1);
+    expect(chips()).toEqual(["All 1", "1 changed on the machine"]);
+  });
+  test("the cases hold every state the counts can name", () => {
+    expect([...new Set(CASES.map(([, p]) => badgeOf(p === null ? undefined : { position: p, recovery: false }).key))].sort()).toEqual(KINDS.map((k) => k.key).sort());
+  });
+});

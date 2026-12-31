@@ -2666,15 +2666,13 @@ the client's rule wins wherever the two meet.
    no role, and every fill is an opaque colour so the contrast measure can read it. The filters and
    actions above a list sit in one wrapping row (the `toolbar` class), each action keeping its refusal
    note beside it, with the markup order unchanged. The web client's words for what a person meets
-   ([#1055](https://github.com/ginsys/bronzeward/issues/1055); the specification states the words and sentences once, for both clients, and `bronzewardctl` prints the three machine state words and the sentences of operator experience §2.4, [#1071](https://github.com/ginsys/bronzeward/issues/1071); "Not adopted yet" is the console's word for a machine with no Desired and no Applied, which the command prints as `-` when no other state applies):
+   ([#1055](https://github.com/ginsys/bronzeward/issues/1055); the specification states the words and sentences once, for both clients, and `bronzewardctl` prints the machine state words and the sentences of operator experience §2.4, [#1071](https://github.com/ginsys/bronzeward/issues/1071); "Not adopted yet" is the word of the console's state filter for a machine with no Desired and no Applied, which the command prints as `-` when no other state applies):
    "Drafts and releases" is the page that lists both, and `/drafts` and `/releases` open it; "Library"
    is the page the word "sources" named, and a release's count of what it is built from is headed "Built from"; the
    buttons read "Enter a cluster by hand" (it records a cluster Bronzeward did not create) and "Add machine"; a
-   machine's state badges read "Changed on the machine", "Release not applied yet" (with "Differs in form only
-   (comments and encoding)" beside it when the server says the release has the same documents, keys and values), "Adopted"
-   in place of "Release not applied yet" where `Applied` is the adoption of the machine's selected release, "Last
-   read matched what was applied" (the specification says a match never by itself means healthy, fresh or converged)
-   and "Not adopted yet", with "Frozen" as before. An assignments row and an imports row are headed by what they are, "Assignment of
+   machine's state on the Machines page is the badge its cluster's page shows for it
+   ([console pages §5.2](../design/console-pages.md#52-one-cluster-clustersid)), in the same word and colour, and a
+   match never by itself means healthy, fresh or converged. An assignments row and an imports row are headed by what they are, "Assignment of
    cp1" and "Import of cp1", and a dependency by "Dependency <object>, version <n>", with the identifier as the link's title.
    Every titled page of the console shows one note under its title that says what the page is, what to do on it and where to
    go next (the plan page's approval part is drawn inside its Approval section; the signed-out page already says so in

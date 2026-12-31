@@ -6,12 +6,12 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { LINES, rowOf, showApply } from "./apply.ts";
-import { machineBar, rowStep } from "./cluster-state.ts";
+import { badgeOf, machineBar, rowStep } from "./cluster-state.ts";
 import { UNREAD_ADOPTION_REASON } from "./draft-page.tsx";
 import { WritesProvider } from "./forms.tsx";
 import { ReadsProvider, type Reads } from "./list.tsx";
 import { ADOPTED, sentences } from "./machine.tsx";
-import { badges } from "./machines.tsx";
+import { facts } from "./machines.tsx";
 import { view } from "./resources.tsx";
 import { releaseNote } from "./review.tsx";
 import { type Role, ShellContext } from "./shell.tsx";
@@ -173,8 +173,8 @@ describe.each([true, false])("ten adopted machines, formOnly %s", (formOnly) => 
     const said = sentences(m as never, []);
     expect(said).toContain(`Adopted. ${words(formOnly)}`);
     expect(said.join(" ").toLowerCase()).not.toContain("not applied yet");
-    expect(badges(m as never)).toContain("Adopted");
-    expect(badges(m as never)).not.toContain("Release not applied yet");
+    expect(badgeOf(seen).word).toBe("Adopted");
+    expect(facts(m as never)).not.toContain("Release not applied yet");
     expect(ADOPTED.toLowerCase()).not.toContain("not applied yet");
   });
 

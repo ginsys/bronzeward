@@ -6,7 +6,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { DeleteCluster } from "./cluster-delete.tsx";
-import { badgeOf, chips, clusterBar, draftTitle, failedRead, lacking, listsNotRead, READING_STEP, type Bar, type BarAction, type Facts, releaseName, rowStep, type Seen, showsStrip, STEPS, titleBadge, type Tone } from "./cluster-state.ts";
+import { badgeOf, type Chip, chips, clusterBar, draftTitle,failedRead, lacking, listsNotRead, READING_STEP, type Bar, type BarAction, type Facts, releaseName, rowStep, type Seen, showsStrip, STEPS, titleBadge, type Tone } from "./cluster-state.ts";
 import { RecordMachineAction } from "./forms.tsx";
 import { Head, Ref, Scroll, useItem, useList, usePending, useReads, type Load } from "./list.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
@@ -160,6 +160,22 @@ export function usePositions(ids: readonly string[] | undefined, generation = ""
   return ids.some((id) => !(id in round)) ? undefined : ids.map((id) => round[id]);
 }
 
+// The counts above a list of machines, each a filter over it: `all` is the first button's text, `on` the pressed state.
+export function StateChips({ all, counted, on, pick, note }: { all: string; counted: readonly Chip[]; on: string | undefined; pick: (key: string | undefined) => void; note?: string }) {
+  const chip = (key: string | undefined, text: string, icon?: Tone) => (
+    <button key={key ?? "all"} type="button" className="outline chip" aria-pressed={on === key} onClick={() => pick(key)}>
+      {icon !== undefined && <span aria-hidden="true">{ICONS[icon]} </span>}{text}
+    </button>
+  );
+  return (
+    <div className="chips" role="group" aria-label="Machines by state">
+      {chip(undefined, all)}
+      {counted.map((c) => chip(c.key, c.text, c.tone))}
+      {note !== undefined && <span className="muted">{note}</span>}
+    </div>
+  );
+}
+
 export function MachineTable({ facts }: { facts: Facts }) {
   const [filter, setFilter] = useState<string>();
   const counted = chips(facts);
@@ -167,17 +183,9 @@ export function MachineTable({ facts }: { facts: Facts }) {
   const shared = sharedAddresses(facts.machines);
   const rows = facts.machines.map((m, i) => ({ m, seen: facts.positions[i] })).filter((r) => shown === undefined || badgeOf(r.seen).key === shown)
     .sort((a, b) => byName(a.m.name ?? "", b.m.name ?? ""));
-  const chip = (key: string | undefined, text: string, icon?: Tone) => (
-    <button key={key ?? "all"} type="button" className="outline chip" aria-pressed={shown === key} onClick={() => setFilter(key)}>
-      {icon !== undefined && <span aria-hidden="true">{ICONS[icon]} </span>}{text}
-    </button>
-  );
   return (
     <>
-      <div className="chips" role="group" aria-label="Machines by state">
-        {chip(undefined, `All ${facts.machines.length}`)}
-        {counted.map((c) => chip(c.key, c.text, c.tone))}
-      </div>
+      <StateChips all={`All ${facts.machines.length}`} counted={counted} on={shown} pick={setFilter} />
       <Scroll label="Machines of this cluster">
         <Head cols={["Machine", "Role", "Address", "State", "Release applied", "Next step"]} />
         <tbody>
