@@ -648,3 +648,18 @@ func TestProfileStandingPinIsNoSide(t *testing.T) {
 		t.Errorf("the row stands in %v", row.in)
 	}
 }
+
+// A newer revision of a profile that pins the same fragments in another order is compared in that
+// order, as a machine that is assigned it composes them.
+func TestProfilePinOrder(t *testing.T) {
+	e := newItemEnv(t)
+	ntp := e.item(true, "ntp", "cluster", labels("k", "n1"))
+	other := e.item(true, "other", "cluster", labels("k", "o1"))
+	first := e.sharedProfile("base", ntp.revision, other.revision)
+	second := libItem{first.head, e.sharedProfileRevision("base", other.revision, ntp.revision)}
+	e.moveHead("profile", first.head, second.revision)
+	e.assign([]string{"base"})
+	if got := e.labelWith("k", attachesProfile("all", second)); got != "o1 n1" {
+		t.Errorf("in the newer order: %q", got)
+	}
+}
