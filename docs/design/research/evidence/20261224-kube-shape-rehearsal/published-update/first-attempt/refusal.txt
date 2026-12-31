@@ -1,0 +1,2 @@
+# the first of the refused saves of the first attempt, the update:
+19:55:39.2	save-body	{"instance":"req_dv7ia5zyvcfcex53stghlte5d4","status":428,"title":"An Idempotency-Key header is required","type":"urn:bronzeward:problem:idempotency-key-required"}

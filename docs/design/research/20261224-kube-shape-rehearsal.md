@@ -489,13 +489,24 @@ and each change of version was its `spec.ref.tag` alone. The cluster accepted th
 refused both under a block that names another workflow
 ([output](evidence/20261224-kube-shape-rehearsal/published-update/signature.txt)). Before the update, the database
 dump of the guide's step 1 was read whole by `pg_restore`, where a cut dump failed, and an OpenBao snapshot was
-taken ([output](evidence/20261224-kube-shape-rehearsal/published-update/backup.txt)).
+taken ([output](evidence/20261224-kube-shape-rehearsal/published-update/backup.txt)). The source object, the patch of
+each change, the NodePort and where the pods ran are in the
+[set-up](evidence/20261224-kube-shape-rehearsal/published-update/setup.txt).
+
+The guide's [check of the stored configurations](../../operator/deployment/upgrade.md#check-the-stored-configurations)
+was not run. The guide as it stood asked for it only where the Talos library changed, which it did not; this change
+also asks for it where a release refuses older texts, as `v0.1.0-alpha.3` does.
+
+The client of `v0.1.0-alpha.3` was also verified from its release page by the
+[install guide's five steps](../../operator/clients/install.md#verify-a-release)
+([output](evidence/20261224-kube-shape-rehearsal/published-update/client-release.txt)).
 
 A program read the list of clusters every 0.2 s on a new connection, saved one fragment of a draft every second
 over a kept connection, and sampled the Deployment about once a second
 ([program](evidence/20261224-kube-shape-rehearsal/published-update/programs/load.py)). Here a request with no
 answer counts as failed. The `.tsv` files beside each result keep the pod samples and every request that did not
-succeed, with their times. The last column is the time from the tag's change to both new pods ready.
+succeed, with their times. The last column is the time from the tag's change until a look every 2 s found both new
+pods ready.
 
 | Change of version | Reads, failed | Saves, failed | Samples with fewer than two pods ready | Time |
 | :--- | :--- | :--- | :--- | ---: |
@@ -503,8 +514,9 @@ succeed, with their times. The last column is the time from the tag's change to 
 | [Back to `v0.1.0-alpha.2`](evidence/20261224-kube-shape-rehearsal/published-update/load-back.txt) | 699, none | 142, none | none of 120 | 50 s |
 | [To `v0.1.0-alpha.3` again](evidence/20261224-kube-shape-rehearsal/published-update/load-forward.txt) | 701, none | 141, one | none of 122 | 48 s |
 
-As controls, a read without a token was counted as refused in each, and with no pod for 10 s the program counted two
-reads of the list, one save and one read of the draft without an answer, and 12 samples with no ready pod
+As controls, a read without a token was counted as refused in each. With the Deployment scaled to zero, and back to
+two 10 s later, the program counted two reads of the list, one save and one read of the draft without an answer, and
+12 samples with no ready pod
 ([output](evidence/20261224-kube-shape-rehearsal/published-update/load-control.txt)).
 
 **The two failed saves** got no answer on the held connection, each failing within 0.03 s, and a read of the draft
@@ -516,7 +528,8 @@ release tables was the same [before](evidence/20261224-kube-shape-rehearsal/publ
 [after the update](evidence/20261224-kube-shape-rehearsal/published-update/machines-after-update.txt),
 [after the way back](evidence/20261224-kube-shape-rehearsal/published-update/machines-after-back.txt) and
 [after the update again](evidence/20261224-kube-shape-rehearsal/published-update/machines-after-forward.txt); one
-setting changed on the worker [changed its digest](evidence/20261224-kube-shape-rehearsal/published-update/machines-control.txt).
+setting changed on the worker ([command output](evidence/20261224-kube-shape-rehearsal/published-update/control-setting.txt))
+[changed its digest](evidence/20261224-kube-shape-rehearsal/published-update/machines-control.txt).
 The update [ran migrations](evidence/20261224-kube-shape-rehearsal/published-update/migrate-update.txt) 3
 (`waiting_change`) and 4 (`saved_cluster`). On the way back the `migrate` of `v0.1.0-alpha.2`
 [applied nothing](evidence/20261224-kube-shape-rehearsal/published-update/migrate-back.txt) and admitted the schema at
@@ -529,8 +542,9 @@ served, whose client cannot show it, and was
 [listed again](evidence/20261224-kube-shape-rehearsal/published-update/waiting-forward.txt) after the update again.
 
 **The first attempt** ran the update and the way back. Its load program, this run's own, had two faults: it sent no
-`Idempotency-Key`, so every save was refused, and it sampled no pods. Its 730 and 700 reads all succeeded, the
-configurations were unchanged and the waiting change stayed
+`Idempotency-Key`, so every save was [refused](evidence/20261224-kube-shape-rehearsal/published-update/first-attempt/refusal.txt),
+and it sampled no pods. Its 730 and 700 reads of the list all succeeded, one read of the draft got no answer each way,
+the configurations were unchanged and the waiting change stayed
 ([output](evidence/20261224-kube-shape-rehearsal/published-update/first-attempt/)). The set-up and all three changes
 were then run again from nothing: every number in the table is from that second attempt. The node refused the first
 setting tried for the digest control, which then ran with another.
@@ -551,9 +565,10 @@ setting tried for the digest control, which then ran with another.
 - [The update to the next release](#the-update-to-the-next-release): one run of each, two machines of synthetic
   data, one database pod except where two are named, and both of those on one node. No gateway, no node loss or
   network cut, and no update from one signed artifact to another.
-- [The update between two published releases](#the-update-between-two-published-releases): one run in each
-  direction and forward again, two machines of synthetic data, one database pod, both server pods on one node, no
-  gateway. Going back to `v0.1.0-alpha.2` with a Talos v1.15 cluster stored by `v0.1.0-alpha.3` was not run.
+- [The update between two published releases](#the-update-between-two-published-releases): the numbers are from one
+  run in each direction and forward again, after the first attempt's update and way back. Two machines of synthetic
+  data, one database pod, both server pods on one node, no gateway. The guide's check of the stored configurations
+  was not run, nor going back to `v0.1.0-alpha.2` with a Talos v1.15 cluster stored by `v0.1.0-alpha.3`.
 
 The files in [`evidence/20261224-kube-shape-rehearsal/`](evidence/20261224-kube-shape-rehearsal/) are the runs'
 own, with `SHA256SUMS`. Paths on the machine read `WORK`, `LAB`, `REPO` or `OUT`, `/ctl` is the client's directory
