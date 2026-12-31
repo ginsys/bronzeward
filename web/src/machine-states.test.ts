@@ -63,6 +63,8 @@ const reads = (): Reads => ({
   client: {
     read: async (path: string) => {
       const bare = path.split("?")[0]!;
+      // A path served as `undefined` never answers.
+      if (bare in served && served[bare] === undefined) return new Promise(() => {});
       if (bare in served) return { kind: "ok", data: served[bare] };
       return { kind: "refused", status: 404, problem: null };
     },
@@ -129,6 +131,14 @@ describe("the Machines page says of a machine what its cluster's page says", () 
     const links = [...box.querySelectorAll('[aria-label="Machines"] a')].filter((a) => a.textContent === "Decide on the change");
     expect(links.map((a) => a.getAttribute("href"))).toEqual([driftPath(MCH), driftPath("mch_c")]);
     expect(chips()).toEqual(["All 2", "2 changed on the machine"]);
+  });
+  test("a row shows its state while another machine's is still read, and the counts wait for both", async () => {
+    two();
+    served["/machines/mch_c/position"] = undefined;
+    await shown(h(Machines, { query: "", go: () => {} }));
+    const states = [...box.querySelectorAll('[aria-label="Machines"] tbody tr .machine-state > div:first-child')].map((d) => d.textContent!.replace(/^\S (?=Changed)/, ""));
+    expect(states).toEqual(["Changed on the machine", "Reading state"]);
+    expect(chips()).toEqual(["All 2"]);
   });
   test("with more pages to read, the first count says so and the row says what is counted", async () => {
     two("c1");
