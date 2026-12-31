@@ -51,7 +51,7 @@ func TestComparisonNested(t *testing.T) {
 
 	base := shapeBase(t, "v1.14", machine.TypeWorker)
 	var mu sync.Mutex
-	var counted, ordered, structural, refusedByWrite, unplaced, decidedKeys, changedKeys, refusals int
+	var counted, ordered, structural, refusedByWrite, unplaced, decidedKeys, changedKeys, refusals, emptyApart int
 	notCompared := map[string]int{}
 	faults := map[string][]string{}
 	count := func(n *int, by int) {
@@ -550,8 +550,14 @@ func TestComparisonNested(t *testing.T) {
 							}
 							continue
 						}
-						// The machine gets the same from nothing and from an empty block or list.
+						// Nothing and an empty block or list are read as one value here, though Talos does not always
+						// take them as equal: a change that writes an empty block that wins nothing else can leave
+						// `would` saying nothing, and a save writes what `would` says. The cases at a setting that a
+						// row names are counted, and their number is asserted.
 						if emptyValue(given) && emptyValue(got) {
+							if !reflect.DeepEqual(got, given) && slices.ContainsFunc(waits, func(w waitingRow) bool { return w.key.Pointer == pointer }) {
+								emptyApart++
+							}
 							given, got = nil, nil
 						}
 						count(&decidedKeys, 1)
@@ -628,6 +634,9 @@ func TestComparisonNested(t *testing.T) {
 	}
 	if counted < 2000 || ordered < 900 || structural < 1000 || decidedKeys < 1500 || changedKeys < 1200 || refusals < 100 {
 		t.Errorf("too few cases: the table runs nearly empty")
+	}
+	if emptyApart != 0 {
+		t.Errorf("nothing against an empty block at a setting that a row names: %d cases, want %d", emptyApart, 0)
 	}
 	for kind, all := range faults {
 		slices.Sort(all)

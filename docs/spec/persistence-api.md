@@ -3498,9 +3498,12 @@ A refusal of the place rules that the stored texts did not have blocks where a
 row's own value, leave-out or attached text is a side of it. Where no row is a
 side, it blocks where today's order did not decide the setting before. A refusal
 of another kind than the stored one at that setting counts as one that the stored
-texts did not have. Every other refusal blocks nothing: the setting stays with today's order, and nothing
-at or inside it is taken. An `unset` there gives what that order says without
-the value that is unset.
+texts did not have. Every other refusal blocks nothing: the setting stays with
+today's order, and nothing at or inside it is taken. An `unset` there gives what
+that order says without the value that is unset.
+
+Where a change writes an empty block that wins nothing else, `would` can say
+nothing at that setting, and a save writes what `would` says.
 
 Where the texts that a change of an item leaves cannot be read, nothing is
 compared, with that reason and `unreadable: changes`.
