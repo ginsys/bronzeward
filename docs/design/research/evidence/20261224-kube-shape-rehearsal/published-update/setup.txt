@@ -26,18 +26,20 @@ bronzeward-65b7fcd49f-bkzbd   2/2     Running   0          13s   10.244.0.18   b
 bronzeward-65b7fcd49f-cd287   2/2     Running   0          13s   10.244.0.19   bw-w337-worker-1   <none>           <none>
 bronzeward-db-1               1/1     Running   0          72s   10.244.0.17   bw-w337-worker-1   <none>           <none>
 bronzeward-openbao-0          1/1     Running   0          73s   10.244.0.16   bw-w337-worker-1   <none>           <none>
-# each change of version (change.sh VERSION; k is kubectl with the lab's kubeconfig):
+# each change of version (change.sh LABEL VERSION), in the script's order: the image before, the patch, the
+# watch for its end. E is the lab's scratch directory, L the run's label. The watch sleeps 2 s between looks,
+# and each look takes its own time on top: a time in versions-{update,back,forward}.txt is that of the first
+# look that found the rollout complete.
 k() { kubectl --kubeconfig "$E/kubeconfig" "$@"; }
-echo "tag set to $V at $(date -u +%H:%M:%S) UTC" >>"$E/ev/versions-$L.txt"
-k -n bronzeward patch ocirepositories.source.toolkit.fluxcd.io bronzeward --type merge -p "{\"spec\":{\"ref\":{\"tag\":\"$V\"}}}"
-# the watch for its end. It sleeps 2 s between looks, and each look takes its own time on top: a time in
-# versions-{update,back,forward}.txt is that of the first look that found the rollout complete.
+say() { echo "== $(date +%H:%M:%S) $*"; }
 server_image() { k -n bronzeward get deployment bronzeward -o json | jq -r '.spec.template.spec.containers[] | select(.name == "server") | .image'; }
 rolled() {
 	k -n bronzeward get deployment bronzeward -o json | jq -e '.metadata.generation == .status.observedGeneration
 		and .status.replicas == 2 and .status.updatedReplicas == 2 and .status.readyReplicas == 2' >/dev/null
 }
 before=$(server_image)
+echo "tag set to $V at $(date -u +%H:%M:%S) UTC" >>"$E/ev/versions-$L.txt"
+k -n bronzeward patch ocirepositories.source.toolkit.fluxcd.io bronzeward --type merge -p "{\"spec\":{\"ref\":{\"tag\":\"$V\"}}}"
 done=
 for _ in $(seq 300); do
 	if [ "$(server_image)" != "$before" ] && rolled; then

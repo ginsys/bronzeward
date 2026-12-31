@@ -16,7 +16,11 @@ Client  bronzewardctl v0.1.0-alpha.3, needs API revision 44 or later
 Server  unknown
 bronzewardctl: no context selected: add one with bronzewardctl context add
 exit status 1
-# the commands that printed the above, run in an empty directory:
+# the commands that printed the above. E is a scratch directory; the first three lines make and enter the
+# empty directory they ran in:
+D=$E/client-a3
+mkdir "$D" "$D/home"
+cd "$D"
 V=0.1.0-alpha.3
 F=bronzewardctl_${V}_linux_amd64.tar.gz
 echo "# V=$V, $(cosign version 2>&1 | grep GitVersion | tr -s ' ')"
