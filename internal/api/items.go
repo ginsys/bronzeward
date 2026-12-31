@@ -600,6 +600,9 @@ func placeOfRow(place, machine string) places.Place {
 // Each attach row learns its own.
 func (w waitingItems) apply(stored []placedText) (texts []placedText, kept, added map[int]bool) {
 	kept, added = map[int]bool{}, map[int]bool{}
+	if len(w.rows) == 0 {
+		return slices.Clone(stored), kept, added
+	}
 	held := map[string]placedText{}
 	for _, t := range stored[1:] {
 		held[t.revision] = t

@@ -264,6 +264,7 @@ func TestItemRefusals(t *testing.T) {
 	}
 	// The controls: a removed item can be detached, and the current revisions attached.
 	e.stored(detachProfile(profile))
+	e.empty()
 	e.stored(attachProfile(prv))
 	e.empty()
 	e.stored(detaches("worker", removed))
