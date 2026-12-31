@@ -2210,6 +2210,21 @@ func (e GetClustersIdConfigurationParamsPlace) Valid() bool {
 	}
 }
 
+// Defines values for GetClustersIdConfigurationParamsCards.
+const (
+	GetClustersIdConfigurationParamsCardsTrue GetClustersIdConfigurationParamsCards = "true"
+)
+
+// Valid indicates whether the value is a known member of the GetClustersIdConfigurationParamsCards enum.
+func (e GetClustersIdConfigurationParamsCards) Valid() bool {
+	switch e {
+	case GetClustersIdConfigurationParamsCardsTrue:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetDependenciesParamsClass.
 const (
 	GetDependenciesParamsClassBlocked  GetDependenciesParamsClass = "blocked"
@@ -3256,12 +3271,18 @@ type ConfigurationBody struct {
 	// At The settings that the reason is about.
 	At *[]ConfigurationKey `json:"at"`
 
+	// Cards Each network card that a stored text of the machine names, only with cards=true. Absent where ownText is not read, and where the texts do not compose. API revision 67.
+	Cards *[]ConfigurationCard `json:"cards,omitempty"`
+
 	// Compared The result equals what today's composition gives.
 	Compared bool `json:"compared"`
 
 	// Hostname The name that a release made now would fill in.
 	Hostname *string              `json:"hostname"`
 	Machine  ConfigurationMachine `json:"machine"`
+
+	// OtherCards What holds for a card that no stored text names, only with cards=true and absent as cards is. API revision 67.
+	OtherCards *ConfigurationOtherCards `json:"otherCards,omitempty"`
 
 	// OwnText What the answer took from the machine's own text: its settings, the keys that the release shows, or nothing. Null without an import base.
 	OwnText *ConfigurationBodyOwnText `json:"ownText"`
@@ -3289,6 +3310,20 @@ type ConfigurationBodyOwnText string
 
 // ConfigurationBodyReason defines model for ConfigurationBody.Reason.
 type ConfigurationBodyReason string
+
+// ConfigurationCard One network card, in the words that a change takes (persistence and API §3.1.2).
+type ConfigurationCard struct {
+	// Addresses Absent, as gateways and dhcp, where the texts hold a reference for them or Talos leaves the card alone.
+	Addresses *[]string `json:"addresses,omitempty"`
+
+	// Dhcp Whether DHCPv4 runs on the card.
+	Dhcp     *bool     `json:"dhcp,omitempty"`
+	Gateways *[]string `json:"gateways,omitempty"`
+	Name     string    `json:"name"`
+
+	// Unchangeable Why the card cannot be changed, in the sentence of the write. The values are then for reading only.
+	Unchangeable *string `json:"unchangeable,omitempty"`
+}
 
 // ConfigurationFault defines model for ConfigurationFault.
 type ConfigurationFault struct {
@@ -3328,6 +3363,15 @@ type ConfigurationMachine struct {
 
 	// Role The role recorded with the import base in use.
 	Role *string `json:"role"`
+}
+
+// ConfigurationOtherCards What holds for a card that no stored text names, only with cards=true and absent as cards is. API revision 67.
+type ConfigurationOtherCards struct {
+	// Dhcp Whether Talos runs DHCPv4 by itself on a physical card that the settings do not name.
+	Dhcp bool `json:"dhcp"`
+
+	// Unchangeable Why no card that no text names can be typed.
+	Unchangeable *string `json:"unchangeable,omitempty"`
 }
 
 // ConfigurationOverride A ConfigurationSide, with the machines at which it stands.
@@ -5683,10 +5727,16 @@ type GetClustersIdConfigurationParams struct {
 
 	// Place All machines of the cluster, or those of one role (API revision 56): what the fragments that stand there give, with no machine's own text and nothing composed.
 	Place *GetClustersIdConfigurationParamsPlace `form:"place,omitempty" json:"place,omitempty"`
+
+	// Cards With `machine` alone: add `cards` and `otherCards` to the answer (API revision 67). It costs more time, so ask when a person opens the cards, not with every page.
+	Cards *GetClustersIdConfigurationParamsCards `form:"cards,omitempty" json:"cards,omitempty"`
 }
 
 // GetClustersIdConfigurationParamsPlace defines parameters for GetClustersIdConfiguration.
 type GetClustersIdConfigurationParamsPlace string
+
+// GetClustersIdConfigurationParamsCards defines parameters for GetClustersIdConfiguration.
+type GetClustersIdConfigurationParamsCards string
 
 // GetClustersIdConfiguration200JSONResponseBody defines parameters for GetClustersIdConfiguration.
 type GetClustersIdConfiguration200JSONResponseBody struct {

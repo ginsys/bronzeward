@@ -165,7 +165,7 @@ func routes() []*route {
 		rt.query, rt.requiredQuery = []string{param}, []string{param}
 		return rt
 	}
-	// eitherOf is an unpaged read that takes exactly one of its parameters, which the read itself checks.
+	// eitherOf is an unpaged read with parameters of which the read itself checks what stands together.
 	eitherOf := func(p string, fn readFunc, params ...string) *route {
 		rt := read(g(p), fn)
 		rt.query = params
@@ -180,7 +180,7 @@ func routes() []*route {
 	rs := []*route{
 		rows(list("/clusters", listClusters)), scopedTo(fromCluster, read(g("/clusters/{id}"), getCluster)),
 		scopedTo(fromCluster, read(g("/clusters/{id}/document-kinds"), getDocumentKinds)),
-		scopedTo(fromCluster, eitherOf("/clusters/{id}/configuration", getConfiguration, "machine", "place")),
+		scopedTo(fromCluster, eitherOf("/clusters/{id}/configuration", getConfiguration, "machine", "place", "cards")),
 		rows(list("/machines", listMachines, "cluster")), scopedTo(fromMachine, read(g("/machines/{id}"), getMachine)),
 		scopedTo(fromMachine, read(g("/machines/{id}/position"), getPosition)),
 		scopedTo(fromMachine, list("/machines/{id}/observations", listObservations)),

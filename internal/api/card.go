@@ -172,8 +172,8 @@ func admitCard(t cardText, name, contract string, own ingest.Sanitized, around [
 	// For a version this build does not render, no stored text is read.
 	switch {
 	case !rendered:
-		return places.Card{}, refuse(http.StatusUnprocessableEntity, "validation-failed",
-			"This build cannot check values for this cluster's Talos version.").with("rule", string(compile.RuleContract))
+		return places.Card{}, refuse(http.StatusUnprocessableEntity, "validation-failed", contractUnbuilt).
+			with("rule", string(compile.RuleContract))
 	case places.CardReference(append([]ingest.Sanitized{own}, around...), name):
 		return places.Card{}, cardSecret()
 	}
@@ -187,9 +187,13 @@ func admitCard(t cardText, name, contract string, own ingest.Sanitized, around [
 
 // cardSecret is the refusal of a card whose texts hold a reference in what the change writes.
 func cardSecret() error {
-	return refuse(http.StatusUnprocessableEntity, "validation-failed", "Passwords and keys cannot be typed here yet.").
-		with("rule", string(ingest.TypedSecret))
+	return refuse(http.StatusUnprocessableEntity, "validation-failed", cardHoldsSecret).with("rule", string(ingest.TypedSecret))
 }
+
+const (
+	cardHoldsSecret = "Passwords and keys cannot be typed here yet."
+	contractUnbuilt = "This build cannot check values for this cluster's Talos version."
+)
 
 // cardTexts are a machine's own text and the other texts that count for it, for a caller who passes.
 func cardTexts(ctx context.Context, tx *sql.Tx, q *request, cluster, machine string) (at standingMachine, own ingest.Sanitized, around []ingest.Sanitized, err error) {
@@ -254,6 +258,8 @@ func writeCard(ctx context.Context, tx *sql.Tx, q *request, in *changeInput, clu
 	var own ingest.Sanitized
 	var around []ingest.Sanitized
 	var over error // a stored text that cannot be read, said after what the others say
+	var brought []ingest.Sanitized
+	var broughtOver *refusal
 	if _, rendered := compile.DecodeData[contract]; rendered {
 		stands, own, around, err = cardTexts(ctx, tx, q, cluster, machine)
 		var no *refusal
@@ -261,6 +267,9 @@ func writeCard(ctx context.Context, tx *sql.Tx, q *request, in *changeInput, clu
 			over, err = err, nil
 		}
 		if err != nil {
+			return result{}, err
+		}
+		if brought, broughtOver, err = broughtCardTexts(ctx, tx, cluster, machine); err != nil {
 			return result{}, err
 		}
 	}
@@ -274,6 +283,13 @@ func writeCard(ctx context.Context, tx *sql.Tx, q *request, in *changeInput, clu
 			return result{}, cardSecret()
 		}
 		return result{}, over
+	}
+	// What a waiting attach brings can hold a secret of this card too, which the comparison would block.
+	if places.OpenCards(ingest.Sanitized{}, brought).Reference(name) {
+		return result{}, cardSecret()
+	}
+	if broughtOver != nil {
+		return result{}, broughtOver
 	}
 	c, err := admitCard(cardText{*in.Addresses, in.Gateways, *in.DHCP}, name, contract, own, around)
 	if err != nil {

@@ -1,0 +1,212 @@
+package api
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/netip"
+	"slices"
+	"strconv"
+
+	talos "github.com/siderolabs/talos/pkg/machinery/config"
+	"github.com/siderolabs/talos/pkg/machinery/config/config"
+
+	"github.com/ginsys/bronzeward/internal/compile"
+	"github.com/ginsys/bronzeward/internal/ingest"
+	"github.com/ginsys/bronzeward/internal/places"
+)
+
+// The read of each network card (persistence-api.md §3.1.2), judged as the write judges it (§3.7).
+
+// configurationCard is a card that a stored text of the machine names, in the words that the write takes.
+type configurationCard struct {
+	Name string `json:"name"`
+	// The values are absent where the texts hold a reference for them, and where Talos leaves the card
+	// alone.
+	Addresses    *[]string `json:"addresses,omitempty"`
+	Gateways     *[]string `json:"gateways,omitempty"`
+	DHCP         *bool     `json:"dhcp,omitempty"`
+	Unchangeable string    `json:"unchangeable,omitempty"`
+}
+
+// configurationOtherCards is what holds for a card that no stored text names.
+type configurationOtherCards struct {
+	DHCP         bool   `json:"dhcp"`
+	Unchangeable string `json:"unchangeable,omitempty"`
+}
+
+// cardsChecked is for how many cards of a machine a read composes the write of what it read: each costs
+// a composition, and a text can name very many cards. For the others the write decides.
+const cardsChecked = 64
+
+// cardsOf is each card that a text of k names, and what holds for the others; nil, nil where the texts do
+// not compose. brought are the texts that a waiting attach brings, and over says why one of them cannot be
+// read; they give no value, only the refusal of a card.
+func cardsOf(k *cardCheck, contract string, brought []ingest.Sanitized, over *refusal) ([]configurationCard, *configurationOtherCards) {
+	if !k.standing() {
+		return nil, nil
+	}
+	around := make([]ingest.Sanitized, 0, len(k.texts)-1)
+	for _, t := range k.texts[1:] {
+		around = append(around, t.Body)
+	}
+	stored, waiting := places.OpenCards(k.texts[0].Body, around), places.OpenCards(ingest.Sanitized{}, brought)
+	decodes, rendered := compile.DecodeData[contract]
+	_, links := decodes["LinkConfig"]
+	_, dhcp := decodes["DHCPv4Config"]
+	// refused is what the write says of the card name whatever is typed.
+	refused := func(name string) string {
+		why := stored.Unsupported(name)
+		switch {
+		case !rendered:
+			return contractUnbuilt
+		case why != "":
+			return why
+		case stored.Reference(name) || waiting.Reference(name):
+			return cardHoldsSecret
+		case over != nil:
+			return over.detail
+		}
+		return ""
+	}
+	// kept is what the write says of c itself.
+	kept := func(c places.Card) string {
+		c.Around, c.Documents = around, links && dhcp
+		return cardKeeps(k, c)
+	}
+
+	names := cardNames(k.today, k.was)
+	cards := make([]configurationCard, 0, len(names))
+	asked := 0
+	for _, name := range names {
+		today, was := cardReads(k.today.config, name), cardReads(k.was.config, name)
+		card := configurationCard{Name: name, Unchangeable: refused(name)}
+		c := places.Card{Name: name, DHCP: today.dhcp4}
+		addresses, gateways, hidden, unread := []string{}, []string{}, false, false
+		for _, a := range today.addresses {
+			s := a.String()
+			switch {
+			case !a.IsValid():
+				unread = true
+			case k.today.hides(s):
+				hidden = true
+			default: // an address that stands twice is read twice, as it stands
+				c.Addresses, addresses = append(c.Addresses, a), append(addresses, s)
+			}
+		}
+		var families [2]int
+		for _, g := range today.gateways {
+			s := g.String()
+			switch {
+			case !g.IsValid(): // a default route without a gateway, which a row cannot state
+				unread = true
+			case k.today.hides(s):
+				hidden = true
+			case !slices.Contains(c.Gateways, g):
+				c.Gateways, gateways = append(c.Gateways, g), append(gateways, s)
+				families[family(g)]++
+			}
+		}
+		if !hidden && !stored.Reference(name) && !ignored(k.today.config, name) {
+			card.Addresses, card.Gateways, card.DHCP = &addresses, &gateways, &today.dhcp4
+		}
+		switch {
+		case card.Unchangeable != "":
+		case hidden:
+			card.Unchangeable = cardHoldsSecret
+		case unread || families[0] > 1 || families[1] > 1:
+			card.Unchangeable = cardNotKept
+		case today.dhcp4 != was.dhcp4 || !sameSet(today.addresses, was.addresses) || !sameSet(today.gateways, was.gateways):
+			card.Unchangeable = cardOrdersDiffer
+		case asked < cardsChecked:
+			asked++
+			card.Unchangeable = kept(c)
+		}
+		cards = append(cards, card)
+	}
+
+	// A new card is asked with a name that no text has, and one address of the documentation range.
+	name := "bw-new"
+	for i := 0; slices.Contains(names, name); i++ {
+		name = "bw-new" + strconv.Itoa(i)
+	}
+	other := &configurationOtherCards{DHCP: k.today.config.RunDefaultDHCPOperators(), Unchangeable: refused(name)}
+	if other.Unchangeable == "" {
+		other.Unchangeable = kept(places.Card{Name: name, Addresses: []netip.Prefix{netip.MustParsePrefix("192.0.2.1/24")}})
+	}
+	return cards, other
+}
+
+func family(a netip.Addr) int {
+	if a.Is6() {
+		return 1
+	}
+	return 0
+}
+
+// cardNames is the names of the cards that the composed texts name, in order. Today's order and the place
+// rules are both asked: the rules leave out what they refuse.
+func cardNames(composed ...composedMachine) []string {
+	var out []string
+	for _, c := range composed {
+		if m := c.config.Machine(); m != nil {
+			for _, d := range m.Network().Devices() {
+				out = append(out, d.Interface())
+			}
+		}
+		for _, l := range c.config.NetworkCommonLinkConfigs() {
+			out = append(out, l.Name())
+		}
+		for _, d := range c.config.NetworkDHCPConfigs() {
+			out = append(out, d.Name())
+		}
+		out = slices.DeleteFunc(out, c.hides) // a name that is a reference
+	}
+	slices.Sort(out)
+	return slices.DeleteFunc(slices.Compact(out), func(name string) bool { return name == "" })
+}
+
+// ignored reports whether the old list tells Talos to leave the card name alone.
+func ignored(cfg talos.Provider, name string) bool {
+	m := cfg.Machine()
+	return m != nil && slices.ContainsFunc(m.Network().Devices(), func(d config.Device) bool { return d.Interface() == name && d.Ignore() })
+}
+
+// broughtCardTexts is the texts that waiting rows attach to the machine and that hold a reference: a
+// card's write is refused for what they hold of it too. over says that one of them cannot be read.
+func broughtCardTexts(ctx context.Context, tx *sql.Tx, cluster, machine string) (bodies []ingest.Sanitized, over *refusal, err error) {
+	r, _, roles, err := clusterRoles(ctx, tx, cluster)
+	if err != nil {
+		return nil, nil, err
+	}
+	attached, err := attachedAt(ctx, tx, cluster, "machine", machine, roles)
+	if err != nil || len(attached) == 0 {
+		return nil, nil, err
+	}
+	sources, err := r.readRevisions(slices.Compact(attached))
+	if err != nil {
+		return nil, nil, err
+	}
+	read, tooBig, err := storedSources(sources)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, revision := range attached {
+		if body, ok := read[revision]; ok {
+			bodies = append(bodies, body)
+		}
+	}
+	if tooBig != nil {
+		over = textOverBound(tooBig)
+	}
+	return bodies, over, nil
+}
+
+// clusterContract is the Talos version contract of the cluster.
+func clusterContract(ctx context.Context, tx *sql.Tx, cluster string) (contract string, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT contract FROM cluster WHERE id = $1`, cluster).Scan(&contract)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return contract, err
+}
