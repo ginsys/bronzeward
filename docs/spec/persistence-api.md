@@ -3456,7 +3456,7 @@ says no card's name.
 
 | `kind` | When | The message |
 | --- | --- | --- |
-| `eviction-limits` | a list of hard eviction limits is given that does not name each of the five that the kubelet has by default, and `mergeDefaultEvictionSettings` is not `true`; or the kubelet's `eviction-hard` argument is given without one of the five, an empty one too, whatever the merge says, because the argument replaces the merged list | "This list of eviction limits switches others off: nodefs.inodesFree. Add them, or set mergeDefaultEvictionSettings to true." The five and the merging were read in Kubernetes v1.38.0. Where the kubelet's image is of no v1.38 version it says "may switch". For the argument it says "may switch" too, and ends "Add them to the eviction-hard argument of the kubelet." |
+| `eviction-limits` | a list of hard eviction limits is given that does not name each of the five that the kubelet has by default, and `mergeDefaultEvictionSettings` is not `true`; or the kubelet's `eviction-hard` argument is given without one of the five, an empty one too, whatever the merge says, because the argument replaces the merged list | "This list of eviction limits switches others off: nodefs.inodesFree. Add them, or set mergeDefaultEvictionSettings to true." The five and the merging were read in Kubernetes v1.38.0. Where the kubelet's image is of no v1.38 version it says "may switch". For the argument it says "may switch" too, and ends "Add them to the eviction-hard argument of the kubelet." Where the argument comes from a secret, what it names is not known, and no warning is given. |
 | `no-address` | no card of the result gets an address, and a card of today's configuration gets one | "No card gets an address from these settings: this machine would leave the network." |
 | `two-default-gateways` | two default gateways of one address family and one priority in the main table | "Two cards have a default gateway of the same priority (IPv4): eth0 and eth1. Only one is used. Take one away or give one another metric." |
 
@@ -3474,7 +3474,9 @@ says no card's name.
   how many cards it chooses. Two priorities that would read as the same sentence
   give one warning.
 - A card gets an address where an address is written for it or DHCP is on for it.
-  `lo`, a dummy card, a WireGuard card and an ignored card do not count. Where no
+  `lo`, a dummy card, a WireGuard card and what the old list writes for an
+  ignored card do not count; a DHCP document does for an ignored card, because
+  Talos asks by DHCP for it. Where no
   document configures a card, Talos asks for DHCP by itself on the cards that no
   text states; the texts do not say whether there is one, so no warning is given,
   also where the old list states every card that the machine has.

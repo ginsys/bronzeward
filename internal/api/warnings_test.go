@@ -141,7 +141,18 @@ func warnedBetween(t *testing.T, today, would string) []string {
 	base := shapeBase(t, "v1.14", machine.TypeWorker)
 	composed := func(extra string) compile.Composed {
 		var p compile.Preview
-		c, err := p.Compose([]compile.Part{{Text: storedAs(t, base)}, {Text: storedAs(t, extra)}})
+		part := compile.Part{}
+		if strings.Contains(extra, "!bwref lab/card") {
+			var err error
+			part.Text, err = ingest.Rebuilt(extra, ingest.Declarations{References: map[string]ingest.Reference{"lab/card": {Kind: provider.KindString, Version: 1}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			part.Keys = map[string]string{"lab/card": "gen/lab/card"}
+		} else {
+			part.Text = storedAs(t, extra)
+		}
+		c, err := p.Compose([]compile.Part{{Text: storedAs(t, base)}, part})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -227,6 +238,24 @@ func TestComparisonWarnsWithReferences(t *testing.T) {
 		"Only one is used. Take one away or give one another metric." + todaySaid
 	if !*b.Compared || raw != want {
 		t.Errorf("a card named by a secret: compared %v %q %q", *b.Compared, b.Reason, raw)
+	}
+	// The same sentence about another pair of cards is not so today already.
+	with := func(other string) string {
+		return cards("{interface: !bwref lab/card, routes: [{gateway: 192.0.2.1}]}",
+			"{interface: "+other+", routes: [{gateway: 192.0.2.2}]}")
+	}
+	said := strings.TrimSuffix(want, todaySaid)
+	if got := warnedBetween(t, with("eth0"), with("eth1")); !slices.Equal(got, []string{said}) {
+		t.Errorf("a secret card with another card: %q", got)
+	}
+	if got := warnedBetween(t, with("eth0"), with("eth0")); !slices.Equal(got, []string{want}) {
+		t.Errorf("a secret card with the same card: %q", got)
+	}
+	// What a secret argument names is not known, so nothing is said of it.
+	argument := yamlDoc("KubeletConfig", "extraArgs:\n  eviction-hard: LIMITS\n")
+	raw, b = referred(t, storedShape{extra: argument}, map[string]string{"LIMITS": "lab/limits"})
+	if !*b.Compared || raw != "" {
+		t.Errorf("an argument from a secret: compared %v %q %q", *b.Compared, b.Reason, raw)
 	}
 }
 
@@ -332,9 +361,11 @@ func TestAddressed(t *testing.T) {
 		"a VLAN of the old list":              {cards("{interface: eth0, vlans: [{vlanId: 5, addresses: [192.0.2.10/24]}]}") + "---\n" + link("eth1", "mtu: 1400\n"), true},
 		"an ignored card":                     {cards("{interface: eth0, ignore: true, addresses: [192.0.2.10/24]}") + "---\n" + link("eth1", "mtu: 1400\n"), false},
 		"a dummy of the old list":             {cards("{interface: dummy0, dummy: true, addresses: [192.0.2.10/24]}") + "---\n" + link("eth1", "mtu: 1400\n"), false},
-		"DHCP on lo":                          {yamlDoc("DHCPv4Config", "name: lo\n"), false},
-		"DHCP on a dummy card":                {yamlDoc("DummyLinkConfig", "name: dummy0\n") + "---\n" + yamlDoc("DHCPv4Config", "name: dummy0\n"), false},
-		"DHCP on a dummy of the old list":     {cards("{interface: dummy0, dummy: true}") + "---\n" + yamlDoc("DHCPv4Config", "name: dummy0\n"), false},
+		// Talos brings the card up and runs DHCP for the document, whatever the old list ignores.
+		"DHCP on an ignored card":         {cards("{interface: eth1, ignore: true}") + "---\n" + yamlDoc("DHCPv4Config", "name: eth1\n"), true},
+		"DHCP on lo":                      {yamlDoc("DHCPv4Config", "name: lo\n"), false},
+		"DHCP on a dummy card":            {yamlDoc("DummyLinkConfig", "name: dummy0\n") + "---\n" + yamlDoc("DHCPv4Config", "name: dummy0\n"), false},
+		"DHCP on a dummy of the old list": {cards("{interface: dummy0, dummy: true}") + "---\n" + yamlDoc("DHCPv4Config", "name: dummy0\n"), false},
 	}
 	for name, c := range cases {
 		cfg, err := configloader.NewFromBytes([]byte(c.text))
@@ -356,11 +387,13 @@ func TestEvictionLimitsOfAnEmptyArgument(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := evictionFindings(cfg); len(got) != want || want == 1 && !strings.Contains(got[0].message, "memory.available, nodefs.available") {
+		if got := evictionFindings(cfg, noSecret); len(got) != want || want == 1 && !strings.Contains(got[0].message, "memory.available, nodefs.available") {
 			t.Errorf("%s: %+v", value, got)
 		}
 	}
 }
+
+func noSecret(string) bool { return false }
 
 // A machine of the old form has its limits under machine.kubelet.
 func TestEvictionLimitsOfTheOldForm(t *testing.T) {
@@ -369,7 +402,7 @@ func TestEvictionLimitsOfTheOldForm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := evictionFindings(cfg); len(got) != 1 || !strings.Contains(got[0].message, "switches others off: nodefs.available") {
+	if got := evictionFindings(cfg, noSecret); len(got) != 1 || !strings.Contains(got[0].message, "switches others off: nodefs.available") {
 		t.Errorf("%+v", got)
 	}
 }
