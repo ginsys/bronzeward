@@ -3431,7 +3431,9 @@ all.
   [rules of their own](#a-setting-that-todays-order-still-decides). A side that a
   typed row wrote says `waiting: true` and names
   no revision; a side of an attached item says `waiting: true` and names its
-  fragment and revision.
+  fragment and revision. `would.from.profile` is the profile that brings the
+  text with the rows; an attach that changes only that name, and nothing in the
+  order, does not stand in the setting's `changes`.
 - The settings of a row of an item are those of the texts that it attaches,
   takes away or moves in the order, and those of a text that stays but that
   another profile then brings, never of the machine's own text; a row that
@@ -3598,7 +3600,7 @@ configuration or the audit policy.
 
 | Change | What the machine `would` get |
 | --- | --- |
-| a newer version of an attached item, or another item of its name, at the place where the old one stands | it takes the old one's position in today's order, and the order goes on deciding. The fragments that both versions of a profile pin stand in the newer one's order |
+| a newer version of an attached item, or another item of its name, at the place where the old one stands | today's order goes on deciding between it and the other texts. That order is the one in which the selections with the changes are composed, for every text that stays too |
 | the same at another place | the old one goes, as by a detach, and the item is newly attached |
 | a detach | what the remaining texts say, in today's order |
 | a typed value, a leave-out or a newly attached item | the place rules decide. Where it wins, it is taken. Where it does not, today's value stays. So a newly attached item does not win over the text that the machine was imported with |

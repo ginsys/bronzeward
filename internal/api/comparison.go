@@ -713,6 +713,14 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	if err := b.settings(read, openAt, reordered, rows, stored, next, decided, would, got, taken, refused); err != nil {
 		return err
 	}
+	// The profile that brings a text is the one that does with the changes, also where its setting stays.
+	for i, s := range b.Settings {
+		if s.Would != nil && s.Would.From != nil && slices.Contains(items.composed, s.Would.From.Revision) {
+			value, from := *s.Would, *s.Would.From
+			from.Profile, value.From = items.brings[from.Revision], &from
+			b.Settings[i].Would = &value
+		}
+	}
 	b.warn(read.composed, rest)
 	return nil
 }
