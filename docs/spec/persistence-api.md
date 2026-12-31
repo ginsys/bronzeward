@@ -796,11 +796,9 @@ where the own text tells Talos to leave it alone (`ignore`). `cards` is left out
 where no text names a card.
 
 `unchangeable` is there where the card cannot be changed, with the sentence that
-a write of it answers; the values are then only to read. A card is also
-`unchangeable` where a row cannot state what it has, as a default route without
-a gateway: a write takes other values, and that route goes. The server tries the
-write of what it read for at most 64 cards of a machine, and once for a new
-card; for the cards after those the write decides.
+a write of it answers, whatever is typed; the values are then only to read. The
+server tries the write of what it read for at most 64 cards of a machine, and
+once for a new card; for the cards after those the write decides.
 
 `otherCards` is what holds for a card that no text names: `dhcp`, whether Talos
 1.15 runs DHCPv4 by itself on such a physical card, and `unchangeable` where no
@@ -3251,7 +3249,10 @@ does. The refusal says which of these it is:
   more than plain addresses and default routes with nothing but their gateway.
 
 When the typed values are checked, the write is also refused, `422`
-`not-built`, where the machine's stored texts with this row alone, read by the
+`not-built`, where the stored texts give the card a default route without a
+gateway, or an address or gateway that cannot be read: a row cannot state it,
+so the write would drop it. It is refused in the same way where the machine's
+stored texts with this row alone, read by the
 places rules of compilation §6.4 and composed, would not give the card exactly
 what is typed or would change anything else of what the machine gets, or where
 those rules read today's network cards otherwise than today's order does. The

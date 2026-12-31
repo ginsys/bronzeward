@@ -124,6 +124,12 @@ func TestCardsOfWriteBack(t *testing.T) {
 				for _, card := range cards {
 					if card.Unchangeable != "" {
 						unchangeable++
+						// Unchangeable means refused whatever is typed, with that sentence.
+						for _, row := range rows {
+							if said := decided(own, library, card.Name, contract, row); said != card.Unchangeable {
+								t.Errorf("%s: %s: the read says %q, the write %q of %v", name, card.Name, card.Unchangeable, said, row)
+							}
+						}
 						continue
 					}
 					row := cardText{*card.Addresses, *card.Gateways, *card.DHCP}
@@ -168,6 +174,37 @@ func TestCardsOfWriteBack(t *testing.T) {
 	t.Log("written back", written, "unchangeable", unchangeable, "new refused", others)
 	if written < 100 || unchangeable < 10 || others < 10 {
 		t.Error("too few cases are reached")
+	}
+}
+
+// §3.1.2: a card with two gateways of one family shows both and reads as unchangeable, and the write
+// refuses either of them with that sentence: from the machine's own text, and from a shared one.
+func TestCardsOfTwoGateways(t *testing.T) {
+	const head = "version: v1alpha1\nmachine:\n  type: worker\n"
+	contract := builtContract(t)
+	for family, g := range map[string][3]string{
+		"IPv4": {"192.0.2.1", "192.0.2.2", "192.0.2.10/24"}, "IPv6": {"2001:db8::1", "2001:db8::2", "2001:db8::10/64"},
+	} {
+		link := "apiVersion: v1alpha1\nkind: LinkConfig\nname: eth0\naddresses:\n  - address: " + g[2] +
+			"\nroutes:\n  - gateway: " + g[0] + "\n  - gateway: " + g[1] + "\n    metric: 100\n"
+		bare, bareOK := cardsStored(head)
+		own, ownOK := cardsStored(head + "---\n" + link)
+		shared, sharedOK := cardsStored(link)
+		if !bareOK || !ownOK || !sharedOK {
+			t.Fatal("not stored")
+		}
+		for from, texts := range map[string][2]ingest.Sanitized{"own": {own, {}}, "shared": {bare, shared}} {
+			cards, _ := cardsOf(checkOf(texts[0], texts[1]), contract, nil, nil)
+			if len(cards) != 1 || cards[0].Unchangeable == "" || !slices.Equal(*cards[0].Gateways, g[:2]) {
+				t.Fatalf("%s, %s: %+v", family, from, cards)
+			}
+			for _, gateway := range g[:2] {
+				row := cardText{list(g[2]), list(gateway), false}
+				if got := decided(texts[0], texts[1], "eth0", contract, row); got != cards[0].Unchangeable {
+					t.Errorf("%s, %s: the read says %q, typing %s: %q", family, from, cards[0].Unchangeable, gateway, got)
+				}
+			}
+		}
 	}
 }
 

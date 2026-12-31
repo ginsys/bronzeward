@@ -161,14 +161,6 @@ func TestConfigurationCardsWriteBack(t *testing.T) {
 			}
 			for _, card := range read {
 				if card.Unchangeable != "" {
-					// A route that no row can state: the write takes other values and drops it, so only
-					// the read says that the card cannot be written back.
-					if name == "a default route without a gateway" {
-						if card.Unchangeable != cardNotKept {
-							t.Errorf("%s: %q", card.Name, card.Unchangeable)
-						}
-						continue
-					}
 					got := write(cardBody(c.machine, card.Name, []string{"192.0.2.20/24"}, nil, false), false)
 					if got != card.Unchangeable {
 						t.Errorf("%s: unchangeable %q, the write says %q", card.Name, card.Unchangeable, got)

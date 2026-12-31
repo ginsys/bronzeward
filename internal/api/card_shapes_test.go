@@ -358,8 +358,8 @@ func TestEditCardSpellings(t *testing.T) {
 	t.Log("taken", taken, seen)
 	// The exact counts, so that a write that stops being taken is seen. A change that means to move one, or a
 	// new spelling or layout, states the new counts here.
-	if taken != 370 || seen["not kept"] != 5 {
-		t.Errorf("taken %d, not kept %d; want 370 and 5", taken, seen["not kept"])
+	if taken != 343 || seen["not kept"] != 32 {
+		t.Errorf("taken %d, not kept %d; want 343 and 32", taken, seen["not kept"])
 	}
 }
 

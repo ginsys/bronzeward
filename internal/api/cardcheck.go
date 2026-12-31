@@ -77,6 +77,11 @@ func cardKeeps(k *cardCheck, c places.Card) string {
 		return ""
 	}
 	today, was := k.today, k.was
+	// A row cannot state a default route without a gateway, or a value that does not read: the write of
+	// the card would drop it, whatever is typed.
+	if !cardReads(today.config, c.Name).stated() {
+		return cardNotKept
+	}
 	// What the place rules read otherwise than today's order, as a list under a null tag, they would read
 	// so on both sides.
 	if today.config.RunDefaultDHCPOperators() != was.config.RunDefaultDHCPOperators() ||
@@ -243,6 +248,12 @@ type cardState struct {
 	addresses    []netip.Prefix
 	gateways     []netip.Addr
 	dhcp4, dhcp6 bool
+}
+
+// stated reports whether a row can state every address and gateway of s.
+func (s cardState) stated() bool {
+	return !slices.ContainsFunc(s.addresses, func(p netip.Prefix) bool { return !p.IsValid() }) &&
+		!slices.ContainsFunc(s.gateways, func(g netip.Addr) bool { return !g.IsValid() })
 }
 
 // cardReads reads the card name in whatever form states it. An address or a gateway that does not read
