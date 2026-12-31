@@ -7,6 +7,167 @@ on `ghcr.io`.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.3] - 2026-12-31
+
+### Added
+- A cluster can have Talos v1.15: you can add it, import its machines, publish and apply, with Kubernetes
+  1.33 to 1.38. A new shared fragment preselects its Talos version only where your clusters give one answer.
+  Changing an existing cluster from v1.14 to v1.15 is not possible yet. Refs ginsys/bronzeward#1212.
+- A manual page, "Configuration": how to find which text gives a machine another value than the others, on the page
+  and with `bronzewardctl config show`. Refs ginsys/bronzeward#1730.
+- The console shows the configuration of a cluster by place: for all machines, the control planes or the
+  workers each setting that a fragment gives, its value, the fragment that gives it, what that beats, and
+  which machines set it otherwise. Refs ginsys/bronzeward#1730.
+- `bronzewardctl config show` prints what the machines of a cluster get, all of them, one role or one
+  machine: each setting, the fragment or the machine's own settings that give it, and what that beats.
+  Refs ginsys/bronzeward#1730.
+- The console shows the configuration of one machine: each setting, the text that gives it, the machine's
+  own settings included, and what that beats; a setting that today's order decides or that Talos puts
+  together says so, and a machine that cannot be read says why. A name on the Configuration page or the
+  "Configuration" link on a machine's page opens it. Refs ginsys/bronzeward#1730.
+- `GET /clusters/{id}/configuration?machine=` answers what one machine gets, setting by setting, with
+  the text that gives each setting and what that text beats (API revision 54). Refs
+  ginsys/bronzeward#1730.
+- `GET /clusters/{id}/configuration?place=` answers what the fragments give at one place of a cluster, all
+  machines or one role: each setting with the machines that get it, what it beats, and what narrower places
+  say otherwise (API revision 56). Refs ginsys/bronzeward#1730.
+- On the page **Configuration** of the web client, **Add a setting**, above the settings, finds a
+  setting by part of its name and writes a change for it, also where the page shows no line for it. A
+  change that waits and has no line stands under **Waits here**, with **Undo**.
+  Refs ginsys/bronzeward#1731.
+- The API attaches a shared or own fragment to a place, or takes it off, as a change that waits (API
+  revision 65), compares each machine with it and undoes it. The page **Changes** and
+  `bronzewardctl changes show` list it. No page writes it yet. Refs
+  ginsys/bronzeward#1731.
+- `bronzewardctl config attach` and `config detach` write a change that waits for a whole fragment, at all machines, one role or one machine. Where the cluster and the library both have the name, `--from` says which is meant. `changes show` names the fragment and its version. Nothing is sent to a machine. Refs ginsys/bronzeward#1731.
+- On a cluster's **Configuration** page you can attach a fragment to all machines, the control planes, the workers or one
+  machine, and detach it. The page says what the press does before you press. The change waits; no machine gets it yet.
+  Refs ginsys/bronzeward#1731.
+- The API stores the address of one network card at one machine as one change that waits (its
+  addresses, default gateways and DHCPv4 choice, API revision 64), compares it and undoes it. The page
+  **Changes** and `bronzewardctl changes show` list it by what it sets. No page or command types it
+  yet. It refuses a write that would drop a default route of the card without a gateway, or an address
+  that cannot be read, and a write that changes no gateway but would change which default route Talos
+  installs for another card. It also refuses a card typed after a waiting attach that brings a password
+  or key for it under the card's own name. Refs ginsys/bronzeward#1731.
+- The API compares what one machine gets from the stored cluster with what it would get with the
+  changes that wait, setting by setting, at API revision 62 (`GET
+  /clusters/{id}/changes/comparison`). A machine is compared also where a waiting change meets a
+  setting that today's order of composition decides, as on an imported cluster. A typed value or a
+  newly attached item takes such a setting only where its place wins it. Else the value of today stays.
+  One case is still not compared: the texts write both a value and a block at one setting, as they can
+  in the extra configuration of the kubelet, today's order decides there, and a waiting change meets
+  it. Refs ginsys/bronzeward#1731.
+- The web client's page **Changes** says for each machine of the cluster what it gets today and what
+  it would get with the changes that wait, and what cannot be compared or saved, with the reason.
+  Refs ginsys/bronzeward#1731.
+- The comparison of a machine warns, on the page **Changes** and in `bronzewardctl changes show`, where two default gateways have the same priority, and where a list of eviction limits switches other limits off. A warning stops nothing (API revision 66). Refs ginsys/bronzeward#1731.
+- `bronzewardctl` writes, lists and undoes the changes that wait: `config set`, `config unset` and `config leave-out` for all machines, one role or one machine, `changes show` and `changes undo`. Nothing is sent to a machine. Refs ginsys/bronzeward#1731.
+- `bronzewardctl changes show` says what each machine would get with the changes that wait, one line for each machine (only the named ones where every change is for one machine), and with `--machine` each setting of one that a change touches or changes, today and with the changes. Refs ginsys/bronzeward#1731.
+- A cluster's page has a button **Changes**: the web client lists the changes that wait and undoes
+  one. A change that waits cannot be saved or sent to a machine yet.
+  Refs ginsys/bronzeward#1731.
+- The API reads the network cards of one machine where `cards=true` asks for them (API revision 67):
+  each card's addresses, default gateways and DHCPv4 choice, and why it cannot be changed. No page
+  or command shows the cards yet. Refs ginsys/bronzeward#1731.
+- The API stores a change that waits (the `set` of a setting at a place of a cluster), lists the
+  waiting changes and undoes one, at API revision 55. A change that waits cannot be saved or sent to
+  a machine yet. Refs ginsys/bronzeward#1731.
+- The page **Configuration** of the web client changes a setting that it shows: **Change**, **Leave it
+  out here**, and on a machine's page **Remove this machine's setting**. The change waits: nothing is
+  sent to a machine, and saving comes later. While you type in a field, the page can hold back a newer
+  answer of the server, and then offers **Read again**. It does not hold back every answer: one that
+  hides a value from you, for example, can come up, and then a field can close or move, and its text
+  can be gone or stand under another line of the same setting. Refs ginsys/bronzeward#1731.
+- The API stores two more changes that wait: "Use the wider value" (`unset`) and "Leave it out
+  here" (`leave-out`), at API revision 58.
+  A typed value with a YAML alias, or nested more than 64 deep, is refused (`not-a-setting`), and
+  so is a pointer of more than 64 steps (`too-long`). Refs ginsys/bronzeward#1731.
+- The server saves a library fragment with no draft and no cluster, and takes one out
+  (`PUT` and `DELETE /library/fragments/{name}`, API revision 57).
+  Refs ginsys/bronzeward#1732.
+- The web console has a Library page, in place of Fragments and profiles. New fragment and a shared
+  fragment's own page save into the library with no draft, cluster or layer, and name the profiles
+  that keep the older version. Refs ginsys/bronzeward#1732.
+- The web console makes and changes library profiles with no draft, saves the profiles that hold a
+  fragment together with it, and lists what each fragment sets. A library entry's saved states are
+  called versions. Refs ginsys/bronzeward#1732.
+- The server saves a library profile with no draft and no cluster, and takes one out
+  (`PUT` and `DELETE /library/profiles/{name}`, API revision 59). A profile whose fragments
+  speak of one setting is refused. Refs ginsys/bronzeward#1732.
+- The server saves a library fragment together with profiles that hold it, all or nothing
+  (`profiles` on `PUT /library/fragments/{name}`, API revision 61), and a shared fragment shows
+  which profiles hold it (`heldBy`). Refs ginsys/bronzeward#1732.
+
+### Changed
+- Where a cluster's contract is not supported, `cluster discover` and `cluster onboard` now name the
+  contracts the client supports. Refs ginsys/bronzeward#1212.
+- The refusal of a publication whose machines name different Kubernetes versions names two of the machines
+  with their versions, and the refusal of an `InlineDataVolumeConfig` document says why Bronzeward does not
+  take it and what to do. Refs ginsys/bronzeward#1212.
+- The web client treats the SideroLink API URL and each header of an external manifest as a password
+  or key: the form of a text takes a reference there and no plain value. The URL can hold a join
+  token, and a header can hold a credential for the download. Refs ginsys/bronzeward#1731.
+- `bronzewardctl` finds and reads the shared library: `fragment list`, `profile list`, `show <name>` (with
+  `fragment show <name> --document` for a text to edit) and `uses`, which also names the profiles that hold a
+  fragment. `fragment adoptions` and `profile adoptions` are gone: use `uses`. Refs ginsys/bronzeward#1732.
+- `bronzewardctl` saves and removes shared fragments and profiles with no draft and no cluster: `fragment save` (with `--profile` for the profiles that hold it), `profile save`, and `fragment rm` and `profile rm` with `--base` and no `--draft`. The `--library`, `--following` and `--contract` forms of `set`, and `rm --library`, are gone. Part of ginsys/bronzeward#1732.
+
+### Removed
+- A draft in the web console no longer offers to make a new shared fragment or profile; make them in
+  the Library. The fields of a new document now ask before you leave them. Refs ginsys/bronzeward#1732.
+
+### Fixed
+- On a cluster's page the header buttons no longer move when **Share settings between machines** appears.
+  Refs ginsys/bronzeward#1730.
+- A mark inside an embedded document is no longer refused as `reserved-text` when the text starts
+  with empty documents. Refs ginsys/bronzeward#1732.
+- A fragment or imported text that holds only empty documents, such as `---` alone, is refused as
+  `schema-unloadable` instead of failing as an internal error. Refs ginsys/bronzeward#1732.
+- A refused draft write or import whose text starts with empty documents names each document as the
+  submitted text numbers it, where a secret or a reference is refused. Refs ginsys/bronzeward#1732.
+- The recovery page, `bronzewardctl` and the guides say that a restore forgets what happened after
+  the moment restored to, not after the backup; the upgrade, Kubernetes and install pages describe
+  `v0.1.0-alpha.2`, and a dead guide link on the recovery page works. Fixes ginsys/bronzeward#1760.
+- A text with a YAML alias that holds more than 512 KiB written out, its indentation not counted
+  (`text-too-large`), and a text that nests more than 128 deep (`text-too-deep`), are refused, at
+  API revision 60. This stops the short texts that repeat one block many times. Reading a
+  configuration put together from very many texts can still take much memory (ginsys/bronzeward#1809).
+  A text already stored over a bound is not written out: its readers say that it cannot be read, and a
+  publication names it. Refs ginsys/bronzeward#1767.
+- The links above a page's title no longer sit in a filled box with a border: that look is the main navigation's only.
+- On the page of one cluster, buttons no longer move down after the page is shown: what stands below the next
+  step appears once the machines' states are read, and a warden's administrator access once the Talos access read
+  has ended. Fixes ginsys/bronzeward#1773.
+- A document that holds a `$patch: delete` and gives a `name`, but no `kind` and no `apiVersion`, is
+  refused when you save it: Talos skips that delete and keeps the setting. Take the `name` line out.
+  An empty value counts as not given. Refs ginsys/bronzeward#1774.
+- A document that holds a `$patch: delete` and also uses a YAML alias, or that writes a delete under a
+  merge key (`<<`), is refused when you save it: Talos can remove another setting than the text reads
+  as removing. Write the aliased value out, and the delete where the setting is. Refs
+  ginsys/bronzeward#1774.
+- A text with very many settings or list items, or with them deep or under long names, is now
+  refused (`text-too-large`) when the paths of its keys and list items, with the indentation of its
+  further lines, come to more than 4 MiB, at API revision 63: a text of 508 KB built a
+  configuration of 62 MB. Some texts that were taken before are refused now, such as a flat list of
+  250,000 items. A text already stored over the bound is named by a publication.
+  Refs ginsys/bronzeward#1774.
+- Thinning an import base that holds an empty document no longer stores a text that cannot be read
+  back, and a removal that leaves only empty documents is refused. A thinned text that is already
+  stored wrong is repaired by thinning again in that draft. Fixes ginsys/bronzeward#1780.
+- `bronzewardctl -o yaml` writes a bidirectional control character as `\uNNNN`, as `-o json` does, and not
+  as itself. Fixes ginsys/bronzeward#1787.
+- In the editor of a fragment in a draft, what you typed into a field stays when the page reads again, for
+  example after your browser lost the connection for a moment. The form, the chosen kind of a new document
+  and the focus stay too. The same holds when the Save of a shared fragment is refused because somebody else
+  published meanwhile; until the published fragment is read, "Add this document" adds nothing and says so.
+  Fixes ginsys/bronzeward#1801.
+- In the editor of a shared fragment, once a draft removes the fragment, the Talos version that the removed
+  entry recorded is no longer used: the form and a later Save go by the published fragment.
+- A renewal of a server's registration that the database did not confirm is logged as tried again, not as
+  "the run stops". No line about an unconfirmed commit says "the run stops" any more, a run's own line
+  included. Fixes ginsys/bronzeward#1803.
+
 ## [0.1.0-alpha.2] - 2026-12-28
 
 ### Added
