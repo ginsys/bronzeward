@@ -392,7 +392,8 @@ On the page:
   - two default gateways have the same priority, so that only one is used;
   - a list of hard eviction limits switches other limits off;
   - the changes take an address from the machine: no network card that leads out gets one of its
-    own from the settings, or Talos asks for one only on cards that the settings do not name.
+    own from the settings, or Talos asks for one only on cards that the settings do not name. The
+    first link document, also one that sets only an MTU, stops Talos's own DHCP on every card.
 - A warning about gateways or eviction limits can also be so today already; compare it with the
   machine's settings.
 - The address warning reads the settings only: not router advertisements, kernel arguments or the

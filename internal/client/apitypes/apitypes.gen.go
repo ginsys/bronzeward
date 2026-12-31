@@ -407,6 +407,7 @@ func (e ComparisonValueDecidedBy) Valid() bool {
 // Defines values for ComparisonWarningKind.
 const (
 	ComparisonWarningKindEvictionLimits     ComparisonWarningKind = "eviction-limits"
+	ComparisonWarningKindNoAddress          ComparisonWarningKind = "no-address"
 	ComparisonWarningKindTwoDefaultGateways ComparisonWarningKind = "two-default-gateways"
 )
 
@@ -414,6 +415,8 @@ const (
 func (e ComparisonWarningKind) Valid() bool {
 	switch e {
 	case ComparisonWarningKindEvictionLimits:
+		return true
+	case ComparisonWarningKindNoAddress:
 		return true
 	case ComparisonWarningKindTwoDefaultGateways:
 		return true
