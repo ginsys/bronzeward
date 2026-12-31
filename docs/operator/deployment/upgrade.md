@@ -94,13 +94,17 @@ The update from `v0.1.0-alpha.2` to `v0.1.0-alpha.3` ran once too, on a cluster 
 run as a Job before it, checked 20 and refused none; the older server served for 13 minutes on the migrated database.
 On a throwaway cluster, without a gateway, `v0.1.0-alpha.2` was also updated to a build of `main` and taken back
 ([record](../../design/research/20261224-kube-shape-rehearsal.md#the-update-to-the-next-release)). At each of the
-four replacements of the pod under load, one request on a connection held open from before it got no answer:
-where it was a save, read again whether it was stored, and if not, save again.
+four replacements of the pod under load, one request on a connection held open from before it got no answer.
 On another throwaway cluster, with two server pods, the published `v0.1.0-alpha.2` was updated to the published
 `v0.1.0-alpha.3`, taken back and updated again, each time by the tag of a package whose signature the cluster
-checked. No read failed, one save got no answer at the update and one at the update again, and two pods were ready
-in every sample
+checked. No read failed and two pods were ready in every sample. Of 429 saves over a held connection, 2 got no
+answer, one at the update and one at the update again: neither was stored, and each failed within 0.03 seconds
+instead of waiting
 ([record](../../design/research/20261224-kube-shape-rehearsal.md#the-update-between-two-published-releases)).
+
+**A save with no answer** during a replacement: first read whether it was stored. If it was not, send the same
+request again with the same `Idempotency-Key`. Where `bronzewardctl` reports `outcome unknown`, it prints the flags
+that repeat the request.
 
 **With the Kubernetes manifests of `v0.1.0-alpha.1`, replacing the pods can fail a few requests** with `503`:
 a gateway still sends to a pod that is stopping. Later manifests let both containers wait 10 seconds before they
@@ -332,7 +336,9 @@ machine counts as a layer.
 
 There is no downgrade ([§11](../../spec/persistence-api.md#11-migrations) item 5): the schema stays
 as it is. To go back one release, start the previous release's servers, as
-[Update without a stop](#update-without-a-stop) says. To go back further, or across a schema change
+[Update without a stop](#update-without-a-stop) says. Before you go back to `v0.1.0-alpha.2`, check that no
+cluster is set to Talos v1.15: that release knows only v1.14, and going back with such a cluster is not tested.
+To go back further, or across a schema change
 between builds made before the first published release, restore the backup of step 1:
 
 1. Stop every instance.

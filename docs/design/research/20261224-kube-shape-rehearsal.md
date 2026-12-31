@@ -507,8 +507,8 @@ As controls, a read without a token was counted as refused in each, and with no 
 reads of the list, one save and one read of the draft without an answer, and 12 samples with no ready pod
 ([output](evidence/20261224-kube-shape-rehearsal/published-update/load-control.txt)).
 
-**The two failed saves** got no answer on the held connection, and a read of the draft showed that neither was
-stored. They came 7 to 13 s after an old pod began to stop. The likely reading, not shown, is that the connection
+**The two failed saves** got no answer on the held connection, each failing within 0.03 s, and a read of the draft
+showed that neither was stored. They came 7 to 13 s after an old pod began to stop. The likely reading, not shown, is that the connection
 closes when that pod's 10 s wait before stopping ends.
 
 **What stayed.** The SHA-256 of each node's machine configuration, read from the node, and of the rows of the
@@ -528,11 +528,12 @@ version 4, with no restore.
 served, whose client cannot show it, and was
 [listed again](evidence/20261224-kube-shape-rehearsal/published-update/waiting-forward.txt) after the update again.
 
-**The first attempt** ran the update and the way back with a load program that sent no `Idempotency-Key`, so every
-save was refused, and that sampled no pods. Its 730 and 700 reads all succeeded, the configurations were unchanged and
-the waiting change stayed ([output](evidence/20261224-kube-shape-rehearsal/published-update/first-attempt/)). The
-set-up and all three changes were then run again from nothing: the table is that second attempt. The node refused
-the first setting tried for the digest control, which then ran with another.
+**The first attempt** ran the update and the way back. Its load program, this run's own, had two faults: it sent no
+`Idempotency-Key`, so every save was refused, and it sampled no pods. Its 730 and 700 reads all succeeded, the
+configurations were unchanged and the waiting change stayed
+([output](evidence/20261224-kube-shape-rehearsal/published-update/first-attempt/)). The set-up and all three changes
+were then run again from nothing: every number in the table is from that second attempt. The node refused the first
+setting tried for the digest control, which then ran with another.
 
 ## Limits
 
