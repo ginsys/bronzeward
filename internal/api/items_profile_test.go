@@ -1076,6 +1076,11 @@ func TestProfileAsStored(t *testing.T) {
 		}
 		return out
 	}
+	// What a row attaches stands at the row's place, not at its layer's, so two layers of one profile are
+	// two texts at one place, which refuses them where they differ, though the stored result's order
+	// decides them (compilation.md §6.3 rule 4, way-of-working.md "Two fragments attached at one place
+	// say different things"). The case says which two the refusal names.
+	refusedAtK := map[string][]string{"an attach in two layers": {"c", "s"}}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			e := newItemEnv(t)
@@ -1098,7 +1103,21 @@ func TestProfileAsStored(t *testing.T) {
 					return said(b.Settings[i].configurationValue, b.Settings[i].From, b.Settings[i].Beats)
 				}
 				got := of(before) // a setting that no row touches is not listed: the machine keeps what it has
-				if i := slices.IndexFunc(body.Settings, func(s comparisonSetting) bool { return s.Pointer == nodeLabel(name) }); i >= 0 {
+				i := slices.IndexFunc(body.Settings, func(s comparisonSetting) bool { return s.Pointer == nodeLabel(name) })
+				if names := refusedAtK[c.name]; name == "k" && names != nil {
+					var sides []string
+					if i >= 0 && body.Settings[i].Would != nil {
+						for _, side := range body.Settings[i].Would.Sides {
+							sides = append(sides, side.Fragment)
+						}
+					}
+					slices.Sort(sides)
+					if len(body.Blocked) != 1 || !slices.Equal(sides, names) {
+						t.Errorf("k: refused between %v, blocked %v; want one refusal between %v", sides, body.Blocked, names)
+					}
+					continue
+				}
+				if i >= 0 {
 					got = "-"
 					if w := body.Settings[i].Would; w != nil {
 						got = said(w.configurationValue, w.From, w.Beats)
@@ -1115,6 +1134,29 @@ func TestProfileAsStored(t *testing.T) {
 				t.Errorf("not compared: %+v", body.Blocked)
 			}
 		})
+	}
+}
+
+// §3.7: the message of two versions names the profile that brings one of them, whether that is the
+// version of the row or the other one, also where the profile stands at another place than the text that
+// the message is read from.
+func TestProfileNamedBetweenPlaces(t *testing.T) {
+	e := newItemEnv(t)
+	e.role("")
+	ntp := e.item(true, "ntp", "cluster", labels("ntp", "l1"))
+	second := libItem{ntp.head, e.revision(true, "ntp", "cluster", labels("ntp", "l2"))}
+	base := e.sharedProfile("base", ntp.revision)
+	first := e.stored(attach(e.machine, ntp))["id"]
+	e.moveHead("fragment", ntp.head, second.revision)
+	other := e.stored(attach("worker", second))["id"]
+	e.moveHead("fragment", ntp.head, ntp.revision)
+	e.stored(attachesProfile("worker", base))
+	e.role("worker")
+	b := e.waiting()
+	for name, row := range map[string]any{"the row of the profile's version": first, "the row of the other version": other} {
+		if got := blockedOf(b, row, blockedPlace); !strings.Contains(got, "from the profile base") {
+			t.Errorf("%s: %q (%+v)", name, got, b.Blocked)
+		}
 	}
 }
 
