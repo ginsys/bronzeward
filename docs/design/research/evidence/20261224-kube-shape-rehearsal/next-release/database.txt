@@ -35,6 +35,10 @@ machine:
   certSANs:
     - 10.83.0.1
 Publication succeeded: release rel_wiwqq7m37gfrwvcc3xbkg6kvvq (the relay's address in the worker's certificate, published 2026-12-31 11:15:06 UTC) is now Desired for 2 machines. Nothing has been sent to any machine.
+its plan, the machine:
+  Machine                            mch_yuu6vr2zoomrsfdfcxyw2vrj2q  10.83.0.3:50000  cluster cl_wtypgczutokimjceorpnbaj7he (rehearsal), route 10.83.0.3:50000
+15        2026-12-31 11:15:07 UTC  plan                 plan pln_5qfov265y6ydj6j5ops5pf7kga, operation apply-config, release rel_wiwqq7m37gfrwvcc3xbkg6kvvq, by h-all at https://10.83.0.101:8443 (publisher)
+21        2026-12-31 11:15:08 UTC  commitment           operation op_bxizzg4paoslhy7hszy3d277da, plan pln_5qfov265y6ydj6j5ops5pf7kga, approval apr_bupwxglu6ljfulsxrisjbbmjky, observation obs_w3em6n7g7crqqsx4p5coow3o4m, controller bronzeward/1/FK23NTONIWHX4GF4BEKBNHRG4Z, generation 1
 29        2026-12-31 11:15:08 UTC  operation-state      operation op_bxizzg4paoslhy7hszy3d277da, from verifying, to completed, cause the observation establishes the bound postconditions, decided by bronzeward/1/FK23NTONIWHX4GF4BEKBNHRG4Z
 
 ## primary deleted during an apply

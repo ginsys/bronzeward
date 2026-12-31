@@ -1,7 +1,7 @@
 ## what the lab ran: the commit that was built (main at dcfc4a8fa and the previous = 2 commit, clean tree)
 7dd5dc6017d26b1d4693ec759ce724234287f717
 
-## the images built from it, and the references the cluster pulled
+## the images built from it, and the references the lab pushed for the cluster to pull
 bw-images-test/server:0.1.0-alpha.3
 127.0.0.1:33551/bronzeward:v0.1.0-alpha.3
 bw-images-test/web:0.1.0-alpha.3
