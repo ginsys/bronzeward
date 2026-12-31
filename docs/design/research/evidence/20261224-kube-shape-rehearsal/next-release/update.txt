@@ -1,3 +1,17 @@
+## what the lab ran: the commit that was built (main at dcfc4a8fa and the previous = 2 commit, clean tree)
+7dd5dc6017d26b1d4693ec759ce724234287f717
+
+## the images built from it, and the references the cluster pulled
+bw-images-test/server:0.1.0-alpha.3
+127.0.0.1:33551/bronzeward:v0.1.0-alpha.3
+bw-images-test/web:0.1.0-alpha.3
+127.0.0.1:33551/bronzeward-web:v0.1.0-alpha.3
+server=bw.local/bronzeward@sha256:a430225b0f8b91e44e84dd8c5c79f5d3076b9c6d46582ffd26975c97509c167c
+web=bw.local/bronzeward-web@sha256:e463ead7b00348782fdaf9a8af8ef4694d1ff281d9dc0dfdcb3d2ccdda5ec7a0
+
+## the cluster's image
+downloading ghcr.io/siderolabs/talos:v1.14.7@sha256:cf23135c4dc42f4031f6e68af92e312f2a1540c4071005d47ed82dbd58201cc3
+
 ## the steps
 == 10:39:11 step 1: back up
 database dump 479271 bytes, 70 tables with data; OpenBao snapshot 97313 bytes, gzip reads it

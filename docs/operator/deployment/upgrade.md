@@ -2,8 +2,8 @@
 
 **Upgrade the server first, then the clients.** From the first published release on, an
 [update without a stop](#update-without-a-stop) is the normal way, one release at a time, and going
-back one release needs no restore. It is tested in CI, and ran once on a throwaway cluster, to a locally built
-release and back ([How far this is tested](#update-without-a-stop)). Before that release, and in the cases listed
+back one release needs no restore. It is tested in CI, and ran on throwaway clusters, to locally built releases
+and back ([How far this is tested](#update-without-a-stop)). Before that release, and in the cases listed
 there, [stop every server](#upgrade-the-server).
 
 ## Why this order
@@ -20,7 +20,8 @@ revision.
 ## Upgrade the server
 
 With the [Kubernetes ResourceSet](kubernetes.md) you change the version in one place, `spec.ref.tag` of the
-`OCIRepository` `bronzeward`; the rules below about backups, one release at a time and stops still hold.
+`OCIRepository` `bronzeward`; the rules below about backups, one release at a time and stops still hold. A
+`spec.ref.digest` set there wins over the tag, so [change it too](kubernetes.md#the-three-objects-you-write).
 
 The steps below stop every server; [Update without a stop](#update-without-a-stop) says when that is
 needed.
@@ -48,6 +49,7 @@ that is older than its binary's or no longer admits it.
    kubectl -n bronzeward exec -i "$db" -c postgres -- pg_restore -f /dev/null <bronzeward.dump
    ```
 
+   Use the namespace of the installation that you update where it is not `bronzeward`.
    The last command reads the whole dump and fails on a cut one. It does not show that a restore
    works. The dump holds every record: keep it as you keep a backup.
 2. Stop every instance. A stopping server waits for a send in flight
@@ -89,8 +91,8 @@ with one replica: 18 page requests about 5 seconds apart, all answered `200`; th
 on the migrated database with no error in its log. That run says nothing about going back.
 On a throwaway cluster, without a gateway, `v0.1.0-alpha.2` was also updated to a build of `main` and taken back
 ([record](../../design/research/20261224-kube-shape-rehearsal.md#the-update-to-the-next-release)). At each of the
-four replacements of the pod under load, one request on a connection held open to the old pod got no answer when
-that pod went: where it was a save, read again whether it was stored, and if not, save again.
+four replacements of the pod under load, one request on a connection held open to the old pod got no answer as
+that pod stopped: where it was a save, read again whether it was stored, and if not, save again.
 
 **With the Kubernetes manifests of `v0.1.0-alpha.1`, replacing the pods can fail a few requests** with `503`:
 a gateway still sends to a pod that is stopping. Later manifests let both containers wait 10 seconds before they
@@ -166,8 +168,8 @@ both later numbers are 0:
   release those servers no longer start: [restore the backup](#roll-back), repair there, and update again.
   Where you have replaced the servers already: in
   [one run](../../design/research/20261224-kube-shape-rehearsal.md#the-update-to-the-next-release), with a text
-  nested too deep that the previous release had published, the new servers refused every publication of that
-  cluster until the fragment was replaced, and they published the replacement, written in a draft with the
+  nested too deep that the previous release had published, the new servers refused to publish an unrelated change
+  of that cluster until the fragment was replaced, and they published the replacement, written in a draft with the
   refused revision as `--base`. Other refusals were not tried this way.
 - `refused:` with `as imported` is about what an adopted machine still runs. With the previous release's
   servers, publish a configuration in which the refused value is gone or replaced, apply it to the machine,

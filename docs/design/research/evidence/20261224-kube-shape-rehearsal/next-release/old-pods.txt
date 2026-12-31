@@ -1,0 +1,31 @@
+## A: the server container's log of the pod that went, followed until it ended: its last lines
+2026/12/31 10:38:08 openbao sign-in: identity=executor role=bw-executor mount=kubernetes status=200 class=signed-in
+2026/12/31 10:38:08 openbao sign-in: identity=compiler role=bw-compiler mount=kubernetes status=200 class=signed-in
+2026/12/31 10:38:29 adoption of plan pln_tdqdb2g6afjojk37smbo4r4aua: recorded as operation op_23ic62vhpm2sfazx57x6v27ldi, relying on observation obs_6s4zu5tboiyiqthwbs2mdln4ji
+2026/12/31 10:38:29 adoption of plan pln_owxoq7ogpynzfjsplgwgg42gla: recorded as operation op_26dqf33pogn74xkbgtqioghd5u, relying on observation obs_omf7pj5jvdi3oyo2s7ipxw7g5i
+2026/12/31 10:38:42 req_c7mqbcd57nur2onwnac4g5ausu GET /api/v1/clusters: unauthenticated: no bearer token
+2026/12/31 10:38:42 req_c7mqbcd57nur2onwnac4g5ausu GET /api/v1/clusters: 401 unauthenticated:
+
+## C-back: the server container's log of the pod that went, followed until it ended: its last lines
+2026/12/31 10:41:33 openbao sign-in: identity=executor role=bw-executor mount=kubernetes status=200 class=signed-in
+2026/12/31 10:41:33 openbao sign-in: identity=signer role=bw-signer mount=kubernetes status=200 class=signed-in
+2026/12/31 10:41:33 openbao sign-in: identity=compiler role=bw-compiler mount=kubernetes status=200 class=signed-in
+2026/12/31 10:41:33 openbao sign-in: identity=metadata role=bw-metadata mount=kubernetes status=200 class=signed-in
+2026/12/31 10:42:30 req_to5kser2gzv6vq6souv7x5tfki GET /api/v1/clusters: unauthenticated: no bearer token
+2026/12/31 10:42:30 req_to5kser2gzv6vq6souv7x5tfki GET /api/v1/clusters: 401 unauthenticated:
+
+## C-forward: the server container's log of the pod that went, followed until it ended: its last lines
+2026/12/31 10:58:09 req_myhuh6hcmanoceh7rqogw76cly PUT /api/v1/drafts/drf_tssk2egix72hllmkkk3h7enlra/fragments/load: 409, the stored problem of req_myhuh6hcmanoceh7rqogw76cly (replayed: false)
+2026/12/31 10:58:10 req_vlujsdez64p25cye6olytt6kx4 PUT /api/v1/drafts/drf_tssk2egix72hllmkkk3h7enlra/fragments/load: 409, the stored problem of req_vlujsdez64p25cye6olytt6kx4 (replayed: false)
+2026/12/31 10:58:11 req_adlgzcam6ofydaj2vlp7l3paaa PUT /api/v1/drafts/drf_tssk2egix72hllmkkk3h7enlra/fragments/load: 409, the stored problem of req_adlgzcam6ofydaj2vlp7l3paaa (replayed: false)
+2026/12/31 10:58:12 req_czc7qmwqp4rhz3uud7sz7sv5j4 PUT /api/v1/drafts/drf_tssk2egix72hllmkkk3h7enlra/fragments/load: 409, the stored problem of req_czc7qmwqp4rhz3uud7sz7sv5j4 (replayed: false)
+2026/12/31 10:58:13 req_apjkx3y25ejnptuoqkq2xgx6f4 PUT /api/v1/drafts/drf_tssk2egix72hllmkkk3h7enlra/fragments/load: 409, the stored problem of req_apjkx3y25ejnptuoqkq2xgx6f4 (replayed: false)
+2026/12/31 10:58:14 req_ys47aq3jpz667q4hktwevzpghy PUT /api/v1/drafts/drf_tssk2egix72hllmkkk3h7enlra/fragments/load: 409, the stored problem of req_ys47aq3jpz667q4hktwevzpghy (replayed: false)
+
+## D-update: the server container's log of the pod that went, followed until it ended: its last lines
+2026/12/31 11:09:38 openbao sign-in: identity=metadata role=bw-metadata mount=kubernetes status=200 class=signed-in
+2026/12/31 11:09:38 openbao sign-in: identity=signer role=bw-signer mount=kubernetes status=200 class=signed-in
+2026/12/31 11:09:53 adoption of plan pln_uk3zsf2spb3gzfoau3zgywkqee: recorded as operation op_y3qdshyj45obl3dbmcwpxtxn5e, relying on observation obs_fuhgqh46ixuxfacrhvpacglvva
+2026/12/31 11:09:53 adoption of plan pln_hm462xuduovnjrlo4ocw2slimm: recorded as operation op_zut7qnrs52wfb2uf4swlkx3xiq, relying on observation obs_qwdxxybs54u6pejb5zqv7qqup4
+2026/12/31 11:10:05 req_hao4oyjioqadabrgutmi2gjuea GET /api/v1/clusters: unauthenticated: no bearer token
+2026/12/31 11:10:05 req_hao4oyjioqadabrgutmi2gjuea GET /api/v1/clusters: 401 unauthenticated:

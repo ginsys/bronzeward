@@ -1,3 +1,21 @@
+## the commands the Job was made with: the guide's two blocks, NEW set to the lab's image
+NEW='bw.local/bronzeward@sha256:a430225b0f8b91e44e84dd8c5c79f5d3076b9c6d46582ffd26975c97509c167c'
+kubectl -n bronzeward get deployment bronzeward -o json | jq --arg new "$NEW" '
+  {"app.kubernetes.io/name": "bronzeward-check-library"} as $labels
+  | {apiVersion: "batch/v1", kind: "Job", metadata: {name: "bronzeward-check-library", labels: $labels},
+     spec: {backoffLimit: 0, activeDeadlineSeconds: 1800, ttlSecondsAfterFinished: 86400,
+       template: {metadata: {labels: $labels}, spec: (.spec.template.spec
+         | del(.affinity.podAntiAffinity)
+         | .restartPolicy = "Never"
+         | (.initContainers[] | select(.name == "migrate")).image = $new
+         | .containers |= [.[] | select(.name == "server")
+           | .image = $new
+           | .command = ["/bronzeward", "check-library", "-config", "/etc/bronzeward/bronzeward.yaml"]
+           | del(.ports, .livenessProbe, .readinessProbe, .lifecycle)])}}}' >check-library.json
+kubectl -n bronzeward create --dry-run=client -o yaml -f check-library.json
+kubectl -n bronzeward create -f check-library.json
+kubectl -n bronzeward logs -f job/bronzeward-check-library --pod-running-timeout=5m
+
 ## first try: the open draft with the invalid cluster domain
 checking the stored configurations with Talos library v1.15.0
 2026/12/31 11:04:32 openbao sign-in: identity=metadata role=bw-metadata mount=kubernetes status=200 class=signed-in
@@ -33,7 +51,10 @@ not covered: a machine changed outside Bronzeward since its import, and what a m
   "completionTime": "2026-12-31T11:05:13Z"
 }
 
-## second try: v0.1.0-alpha.2 publishes the text nested 130 deep
+## second try, the fragment: a KubeletConfig whose config nests 130 deep, as the lab wrote it
+python3 -c 'print("apiVersion: v1alpha1\nkind: KubeletConfig\nconfig:\n  deep: " + "{a: " * 130 + "1" + "}" * 130)'
+
+## v0.1.0-alpha.2 publishes it
 Publication succeeded: release rel_i7twb46horonjnublrkuiqk3py (a deep setting, published 2026-12-31 11:32:00 UTC) is now Desired for 2 machines. Nothing has been sent to any machine.
 
 ## the Job, v0.1.0-alpha.2 still serving
@@ -51,6 +72,16 @@ bronzeward check-library: 1 refused, 0 not checked: repair them before the updat
   "completionTime": null
 }
 
+## after the update, reviewing that release
+release review: exit 0, 247 lines
+
+## after the update, planning an apply of it (not run)
+== 11:32:58 plan
+Plan pln_54jyw65l4c3xv26haubkaay444  proposed                                         expires 2027-01-01 11:32:58 UTC (in 24h0m0s by this client's clock)
+  Machine                            mch_g4wkxhzeszibkqbbccllcnitbu  10.83.0.3:50000  cluster cl_2sembndyd2gcsq736oncqxvqdm (rehearsal), route 10.83.0.3:50000
+  Operation                          apply-config, mode no-reboot
+  Release                            rel_i7twb46horonjnublrkuiqk3py (a deep setting, published 2026-12-31 11:32:00 UTC)  machine Desired: rel_i7twb46horonjnublrkuiqk3py (a deep setting, published 2026-12-31 11:32:00 UTC) at plan creation, rel_i7twb46horonjnublrkuiqk3py (a deep setting, published 2026-12-31 11:32:00 UTC) now
+
 ## after the update, publishing an unrelated change
 == 11:32:58 publish a change of something else
 Fragment rehearsal-other saved in draft drf_n6vgvohhjgmiptxbuzj5bgh5eq as frv_axqykhtpr5i33y42skjpgupn6m (revision 1); draft revision 2.
@@ -59,10 +90,7 @@ Publishing draft drf_n6vgvohhjgmiptxbuzj5bgh5eq revision 2 (operation op_jrnlicr
   claimed
   failed
 bronzewardctl: lab (https://10.83.0.3:30443): publication operation op_jrnlicrcffqjem2hhopw5zv6di failed: {"rule":"text-too-deep","type":"urn:bronzeward:problem:validation-failed","layer":"site","paths":["line 4"],"title":"Compilation refused the input","detail":"Publication refused: a stored source was refused (text-too-deep).","source":"frv_77pyvhk5jkk6acd6ge6yfqfhoi","status":422,"fragment":"rehearsal-deep","instance":"op_jrnlicrcffqjem2hhopw5zv6di"}; nothing was sent to any machine
-== 11:32:59 done
 
-## the fragment replaced in a draft, on the new server
-== 11:33:10 read the machine's settings
+## the fragment replaced, on the new server: bronzewardctl fragment set rehearsal-deep --draft <new draft> --layer site --file <maxPods: 100> --base <the refused revision>, then publish
 Fragment rehearsal-deep saved in draft drf_nsfhzf2pnf26hiukicwh6fak3q as frv_vwbglnlgg6uzpgkmq7kg2i5lmq (revision 3); draft revision 2.
 Publication succeeded: release rel_gn6gqpamjjqkcyvd5eikw2mdky (repair the deep fragment, published 2026-12-31 11:33:12 UTC) is now Desired for 2 machines. Nothing has been sent to any machine.
-== 11:33:12 done

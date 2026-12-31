@@ -3,8 +3,9 @@
 24 and 25 December 2026, and [31 December](#the-update-to-the-next-release). Record for [ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612). Before
 Bronzeward is installed on a cluster in use, the release `v0.1.0-alpha.1` was installed from its published
 artifact on a throwaway cluster, in the same shape: a PostgreSQL and an OpenBao the deployment does not own, an
-HTTPS route through a gateway, and sign-in against Zitadel. No cluster in use was touched. The only Talos cluster
-Bronzeward managed was a second throwaway one, in the [last part](#an-apply-whose-pod-is-deleted).
+HTTPS route through a gateway, and sign-in against Zitadel. No cluster in use was touched. In that rehearsal
+Bronzeward managed a Talos cluster only in the [last part](#an-apply-whose-pod-is-deleted), a second throwaway
+one.
 
 ## Outcome
 
@@ -18,7 +19,7 @@ Bronzeward managed was a second throwaway one, in the [last part](#an-apply-whos
 | Sign-in with no groups action | passed |
 | Database backup to an object store, restore to a chosen time | passed |
 | Two replicas, an update to another release and a rollback | passed but for one failed request, not explained |
-| Replacing pods under load | `v0.1.0-alpha.1`'s manifests failed some requests; `main`'s none |
+| Replacing pods under load behind the gateway | `v0.1.0-alpha.1`'s manifests failed some requests; `main`'s none |
 | Removal, and a new database | passed |
 | First start of an included database | `v0.1.0-alpha.1`'s manifests restarted `migrate` when the database was slow; the repaired ones, now on `main`, did not |
 | Install, route, command-line sign-in and both restores, run once more from the kept command files | passed |
@@ -418,7 +419,8 @@ connection, and sampled the Deployment's ready replicas ([program](evidence/2026
 [results](evidence/20261224-kube-shape-rehearsal/next-release/load.txt)). Its controls: a read without a token was
 counted as failed, and the server scaled to none for 10 s failed 7 reads and 1 save.
 
-**The update.** 695 reads, none failed; 140 saves, one failed; a replica was always ready. The old pod was gone
+**The update.** 695 reads, none failed; 140 saves, one failed; all 132 samples of the Deployment, about one a
+second, showed a ready replica. The old pod was gone
 47 s after the version changed. Migrations 3 (`waiting_change`) and 4 (`saved_cluster`) ran. The digest of each
 node's machine configuration and of the release rows was the same before and after
 ([output](evidence/20261224-kube-shape-rehearsal/next-release/update.txt),
@@ -426,7 +428,10 @@ node's machine configuration and of the release rows was the same before and aft
 changed its digest.
 
 **One request at each replacement of the pod.** In each of the four replacements under load, one request on the
-connection held open to the old pod got no answer in the second that pod went away. The server logged nothing. A
+connection held open to the old pod got no answer, about 10 s after the new pod was the only one counted, which is
+when the old pod's 10 s wait before stopping ends. In the first run the old pod was seen gone in that second. The
+old server container's log, followed to its end, has no line for the request
+([logs](evidence/20261224-kube-shape-rehearsal/next-release/old-pods.txt)); the web container's was not read. A
 person sees an error and presses again; in the first run that save was not stored. The cause was not examined, and
 no gateway was in front.
 
@@ -435,10 +440,12 @@ admitted the schema, version 4. It listed clusters, machines, releases and draft
 (not run) and published a draft. 4022 reads, none failed; 807 saves, one failed. A change that the new servers had
 left waiting (a shared fragment attached) was the same row while the old ones served and published, and the new
 ones listed it again afterwards ([output](evidence/20261224-kube-shape-rehearsal/next-release/way-back.txt)).
-Forward again: 547 reads, none failed, and one read of the draft lost. Saves were not measured there: the fragment
-the program saves had been published, and the program did not name its revision.
+Forward again: 547 reads, none failed, and one read of the draft lost. All 109 saves there answered `409`, so
+nothing was measured about saving: the fragment the program saves had been published, and the program did not name
+its revision.
 
-**The check of stored configurations** had run once on a cluster in use, where it refused nothing. Here the guide's
+**The check of stored configurations** had [run once](../../operator/deployment/upgrade.md#check-the-stored-configurations)
+on a cluster in use, where it refused nothing. Here the guide's
 commands ran as written, with the image and the kubeconfig changed
 ([output](evidence/20261224-kube-shape-rehearsal/next-release/check.txt)). With `v0.1.0-alpha.2` still serving, it
 had published a `KubeletConfig` fragment whose `config` nests 130 deep, which `main` refuses. The Job named the
@@ -446,22 +453,22 @@ cluster, the machine, the fragment, its layer and revision (`text-too-deep`), an
 server still reviewed that release and planned an apply of it (not run), refused to publish an unrelated change,
 naming the fragment, and published once the fragment was replaced in a draft. A first try used an invalid cluster
 domain in an open draft: the Job named it, but `v0.1.0-alpha.2` also refuses to publish it, so it shows no
-difference between the two. With that draft discarded the Job found nothing and succeeded; 296 reads and 60 saves
-during that run all succeeded.
+difference between the two. With that draft discarded the Job found nothing and succeeded. Over both of those runs
+of the Job, 296 reads and 60 saves all succeeded.
 
 ### Two database pods
 
 `database.instances: "2"` at installation, then `synchronous: {method: any, number: 1, dataDurability: preferred}`
-set by hand on the CloudNativePG `Cluster`, which the ResourceSet left in place. Both instances were on one node
+set by hand on the CloudNativePG `Cluster`, and still set after the last run. Both instances were on one node
 ([output](evidence/20261224-kube-shape-rehearsal/next-release/database.txt)).
 
 - **The update under load** again: 690 reads, none failed; 138 saves, one failed.
-- **A planned switchover** (`kubectl cnpg promote`): about 6 s without an answer. 6 reads, 1 save and 4 reads of the
-  draft answered `503`, `nothing was committed`. The server was not restarted.
+- **A planned switchover** (`kubectl cnpg promote`): for about 6 s requests answered `503`, `nothing was committed`:
+  6 reads, 1 save and 4 reads of the draft. 6 s passed between two successful saves. The server was not restarted.
 - **The primary force deleted during an apply.** A TCP relay held the node's answer
   ([program](evidence/20261224-kube-shape-rehearsal/next-release/programs/relay.py)); one ordinary apply had first
   added the relay's address to the node's certificate. The answer was let through 2 s after the deletion, while the
-  database refused connections, about 16 s. The server could not record the answer, kept it, tried again every 15 s
+  database refused connections (from 11:19:10 to 11:19:26 in the server's log, UTC). The server could not record the answer, kept it, tried again every 15 s
   and recorded it 30 s later. The operation ended `completed` with nothing for a person to do, and the node got one
   apply request. The server's pod stayed; [losing it during a send](#an-apply-whose-pod-is-deleted) ends otherwise.
 
