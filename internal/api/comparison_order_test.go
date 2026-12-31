@@ -136,6 +136,10 @@ func TestComparisonOrderRules(t *testing.T) {
 
 		{name: "a leave-out at all around what the order decides takes nothing", fragments: under,
 			rows: []row{{"mine", "all", "leave-out", at, ""}}, want: map[string]string{child: "order b false"}},
+		{name: "a leave-out at all takes what is weaker than it beside what stays",
+			fragments: append([]fragment{{"c", "cluster", "{weak: c}"}, {"d", "cluster", "{weak: d}"}}, under...),
+			rows:      []row{{"mine", "all", "leave-out", at, ""}},
+			want:      map[string]string{child: "order b false", at + "/weak": "not listed"}},
 		{name: "a leave-out at the role wins over what the role attaches", fragments: under,
 			rows: []row{{"mine", "worker", "leave-out", at, ""}},
 			want: map[string]string{at: "place (deleted) true", child: "not listed"}},
