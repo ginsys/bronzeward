@@ -603,7 +603,7 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	// A refusal that the stored places did not have blocks where a row takes part in it, and where
 	// today's order did not decide the setting before. The rest goes on in that order.
 	refusedBefore, openBefore := refusedAt(read.decided.Lift()), read.opened()
-	taken, refused, held := next.moved(base.decided.Lift(), decided, kept, func(f places.Refusal) bool {
+	taken, refused, held := next.moved(base.decided.Lift(), decided, base.result, kept, func(f places.Refusal) bool {
 		_, ordered := openBefore(f.Key)
 		return !refusedBefore[f.Key] && (!ordered || partaking(f, applied) != "")
 	})
@@ -673,8 +673,8 @@ func partaking(f places.Refusal, rows []waitingRow) string {
 // their decision, and nowhere else, so that a row that does not win moves nothing. A text at a position
 // of kept is not one that a row wrote: today's order goes on deciding there. refused is the refusals of
 // edited that blocks accepts, and held those of the others: what stands at or inside one of held is not
-// taken, so that it destroys nothing that today's order gives.
-func (a placedAnswer) moved(stored, edited places.Result, kept map[int]bool, blocks func(places.Refusal) bool) (taken map[places.Key]bool, refused map[places.Key]places.Refusal, held map[places.Key]bool) {
+// taken, so that it destroys nothing that today's order gives, which order holds.
+func (a placedAnswer) moved(stored, edited, order places.Result, kept map[int]bool, blocks func(places.Refusal) bool) (taken map[places.Key]bool, refused map[places.Key]places.Refusal, held map[places.Key]bool) {
 	taken, refused, held = map[places.Key]bool{}, map[places.Key]places.Refusal{}, map[places.Key]bool{}
 	was, is := winners(stored), winners(edited)
 	// A block that holds settings is not taken by itself: that would take everything inside it.
@@ -714,16 +714,20 @@ func (a placedAnswer) moved(stored, edited places.Result, kept map[int]bool, blo
 			held[f.Key] = true
 		}
 	}
-	maps.DeleteFunc(taken, func(k places.Key, _ bool) bool {
+	inHeld := func(k places.Key) bool {
 		for b := range k.Blocks() {
 			if held[b] {
 				return true
 			}
 		}
 		return held[k]
-	})
-	// An empty block that stands around one of held would take what is inside it, too.
-	for k := range held {
+	}
+	maps.DeleteFunc(taken, func(k places.Key, _ bool) bool { return inHeld(k) })
+	// An empty block around what today's order gives there would take that with it.
+	for k, o := range winners(order) {
+		if o.Deletes() || !inHeld(k) {
+			continue
+		}
 		for b := range k.Blocks() {
 			if s, ok := is[b]; ok && !s.Deletes() && s.Empty() {
 				delete(taken, b)
