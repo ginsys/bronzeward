@@ -203,6 +203,8 @@ func TestCardsOfRoutes(t *testing.T) {
 		"a source of another card":             {old(every + "192.0.2.1\n            source: 198.51.100.10"), one, cardNotKept},
 		"a source that Talos cannot read":      {old(every + "192.0.2.1\n            source: here"), []string{}, cardNotKept},
 		"a source of another card, documents":  {link("198.51.100.10"), one, cardNotKept},
+		"the unspecified source":               {old(every + "192.0.2.1\n            source: 0.0.0.0"), one, ""},
+		"the unspecified source, documents":    {link("0.0.0.0"), one, ""},
 	} {
 		own, ok := cardsStored(c.own)
 		if !ok {
@@ -233,8 +235,9 @@ func TestCardsOfNamesThatAWriteTakes(t *testing.T) {
 	}
 }
 
-// §3.1.2: a card with two gateways of one family shows both and reads as unchangeable, and the write
-// refuses either of them with that sentence: from the machine's own text, and from a shared one.
+// §3.1.2: a card with two gateways of one family shows both and reads as unchangeable with the sentence
+// that the write of both answers, and the write refuses either of them alone: from the machine's own text,
+// and from a shared one.
 func TestCardsOfTwoGateways(t *testing.T) {
 	const head = "version: v1alpha1\nmachine:\n  type: worker\n"
 	contract := builtContract(t)
@@ -254,12 +257,26 @@ func TestCardsOfTwoGateways(t *testing.T) {
 			if len(cards) != 1 || cards[0].Unchangeable == "" || !slices.Equal(*cards[0].Gateways, g[:2]) {
 				t.Fatalf("%s, %s: %+v", family, from, cards)
 			}
+			both := cardText{list(g[2]), list(g[0], g[1]), false}
+			if got := decided(texts[0], texts[1], "eth0", contract, both); got != cards[0].Unchangeable {
+				t.Errorf("%s, %s: the read says %q, typing both: %q", family, from, cards[0].Unchangeable, got)
+			}
 			for _, gateway := range g[:2] {
 				row := cardText{list(g[2]), list(gateway), false}
 				if got := decided(texts[0], texts[1], "eth0", contract, row); got != cards[0].Unchangeable {
 					t.Errorf("%s, %s: the read says %q, typing %s: %q", family, from, cards[0].Unchangeable, gateway, got)
 				}
 			}
+		}
+		// Two plain routes of a shared text stop no write by themselves: the write of both is what answers.
+		plain, ok := cardsStored(strings.Replace(link, "    metric: 100\n", "", 1))
+		if !ok {
+			t.Fatal("not stored")
+		}
+		cards, _ := cardsOf(checkOf(bare, plain), contract, nil, nil, false)
+		both := cardText{list(g[2]), list(g[0], g[1]), false}
+		if got := decided(bare, plain, "eth0", contract, both); len(cards) != 1 || cards[0].Unchangeable != got {
+			t.Errorf("%s, plain: typing both: %q, read %+v", family, got, cards)
 		}
 	}
 }

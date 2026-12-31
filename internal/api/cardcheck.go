@@ -289,10 +289,10 @@ func cardReads(cfg talos.Provider, name string) (out cardState) {
 				}
 				g, _ := netip.ParseAddr(r.Gateway())
 				if s := r.Source(); s != "" {
-					source, err := netip.ParseAddr(s)
-					if err != nil {
+					// Talos takes the unspecified source for none.
+					if source, err := netip.ParseAddr(s); err != nil {
 						g = netip.Addr{}
-					} else {
+					} else if !source.IsUnspecified() {
 						out.sources = append(out.sources, source)
 					}
 				}
@@ -313,7 +313,7 @@ func cardReads(cfg talos.Provider, name string) (out cardState) {
 			if d, ok := r.Destination().Get(); (!ok || d.Bits() == 0) && routeTable(r) == nethelpers.TableMain {
 				g, _ := r.Gateway().Get()
 				out.gateways = append(out.gateways, g)
-				if source, ok := r.Source().Get(); ok {
+				if source, ok := r.Source().Get(); ok && !source.IsUnspecified() {
 					out.sources = append(out.sources, source)
 				}
 			}

@@ -115,8 +115,10 @@ func cardsOf(k *cardCheck, contract string, brought []ingest.Sanitized, over *re
 		case card.Unchangeable != "":
 		case hidden:
 			card.Unchangeable = cardHoldsSecret
-		case !today.stated() || families[0] > 1 || families[1] > 1:
+		case !today.stated():
 			card.Unchangeable = cardNotKept
+		case families[0] > 1 || families[1] > 1:
+			card.Unchangeable = cardGatewayTwice
 		case today.dhcp4 != was.dhcp4 || !sameSet(today.addresses, was.addresses) || !sameSet(today.gateways, was.gateways):
 			card.Unchangeable = cardOrdersDiffer
 		case asked < cardsChecked:

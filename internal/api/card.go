@@ -146,7 +146,7 @@ func parseCard(t cardText) (places.Card, error) {
 		case g.IsLoopback():
 			return c, refused("loopback-address", loopback, "gateways", i)
 		case slices.ContainsFunc(c.Gateways, func(o netip.Addr) bool { return o.Is4() == g.Is4() }):
-			return c, refused("gateway-twice", "One gateway for IPv4 and one for IPv6 at most.", "gateways", i)
+			return c, refused("gateway-twice", cardGatewayTwice, "gateways", i)
 		case g.Is4() && !t.DHCP && !slices.ContainsFunc(c.Addresses, func(p netip.Prefix) bool { return p.Addr().Is4() }):
 			return c, refused("gateway-without-address", "This card has no IPv4 address for that gateway.", "gateways", i)
 		}
@@ -194,6 +194,8 @@ const (
 	cardHoldsSecret = "Passwords and keys cannot be typed here yet."
 	contractUnbuilt = "This build cannot check values for this cluster's Talos version."
 	cardListHeld    = "a change that waits holds the list of network cards; undo it first"
+	// cardGatewayTwice is what the write says of two gateways of one family.
+	cardGatewayTwice = "One gateway for IPv4 and one for IPv6 at most."
 )
 
 // holdsCardList reports whether a waiting setting row at document and pointer holds the list of network

@@ -786,15 +786,16 @@ once more for each card. Without the parameter neither member is there. Both
 are left out too where `ownText` is not `read`, and where the texts cannot be
 composed.
 
-`cards` is each card that a stored text of the machine names, in the order of
-the names: `name`, and `addresses`, `gateways` and `dhcp` in the words that a
+`cards` is each card that a stored text of the machine names with a name that a
+write takes, in the order of the names: `name`, and `addresses`, `gateways` and `dhcp` in the words that a
 [write of the card](#the-address-of-a-network-card) takes. They are what the
 stored texts give; a waiting change is not in them. Each address has its length:
 one that the old list spells without it has `/32` or `/128`, as Talos takes it.
 The values are left out where a stored text holds a reference for the card, and
 where the own text tells Talos to leave it alone (`ignore`). `cards` is left out
 where no text names a card. A VLAN that the old list spells inside a card's
-entry is not listed.
+entry gives no card of its own: it is listed only where something else names
+it.
 
 `unchangeable` is there where a write of what was read is refused, with the
 sentence that the write answers. A rule that holds for every value, such as a

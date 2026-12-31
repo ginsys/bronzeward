@@ -672,11 +672,15 @@ func (t CardTexts) Reference(name string) bool {
 		if d := e.document(dhcp4Config, name); d != nil && referenceIn(d) {
 			return true
 		}
-		// The other end of a virtual pair states its addresses and routes in the pair's document.
+		// The other end of a virtual pair states its addresses and routes in the pair's document. Which card
+		// an other end named by a reference is cannot be told.
 		if slices.ContainsFunc(e.docs, func(d *yaml.Node) bool {
+			if d == nil || word(d, "kind") != vethConfig {
+				return false
+			}
 			peer := value(d, "peer")
-			return d != nil && word(d, "kind") == vethConfig && peer != nil && word(peer, "name") == name &&
-				holds(peer, "addresses", "routes")
+			return peer != nil && (word(peer, "name") == name && holds(peer, "addresses", "routes") ||
+				holds(peer, "name") && (member(peer, "addresses") != nil || member(peer, "routes") != nil))
 		}) {
 			return true
 		}
