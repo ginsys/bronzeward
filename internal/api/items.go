@@ -534,34 +534,27 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 		return prv != row.itemRevision && (!slices.Contains(pins[row.itemRevision], frv) ||
 			placeOf(m.sources[frv].layer, on) != placeOfRow(row.place, m.machine))
 	}
-	// A newer revision of an assigned profile composes the pins that both hold in its own order.
-	replaces := func(row *waitingRow, profile string) bool {
-		h := w.heads[row.id]
-		return h.kind == "profile" && row.act == "attach" && profile == h.name &&
-			m.view.states["profile"][profile].revision != row.itemRevision
-	}
-	sel := m.sel
-	sel.pins = maps.Clone(sel.pins)
-	for _, row := range taking {
-		for _, name := range sel.profiles[m.assignment] {
-			if !replaces(row, name) {
-				continue
-			}
-			prv := m.view.states["profile"][name].revision
-			// By name: an updated pin is the same fragment in another revision.
-			at := func(frv string) int {
-				return slices.IndexFunc(pins[row.itemRevision], func(n string) bool { return sources[n].name == m.sources[frv].name })
-			}
-			sel.pins[prv] = slices.Clone(sel.pins[prv])
-			slices.SortStableFunc(sel.pins[prv], func(a, b string) int { return cmp.Compare(at(a), at(b)) })
-		}
-	}
 	if m.importBase != "" {
-		w.composed, w.brings, w.gone = sel.composeWithout(m.view, m.assignment, func(frv, profile, selected string) bool {
-			return slices.ContainsFunc(taking, func(row *waitingRow) bool { return cuts(row, frv, profile, selected) })
+		view, sel := m.after(taking, w.heads, pins, sources)
+		w.composed = slices.DeleteFunc(sel.compose(view, m.assignment), func(frv string) bool { return frv == "" })
+		w.brings = map[string]string{}
+		sel.walk(view, m.assignment, func(frv, profile, _ string) {
+			if w.brings[frv] == "" {
+				w.brings[frv] = profile
+			}
 		})
-		w.composed = slices.DeleteFunc(w.composed, func(frv string) bool { return frv == "" })
-		delete(w.gone, "")
+		// A stored text stays at its place where a route that no row cuts holds its revision.
+		stays := map[string]bool{}
+		m.sel.walk(m.view, m.assignment, func(frv, profile, selected string) {
+			if !slices.ContainsFunc(taking, func(row *waitingRow) bool { return cuts(row, frv, profile, selected) }) {
+				stays[frv] = true
+			}
+		})
+		for _, frv := range m.fragments {
+			if !stays[frv] {
+				w.gone[frv] = true
+			}
+		}
 	}
 	// The stored revisions that stay and no longer stand where they stood among those that stay, and
 	// those that stay and are no longer brought by the profile that brought them: the row that took the
@@ -593,8 +586,7 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 	for _, row := range taking {
 		if len(w.gone)+len(moved)+len(renamed) > 0 {
 			m.sel.walk(m.view, m.assignment, func(frv, profile, selected string) {
-				changed := w.gone[frv] || moved[frv] || renamed[frv]
-				if err == nil && (changed && cuts(row, frv, profile, selected) || moved[frv] && replaces(row, profile)) {
+				if err == nil && (w.gone[frv] || moved[frv] || renamed[frv]) && cuts(row, frv, profile, selected) {
 					err = row.touch(frv, m.sources[frv])
 				}
 			})
@@ -621,17 +613,66 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 			w.attach[row.id] = append(w.attach[row.id], t)
 		}
 	}
-	// What the rows take away is known now. A text that already stands at the row's place, and that no row
-	// takes, is not attached: it changes no setting.
+	// What the rows take away is known now. A text that already stands at the row's place, that no row
+	// takes and whose place in the order stays, is not attached: it changes no setting.
 	for _, row := range w.rows {
 		for _, t := range w.attach[row.id] {
-			if w.gone[t.revision] || !slices.Contains(m.fragments, t.revision) || placeOf(t.layer, on) != t.At {
+			if w.gone[t.revision] || moved[t.revision] || !slices.Contains(m.fragments, t.revision) || placeOf(t.layer, on) != t.At {
 				row.keys = append(row.keys, namesOf(t)...)
 			}
 		}
 		row.index()
 	}
 	return w, nil
+}
+
+// after is the machine's selections as rows leave them: a detach takes its name out, and an attach puts
+// its revision under its name, last where the name is not selected yet. The compiler composes them as it
+// composes stored ones, so the order with the changes is its order.
+func (m standingMachine) after(rows []*waitingRow, heads map[string]itemHead, pins map[string][]string,
+	sources map[string]storedSource) (*snapshotReader, selections) {
+	view := *m.view
+	view.states = maps.Clone(view.states)
+	view.states["profile"], view.states["fragment"] = maps.Clone(view.states["profile"]), maps.Clone(view.states["fragment"])
+	sel := m.sel
+	sel.pins, sel.revisions = maps.Clone(sel.pins), maps.Clone(sel.revisions)
+	profiles := slices.Clone(sel.profiles[m.assignment])
+	fragments := map[string][]string{}
+	for layer, names := range sel.fragments[m.assignment] {
+		fragments[layer] = slices.Clone(names)
+	}
+	for _, row := range rows {
+		h := heads[row.id]
+		named := func(name string) bool { return name == h.name }
+		if row.act == "detach" {
+			switch {
+			case m.sel.shared[m.view.states[h.kind][h.name].revision] != h.shared: // the other scope's, which stays
+			case h.kind == "profile":
+				profiles = slices.DeleteFunc(profiles, named)
+			default:
+				for layer := range fragments {
+					fragments[layer] = slices.DeleteFunc(fragments[layer], named)
+				}
+			}
+			continue
+		}
+		view.states[h.kind][h.name] = sourceState{revision: row.itemRevision}
+		for _, frv := range pins[row.itemRevision] {
+			sel.revisions[frv] = [2]string{sources[frv].name, sources[frv].layer}
+		}
+		if h.kind == "profile" {
+			sel.pins[row.itemRevision] = pins[row.itemRevision]
+			if !slices.ContainsFunc(profiles, named) {
+				profiles = append(profiles, h.name)
+			}
+		} else if !slices.ContainsFunc(slices.Concat(slices.Collect(maps.Values(fragments))...), named) {
+			layer := sources[row.itemRevision].layer
+			fragments[layer] = append(fragments[layer], h.name)
+		}
+	}
+	sel.profiles = map[string][]string{m.assignment: profiles}
+	sel.fragments = map[string]map[string][]string{m.assignment: fragments}
+	return &view, sel
 }
 
 // touch adds the settings of a stored revision to the row's.
@@ -671,60 +712,67 @@ func placeOfRow(place, machine string) places.Place {
 	return places.Place{Kind: places.Role, Name: place}
 }
 
-// apply is the stored texts with the items: what no source keeps is gone, the rest stands in the
-// order that the sources which stay compose, and what a row attaches stands at the row's place, not
-// at its layer's. kept is the positions at which an attached text stands for the text of its name
-// that was there, and added is the positions of the other attached texts, after all that is stored.
-// Each attach row learns its own.
+// apply is the machine's texts with the items: the stored ones that a source keeps, and what the rows
+// attach at the rows' places, not at their layers'. They stand in the order that the compiler gives the
+// selections with the changes (w.composed). kept is the positions of the attached texts that stand for a
+// stored text of their name and place which goes, where today's order goes on deciding. added is the
+// positions of the other attached texts: today's order never decides for those, so they stand after the
+// rest. Each attach row learns its own.
 func (w waitingItems) apply(stored []placedText) (texts []placedText, kept, added map[int]bool) {
 	kept, added = map[int]bool{}, map[int]bool{}
 	if len(w.rows) == 0 {
 		return slices.Clone(stored), kept, added
 	}
-	list := slices.Clone(stored)
-	slices.SortStableFunc(list[1:], func(a, b placedText) int {
-		return cmp.Compare(slices.Index(w.composed, a.revision), slices.Index(w.composed, b.revision))
-	})
-	for i := range list[1:] {
-		list[i+1].profile = w.brings[list[i+1].revision]
-	}
-	type version struct {
-		revision string
-		at       places.Place
-	}
-	stands := map[version]bool{} // the versions of fragments that stand in a text, by their place
-	for _, t := range list {
-		if !t.Own && !w.gone[t.revision] {
-			stands[version{t.revision, t.At}] = true
+	stays := map[string]placedText{}
+	var gone, rest []placedText // rest is the attached texts that stand for no stored one
+	for _, t := range stored[1:] {
+		if w.gone[t.revision] {
+			gone = append(gone, t)
+		} else {
+			stays[t.revision] = t
 		}
 	}
-	for i, t := range list {
-		if i == 0 || !w.gone[t.revision] {
-			texts = append(texts, t)
-			continue
-		}
-		// A new version, or another item of the name, at the place where the old one stands takes its
-		// position in today's order.
-	successor:
+	index := func(in []placedText, t placedText) int {
+		return slices.IndexFunc(in, func(o placedText) bool { return !o.Own && o.revision == t.revision && o.At == t.At })
+	}
+	texts = []placedText{stored[0]}
+	attach := func(revision string) { // "" for each that does not stand yet
 		for _, row := range w.rows {
-			for _, n := range w.attach[row.id] {
-				if n.name == t.name && n.At == t.At && !stands[version{n.revision, n.At}] {
-					kept[len(texts)], stands[version{n.revision, n.At}] = true, true
-					texts = append(texts, n)
-					break successor
+			for _, t := range w.attach[row.id] {
+				if revision != "" && t.revision != revision || index(texts, t) >= 0 || index(rest, t) >= 0 {
+					continue
 				}
+				n := slices.IndexFunc(gone, func(g placedText) bool { return g.name == t.name && g.At == t.At })
+				if n < 0 {
+					rest = append(rest, t)
+					continue
+				}
+				gone = slices.Delete(gone, n, n+1)
+				kept[len(texts)] = true
+				texts = append(texts, t)
 			}
+		}
+	}
+	for _, revision := range w.composed {
+		if t, ok := stays[revision]; ok {
+			texts = append(texts, t)
+		}
+		attach(revision)
+	}
+	attach("") // the selections hold one version of a name: a second one, which is blocked, comes last
+	for _, t := range rest {
+		added[len(texts)] = true
+		texts = append(texts, t)
+	}
+	for i, t := range texts {
+		if slices.Contains(w.composed, t.revision) {
+			texts[i].profile = w.brings[t.revision]
 		}
 	}
 	for _, row := range w.rows {
 		row.in = nil
 		for _, t := range w.attach[row.id] {
-			at := slices.IndexFunc(texts, func(o placedText) bool { return !o.Own && o.revision == t.revision && o.At == t.At })
-			if at < 0 {
-				at = len(texts)
-				texts = append(texts, t)
-				added[at] = true
-			}
+			at := index(texts, t)
 			texts[at].profile = cmp.Or(texts[at].profile, t.profile)
 			// A text that stood there already is not the row's: the row is no side of what it gives.
 			if kept[at] || added[at] {

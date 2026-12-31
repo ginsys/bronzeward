@@ -696,49 +696,22 @@ func (sel selections) walk(r *snapshotReader, asr string, fn func(frv, profile, 
 // of that layer by position; a revision selected twice composes once, at its first position
 // (choice §16.31).
 func (sel selections) compose(r *snapshotReader, asr string) []string {
-	out, _ := sel.composeRuns(r, asr, nil)
+	out, _ := sel.composeRuns(r, asr)
 	return out
-}
-
-// composeWithout is compose where the routes that cut names are gone, each given as walk gives it: a
-// revision that another route holds stands at the first of those, and one that no route holds is in
-// gone, at its first position. brings is by revision the first profile that still brings it.
-func (sel selections) composeWithout(r *snapshotReader, asr string, cut func(frv, profile, selected string) bool) (
-	out []string, brings map[string]string, gone map[string]bool) {
-	stays, brings := map[string]bool{}, map[string]string{}
-	sel.walk(r, asr, func(frv, profile, selected string) {
-		if cut(frv, profile, selected) {
-			return
-		}
-		stays[frv] = true
-		if brings[frv] == "" && profile != "" {
-			brings[frv] = profile
-		}
-	})
-	out, _ = sel.composeRuns(r, asr, func(frv, profile, selected string) bool {
-		return stays[frv] && cut(frv, profile, selected)
-	})
-	gone = map[string]bool{}
-	for _, frv := range out {
-		if !stays[frv] {
-			gone[frv] = true
-		}
-	}
-	return out, brings, gone
 }
 
 // composeRuns is compose and, for each layer, the index in its output where the assignment's own
 // fragments of that layer begin: after the layer's pins and before those fragments (persistence-api.md
-// §3.2.4). A route that skip names, where there is one, is passed over.
-func (sel selections) composeRuns(r *snapshotReader, asr string, skip func(frv, profile, selected string) bool) ([]string, map[string]int) {
+// §3.2.4).
+func (sel selections) composeRuns(r *snapshotReader, asr string) ([]string, map[string]int) {
 	if asr == "" {
 		return nil, nil
 	}
 	starts := map[string]int{}
 	out := []string{}
 	seen := map[string]bool{}
-	add := func(frv, profile, selected string) {
-		if !seen[frv] && (skip == nil || !skip(frv, profile, selected)) {
+	add := func(frv string) {
+		if !seen[frv] {
 			seen[frv] = true
 			out = append(out, frv)
 		}
@@ -747,13 +720,13 @@ func (sel selections) composeRuns(r *snapshotReader, asr string, skip func(frv, 
 		for _, name := range sel.profiles[asr] {
 			for _, frv := range sel.pins[r.states["profile"][name].revision] {
 				if sel.revisions[frv][1] == layer {
-					add(frv, name, "")
+					add(frv)
 				}
 			}
 		}
 		starts[layer] = len(out)
 		for _, name := range sel.fragments[asr][layer] {
-			add(r.states["fragment"][name].revision, "", name)
+			add(r.states["fragment"][name].revision)
 		}
 	}
 	return out, starts
