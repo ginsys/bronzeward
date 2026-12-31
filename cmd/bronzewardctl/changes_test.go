@@ -383,6 +383,8 @@ func TestChangesInTheWay(t *testing.T) {
 		want          string
 	}{
 		{listOf(), "overlaps", set, "Not changed: the change that was in the way is gone. Run it again: "},
+		// The server judges the base first, so the one typed still names the row that is replaced.
+		{listOf(), "overlaps", append(set[:len(set):len(set)], "--base", "4"), "--base '4'"},
 		{"", "overlaps", set, "A change that waits is in the way, and it could not be read. See what waits: "},
 		{"", "stale-base", []string{"changes", "undo", "alpha", "chg_a", "--base", "6"}, "and what it is now could not be read. See what waits: "},
 	} {

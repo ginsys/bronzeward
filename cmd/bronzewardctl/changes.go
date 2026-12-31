@@ -277,7 +277,8 @@ func (e *env) writeRefused(c *client.Client, err error, cluster, act string, fil
 		case unread != nil:
 			more = []string{"A change that waits is in the way, and it could not be read. See what waits: " + c.Context.Command("changes show "+client.ShellWord(cluster))}
 		case row == nil:
-			more = append([]string{"Not changed: the change that was in the way is gone. Run it again: " + again(0)}, readAgain()...)
+			// The server judges the base first, so the command as typed is the one to run.
+			more = append([]string{"Not changed: the change that was in the way is gone. Run it again: " + e.retyped(c, func(*command) {})}, readAgain()...)
 		case isItem(*row):
 			// The row in the way can stand at another place than the one typed, so its place is named.
 			where := placeTitle(*row, "")
