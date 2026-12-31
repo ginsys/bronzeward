@@ -618,8 +618,9 @@ func TestComparisonLibraryNull(t *testing.T) {
 	}
 }
 
-// A row that stands at, around or inside a setting that today's order still decides is compared, and so
-// is a row beside it (§3.7). TestComparisonOrderRules and TestComparisonNested read what the answers say.
+// A row that stands at, around or inside a setting that today's order still decides is compared, save
+// where one text gives a value there and another a block. A row beside it is compared also then (§3.7).
+// TestComparisonOrderRules and TestComparisonNested read what the answers say.
 func TestComparisonTodaysOrder(t *testing.T) {
 	const x = "/machine/kubelet/extraConfig/X"
 	kubelet := func(v string) string {
@@ -646,9 +647,12 @@ func TestComparisonTodaysOrder(t *testing.T) {
 			}{two(pair[0], pair[1]), []waitingRow{waiting("r", "worker", "leave-out", x+below, "")}}
 		}
 	}
+	// Here a text gives a value where another gives settings inside it.
+	clashing := map[string]string{"a leave-out inside what a later text gives": "todays-order",
+		"two leave-outs over an uncovered pair": "todays-order"}
 	for name, c := range cases {
 		raw, b := comparedUnit(t, storedShape{fragments: c.fragments}, c.rows...)
-		if !*b.Compared || b.Reason != "" || len(b.Settings) == 0 {
+		if b.Reason != clashing[name] || *b.Compared != (clashing[name] == "") || len(b.Settings) == 0 {
 			t.Errorf("%s: %s", name, raw)
 		}
 		raw, b = comparedUnit(t, storedShape{fragments: c.fragments}, waiting("beside", "machine", "set", "/machine/env/A", "v"))
@@ -658,15 +662,15 @@ func TestComparisonTodaysOrder(t *testing.T) {
 	}
 }
 
-// A stored setting that the read answers by today's order stands around the key where that order was
-// found: a row inside it and beside that key takes nothing of it away.
+// A value that today's order lays over a block stands around the settings inside it: a row inside it,
+// also beside those, leaves the machine not compared.
 func TestComparisonTodaysOrderAround(t *testing.T) {
 	const x = "/configuration/X"
 	audit := func(v string) string { return yamlDoc("KubeAuditPolicyConfig", "configuration: {X: "+v+"}\n") }
 	raw, b := comparedOn(t, machine.TypeControlPlane,
 		storedShape{extra: audit("{}"), fragments: []shapeText{{"role", audit("{child: first}")}, {"role", audit("{child: second}")}, {"machine", audit("scalar")}}},
 		waitingRow{id: "r", place: "machine", act: "leave-out", key: places.Key{Document: "KubeAuditPolicyConfig", Pointer: x + "/other"}})
-	if !*b.Compared || len(b.Blocked) != 0 || len(b.changed()) != 0 {
+	if *b.Compared || b.Reason != "todays-order" || len(b.Settings) == 0 || len(b.changed()) != 0 {
 		t.Errorf("%s", raw)
 	}
 }
