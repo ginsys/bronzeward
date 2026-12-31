@@ -3102,8 +3102,8 @@ comparison, what the machine `runs`, `published` and `configuration`
 are not built, and Talos is not asked about the result, so `blocked` holds no
 refusal of Talos. Of the [rules for typed values](#rules-for-typed-values),
 those of one card's address are built. The web client and the command line write,
-list, compare and undo changes of settings. The web client also types a card's
-address, on a machine's page; the command line does not. Both
+list, compare and undo changes of settings. Each also types a card's address: the web client on a
+machine's page, the command line, one card at a time, with `config card`. Both
 write an `attach` and a `detach` of a fragment and list such a row, and
 `changes undo` takes it away. Neither writes one of a profile; both list it. A row stored before a rule exists stays: the comparison and the
 typed-value rules must judge it too, and no later part may trust that a stored
@@ -3646,7 +3646,7 @@ reads the value.
 - Beside the choice of address order: "v1 sorts by the address, v2 prefers the
   smaller network; unset is v1."
 - The command line has `bronzewardctl config set`, `unset`, `leave-out`,
-  `attach` and `detach`, and `changes show` and `undo`.
+  `attach`, `detach`, `cards` and `card`, and `changes show` and `undo`.
 
 #### With the rest of this contract
 

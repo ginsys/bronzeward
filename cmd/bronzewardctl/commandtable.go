@@ -202,6 +202,20 @@ var cmdTable = []cmdEntry{
 		notes: "Nothing is sent to a machine: the change waits, and changes undo takes it away. It takes the fragment away from each machine of the\n" +
 			"place, wherever it stood there; a version that a profile brings stays. The arguments are those of config attach, without the one for a version. It needs API\n" +
 			"revision 65 or later."},
+	{path: "config cards", line: "the network cards of one machine, and what waits for them", roles: "any",
+		synopsis: "config cards <cluster> --machine <machine>",
+		notes: "One line for each card that a text of the machine or a waiting change names: addresses, gateways, DHCPv4 and what waits. The values\n" +
+			"are those of the published texts; a waiting change stands beside them. Below the table stands why a card cannot be changed here.\n" +
+			"A machine's cards are shown only to a person who may read its imported configuration, for which the role author is needed and not\n" +
+			"always enough. -o json and -o yaml print the server's answer for the machine and its waiting changes. It needs API revision 67 or later."},
+	{path: "config card", line: "set the addresses, gateways and DHCPv4 of one network card, as a change that waits", roles: "author",
+		synopsis: "config card <cluster> <card> --machine <machine> (--address <address/prefix>... | --no-address) [--gateway <address>...] --dhcp on|off [--remove <address or gateway>...] [--base <revision>]",
+		notes: "Nothing is sent to a machine: the change waits, and changes undo takes it away. The command gives the card whole: give --address once\n" +
+			"for each address the card is to have, and --gateway once for each default gateway, at most one for IPv4 and one for IPv6. The other\n" +
+			"settings of the card stay. It reads the card first, and where the card has an address or a gateway that you do not give and do not name\n" +
+			"with --remove, it sends nothing and prints the command that keeps it and the command that takes it away. A card that no text names is\n" +
+			"written as a new card, and the answer says so. Where a change waits for this card already, --base names that change's revision. It\n" +
+			"needs API revision 67 or later."},
 	{path: "config show", line: "each setting of a machine or a place, what gives it and what that beats", roles: "any",
 		synopsis: "config show <cluster> [--place all|controlplane|worker | --machine <machine>]",
 		notes: "<cluster> is an identifier or the name of one cluster. --place reads what the fragments give all machines, the default, or the\n" +

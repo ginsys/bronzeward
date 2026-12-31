@@ -63,6 +63,9 @@ var clusterLeaves = map[string]clusterLeaf{
 	// TestConfigAttachDetach has the requests of these two.
 	"config attach": {args: "config attach {c} base --place all", says: "needs revision 65"},
 	"config detach": {args: "config detach {c} base --place all", says: "needs revision 65"},
+	// TestConfigCards and TestConfigCardWrites have the requests of these two.
+	"config cards": {args: "config cards {c} --machine mch_w", says: "needs revision 67"},
+	"config card":  {args: "config card {c} eth0 --machine mch_w --no-address --dhcp on", says: "needs revision 67"},
 	"changes show":  {args: "changes show {c}", says: "needs revision 55"},
 	"changes undo":  {args: "changes undo {c} chg_a --base 1", says: "needs revision 55"},
 	"draft list":    {args: "draft list --cluster {c}", says: "drf_a", not: "drf_b"},

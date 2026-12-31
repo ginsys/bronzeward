@@ -21,7 +21,7 @@ commands:
   cluster      list, show, add, discover, first-key, onboard, talosconfig, kubeconfig, delete, deletions, deletion
   machine      list, show, timeline, observations, add, set-endpoint, rename, freeze, unfreeze
   changes      show, undo
-  config       set, unset, leave-out, attach, detach, show
+  config       set, unset, leave-out, attach, detach, cards, card, show
   drift        show, adopt, revert
   fragment     list, show, history, save, set, rm, adopt, detach, uses
   profile      list, show, history, save, set, rm, adopt, detach, uses
@@ -704,6 +704,8 @@ what each machine gets, and from where
   config leave-out            leave a setting out at a place, as a change that waits
   config attach               attach a fragment at a place, as a change that waits
   config detach               take a fragment away from a place, as a change that waits
+  config cards                the network cards of one machine, and what waits for them
+  config card                 set the addresses, gateways and DHCPv4 of one network card, as a change that waits
   config show                 each setting of a machine or a place, what gives it and what that beats
 
 Run bronzewardctl help config <command> for a command's flags, notes and roles.
@@ -796,6 +798,46 @@ revision 65 or later.
 Roles: author.
 
 Flags: --base, --expect-epoch, --expect-principal, --from, --idempotency-key, --machine, --place
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+### config cards
+
+```text
+usage: bronzewardctl config cards <cluster> --machine <machine>
+
+the network cards of one machine, and what waits for them.
+
+One line for each card that a text of the machine or a waiting change names: addresses, gateways, DHCPv4 and what waits. The values
+are those of the published texts; a waiting change stands beside them. Below the table stands why a card cannot be changed here.
+A machine's cards are shown only to a person who may read its imported configuration, for which the role author is needed and not
+always enough. -o json and -o yaml print the server's answer for the machine and its waiting changes. It needs API revision 67 or later.
+
+Roles: any.
+
+Flags: --machine
+
+Global flags and exit codes: bronzewardctl help global.
+```
+
+### config card
+
+```text
+usage: bronzewardctl config card <cluster> <card> --machine <machine> (--address <address/prefix>... | --no-address) [--gateway <address>...] --dhcp on|off [--remove <address or gateway>...] [--base <revision>]
+
+set the addresses, gateways and DHCPv4 of one network card, as a change that waits.
+
+Nothing is sent to a machine: the change waits, and changes undo takes it away. The command gives the card whole: give --address once
+for each address the card is to have, and --gateway once for each default gateway, at most one for IPv4 and one for IPv6. The other
+settings of the card stay. It reads the card first, and where the card has an address or a gateway that you do not give and do not name
+with --remove, it sends nothing and prints the command that keeps it and the command that takes it away. A card that no text names is
+written as a new card, and the answer says so. Where a change waits for this card already, --base names that change's revision. It
+needs API revision 67 or later.
+
+Roles: author.
+
+Flags: --address, --base, --dhcp, --expect-epoch, --expect-principal, --gateway, --idempotency-key, --machine, --no-address, --remove
 
 Global flags and exit codes: bronzewardctl help global.
 ```

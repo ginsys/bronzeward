@@ -237,6 +237,55 @@ Undone: v1alpha1 /machine/nodeLabels/rack, Workers.
   configuration of that place says nothing at the setting, also where the change that waits there
   sets it. To take that change away, use `changes undo`.
 
+## Change a network card on the command line
+
+You need the role `author`, and you must be able to read the machine's own settings. A change that
+you make here waits. No machine gets it yet. List the network cards of one machine first:
+
+```bash
+bronzewardctl config cards <cluster> --machine <machine>
+```
+
+```text
+Network cards of machine <machine ID> (w-2), in cluster office.
+
+CARD  ADDRESSES         GATEWAYS   DHCPV4  WAITS
+eth0  <address/prefix>  <gateway>  off     -
+
+On a physical card that no text names, Talos does not run DHCPv4 by itself.
+To change one: bronzewardctl --context <context> config card <cluster ID> <card> --machine <machine ID> (--address <address/prefix> | --no-address) --dhcp on|off
+```
+
+Then give the card as it is to be: each address with its prefix length, each gateway, and DHCPv4.
+Here the card `eth0`, which the machine's own settings give, gets another address and keeps its gateway:
+
+```bash
+bronzewardctl config card <cluster> eth0 --machine <machine> --address <new address/prefix> --gateway <gateway> --dhcp off --remove <old address/prefix>
+```
+
+```text
+Waits at machine <machine ID>: Network card eth0, set to <new address/prefix>, gateway <gateway>, DHCP off.
+Nothing is sent to a machine. Saving comes later.
+See what waits: bronzewardctl --context <context> changes show <cluster ID> --machine <machine ID>
+Undo it: bronzewardctl --context <context> changes undo <cluster ID> <change> --base <revision>
+```
+
+- The command writes the card as a whole. The page takes away an address or a gateway that you leave
+  out; the command stops until you name it with `--remove`, and prints the command that keeps it and
+  the command that takes it away. The other settings of the card stay.
+- Give `--address` once for each address, or `--no-address` for a card with no fixed address. A card
+  has at most one gateway for IPv4 and one for IPv6.
+- `--dhcp on` or `--dhcp off` is always needed. The answer says where the write turns DHCPv4 on or off.
+- A name that no text knows is written as a new card, and the answer says so. Read it: `eht0` is not
+  `eth0`.
+- Where a change of the card waits already, give its revision with `--base`. The refusal says how.
+- Where `config cards` knows that a card cannot be changed here, it says why. The server can also
+  refuse the write itself, with "Writing this card would change something else of this machine's
+  network". That is so for another address at a card that a fragment gives. Change such a card in the
+  configuration text that gives it.
+- `changes show <cluster> --machine <machine>` prints what the machine would get, with its warnings,
+  and `changes undo` takes the change away.
+
 ## Attach or detach a fragment on the command line
 
 You need the role `author`. A fragment is a piece of configuration with a name: one of the shared

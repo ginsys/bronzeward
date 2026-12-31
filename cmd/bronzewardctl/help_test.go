@@ -19,7 +19,7 @@ var leavesOfTheSpecification = []string{
 	"cluster list", "cluster show", "cluster add", "cluster discover", "cluster first-key", "cluster onboard", "cluster talosconfig", "cluster kubeconfig", "cluster delete", "cluster deletions", "cluster deletion",
 	"machine list", "machine show", "machine timeline", "machine observations", "machine add", "machine set-endpoint",
 	"machine rename", "machine freeze", "machine unfreeze",
-	"config set", "config unset", "config leave-out", "config attach", "config detach", "config show",
+	"config set", "config unset", "config leave-out", "config attach", "config detach", "config cards", "config card", "config show",
 	"changes show", "changes undo",
 	"drift show", "drift adopt", "drift revert",
 	"fragment list", "fragment show", "fragment history", "fragment save", "fragment set", "fragment rm", "fragment adopt", "fragment detach", "fragment uses",
