@@ -793,12 +793,17 @@ stored texts give; a waiting change is not in them. Each address has its length:
 one that the old list spells without it has `/32` or `/128`, as Talos takes it.
 The values are left out where a stored text holds a reference for the card, and
 where the own text tells Talos to leave it alone (`ignore`). `cards` is left out
-where no text names a card.
+where no text names a card. A VLAN that the old list spells inside a card's
+entry is not listed.
 
-`unchangeable` is there where the card cannot be changed, with the sentence that
-a write of it answers, whatever is typed; the values are then only to read. The
-server tries the write of what it read for at most 64 cards of a machine, and
-once for a new card; for the cards after those the write decides.
+`unchangeable` is there where a write of what was read is refused, with the
+sentence that the write answers. A rule that holds for every value, such as a
+reference for the card or a waiting change that holds the list of network cards,
+refuses whatever is typed. In rare layouts, such as two gateways of one family
+that only a shared text gives, another row is still taken. A client shows a card
+with `unchangeable` for reading only, and names the configuration text as the way
+to change it. The server tries the write of what it read for at most 64 cards of
+a machine, and once for a new card; for the cards after those the write decides.
 
 `otherCards` is what holds for a card that no text names: `dhcp`, whether Talos
 1.15 runs DHCPv4 by itself on such a physical card, and `unchangeable` where no
@@ -3250,8 +3255,9 @@ does. The refusal says which of these it is:
 
 When the typed values are checked, the write is also refused, `422`
 `not-built`, where the stored texts give the card a default route without a
-gateway, or an address or gateway that cannot be read: a row cannot state it,
-so the write would drop it. It is refused in the same way where the machine's
+gateway or with the unspecified one, an address or gateway that cannot be read,
+or a default route whose source is not an address of the card: a row cannot
+state it, so the write would drop it. It is refused in the same way where the machine's
 stored texts with this row alone, read by the
 places rules of compilation §6.4 and composed, would not give the card exactly
 what is typed or would change anything else of what the machine gets, or where

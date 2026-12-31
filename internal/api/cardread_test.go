@@ -2,9 +2,12 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
+	"github.com/ginsys/bronzeward/internal/id"
 	"github.com/ginsys/bronzeward/internal/ingest"
 )
 
@@ -176,6 +179,57 @@ func TestConfigurationCardsWriteBack(t *testing.T) {
 				t.Errorf("a new card: the read says %q, the write %q", others.Unchangeable, got)
 			}
 		})
+	}
+}
+
+// §3.1.2: while a change that waits holds the list of cards, every card says what its write answers.
+func TestConfigurationCardsBehindAWaitingList(t *testing.T) {
+	c := newChangeEnv(t, &seededBase{document: "version: v1alpha1\nmachine:\n  type: worker\n  network:\n    interfaces:\n" +
+		"      - interface: eth0\n        dhcp: true\n", embedded: "[]", references: []string{}})
+	c.imported("document", "h-importer")
+	importer := c.human("h-importer")
+	decode[map[string]any](t, c.post(importer, set(c.machine, "", "/machine/network", "{}")), http.StatusCreated)
+	p := wantProblem(t, c.post(importer, cardBody(c.machine, "eth0", list("192.0.2.10/24"), nil, false)), http.StatusConflict, "conflict")
+
+	cards, other := c.cardsRead(importer)
+	var read []configurationCard
+	var others configurationOtherCards
+	if err := errors.Join(json.Unmarshal([]byte(cards), &read), json.Unmarshal([]byte(other), &others)); err != nil {
+		t.Fatal(err)
+	}
+	if len(read) != 1 || read[0].Unchangeable != p["detail"] || others.Unchangeable != p["detail"] {
+		t.Errorf("the write says %q; cards %s, other %s", p["detail"], cards, other)
+	}
+}
+
+// §3.7: a reference that is known for a card is said before a text that cannot be read, whether the
+// reference or that text waits.
+func TestChangeCardReferenceBeforeBound(t *testing.T) {
+	deep := "version: v1alpha1\nmachine:\n  env:\n    BW_DEEP: " + strings.Repeat("[", 300) + strings.Repeat("]", 300) + "\n"
+	c := newChangeEnv(t, cardOwn())
+	c.imported("document", "h-importer")
+	importer := c.human("h-importer")
+	frv := id.New(id.FragmentRevision)
+	tx, err := c.db.Begin() // a revision takes its references only before it commits
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, tx, `INSERT INTO fragment_revision (id, cluster, name, layer, document, author, embedded, created_at)
+		VALUES ($1, $2, 'uplink', 'site', $3, $4, '[]', now())`, frv, c.cluster,
+		"version: v1alpha1\nmachine:\n  network:\n    interfaces:\n      - interface: eth0\n        addresses: [!bwref uplink]\n", c.seed)
+	mustExec(t, tx, `INSERT INTO fragment_reference (revision, name, kind, version, generation) VALUES ($1, 'uplink', 'string', 1, $2)`,
+		frv, "gen/"+c.cluster+"/"+id.New(id.Ingestion)+"/v")
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	decode[map[string]any](t, c.post(importer, attach(c.machine, libItem{c.fragmentHead("uplink", "site", frv, 1), frv})), http.StatusCreated)
+	c.attach("deep", deep+"    BW_PASS: !bwref frag\n", "frag")
+	for card, rule := range map[string]string{"eth0": "secret-not-here", "eth1": "text-too-deep"} {
+		p := wantProblem(t, c.post(importer, cardBody(c.machine, card, list("192.0.2.10/24"), nil, false)),
+			http.StatusUnprocessableEntity, "validation-failed")
+		if p["rule"] != rule {
+			t.Errorf("card %s: %v, want rule %s", card, p, rule)
+		}
 	}
 }
 

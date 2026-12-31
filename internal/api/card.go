@@ -193,7 +193,14 @@ func cardSecret() error {
 const (
 	cardHoldsSecret = "Passwords and keys cannot be typed here yet."
 	contractUnbuilt = "This build cannot check values for this cluster's Talos version."
+	cardListHeld    = "a change that waits holds the list of network cards; undo it first"
 )
+
+// holdsCardList reports whether a waiting setting row at document and pointer holds the list of network
+// cards: such a row and a card of its machine do not stand together.
+func holdsCardList(document, pointer *string) bool {
+	return document != nil && *document == "" && pointer != nil && places.CardList.Meets(places.Key{Pointer: *pointer})
+}
 
 // cardTexts are a machine's own text and the other texts that count for it, for a caller who passes.
 func cardTexts(ctx context.Context, tx *sql.Tx, q *request, cluster, machine string) (at standingMachine, own ingest.Sanitized, around []ingest.Sanitized, err error) {
@@ -239,8 +246,7 @@ func writeCard(ctx context.Context, tx *sql.Tx, q *request, in *changeInput, clu
 		switch {
 		case b.Card != nil && *b.Card == name:
 			same = &b
-		case other == "" && b.Document != nil && *b.Document == "" && b.Pointer != nil &&
-			places.CardList.Meets(places.Key{Pointer: *b.Pointer}):
+		case other == "" && holdsCardList(b.Document, b.Pointer):
 			other = b.ID
 		}
 	}
@@ -251,8 +257,7 @@ func writeCard(ctx context.Context, tx *sql.Tx, q *request, in *changeInput, clu
 		return result{}, err
 	}
 	if other != "" {
-		return result{}, refuse(http.StatusConflict, "conflict", "a change that waits holds the list of network cards; undo it first").
-			with("rule", "overlaps").with("change", other)
+		return result{}, refuse(http.StatusConflict, "conflict", cardListHeld).with("rule", "overlaps").with("change", other)
 	}
 	var stands standingMachine
 	var own ingest.Sanitized
@@ -278,15 +283,13 @@ func writeCard(ctx context.Context, tx *sql.Tx, q *request, in *changeInput, clu
 	if why := places.CardUnsupported(own, around, name); why != "" && (over == nil || len(own.Documents()) > 0) {
 		return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", why).with("rule", "not-built")
 	}
-	if over != nil {
-		if places.CardReference(append([]ingest.Sanitized{own}, around...), name) {
-			return result{}, cardSecret()
-		}
-		return result{}, over
-	}
-	// What a waiting attach brings can hold a secret of this card too, which the comparison would block.
-	if places.OpenCards(ingest.Sanitized{}, brought).Reference(name) {
+	// A reference that is known for the card is said before a text that cannot be read. What a waiting attach
+	// brings counts too: the comparison would block the row for its secret.
+	if places.CardReference(append([]ingest.Sanitized{own}, around...), name) || places.OpenCards(ingest.Sanitized{}, brought).Reference(name) {
 		return result{}, cardSecret()
+	}
+	if over != nil {
+		return result{}, over
 	}
 	if broughtOver != nil {
 		return result{}, broughtOver

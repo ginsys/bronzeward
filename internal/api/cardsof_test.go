@@ -116,7 +116,7 @@ func TestCardsOfWriteBack(t *testing.T) {
 				if !ok || !libraryOK {
 					continue
 				}
-				cards, other := cardsOf(checkOf(own, library), contract, nil, nil)
+				cards, other := cardsOf(checkOf(own, library), contract, nil, nil, false)
 				if other == nil {
 					continue // the texts do not compose
 				}
@@ -177,6 +177,62 @@ func TestCardsOfWriteBack(t *testing.T) {
 	}
 }
 
+// §3.1.2: a route that Talos skips is not read as the card's; what a write would take out, or what no row
+// states, makes the card unchangeable, and the write refuses it.
+func TestCardsOfRoutes(t *testing.T) {
+	const head = "version: v1alpha1\nmachine:\n  type: worker\n"
+	old := func(route string) string {
+		return head + "  network:\n    interfaces:\n      - interface: eth0\n        addresses: [192.0.2.10/24]\n" +
+			"        routes:\n          - " + route + "\n      - interface: eth1\n        addresses: [198.51.100.10/24]\n"
+	}
+	const every = "network: 0.0.0.0/0\n            gateway: "
+	link := func(source string) string {
+		return head + "---\napiVersion: v1alpha1\nkind: LinkConfig\nname: eth0\naddresses:\n  - address: 192.0.2.10/24\n" +
+			"routes:\n  - gateway: 192.0.2.1\n    source: " + source + "\n" +
+			"---\napiVersion: v1alpha1\nkind: LinkConfig\nname: eth1\naddresses:\n  - address: 198.51.100.10/24\n"
+	}
+	contract, one := builtContract(t), []string{"192.0.2.1"}
+	for name, c := range map[string]struct {
+		own          string
+		gateways     []string
+		unchangeable string
+	}{
+		"a destination that Talos cannot read": {old("network: bad/0\n            gateway: 192.0.2.1"), []string{}, ""},
+		"the unspecified gateway":              {old(every + "0.0.0.0"), []string{}, cardNotKept},
+		"a source of its own":                  {old(every + "192.0.2.1\n            source: 192.0.2.10"), one, ""},
+		"a source of another card":             {old(every + "192.0.2.1\n            source: 198.51.100.10"), one, cardNotKept},
+		"a source that Talos cannot read":      {old(every + "192.0.2.1\n            source: here"), []string{}, cardNotKept},
+		"a source of another card, documents":  {link("198.51.100.10"), one, cardNotKept},
+	} {
+		own, ok := cardsStored(c.own)
+		if !ok {
+			t.Fatal(name, "not stored")
+		}
+		cards, _ := cardsOf(checkOf(own, ingest.Sanitized{}), contract, nil, nil, false)
+		if len(cards) != 2 || cards[0].Unchangeable != c.unchangeable || !slices.Equal(*cards[0].Gateways, c.gateways) {
+			t.Errorf("%s: %q %v", name, cards[0].Unchangeable, *cards[0].Gateways)
+			continue
+		}
+		row := cardText{list("192.0.2.10/24"), list(c.gateways...), false}
+		if got := decided(own, ingest.Sanitized{}, "eth0", contract, row); got != c.unchangeable {
+			t.Errorf("%s: the write says %q", name, got)
+		}
+	}
+}
+
+// §3.1.2: a name that no write takes is no card.
+func TestCardsOfNamesThatAWriteTakes(t *testing.T) {
+	own, ok := cardsStored("version: v1alpha1\nmachine:\n  type: worker\n  network:\n    interfaces:\n" +
+		"      - interface: bad name\n        dhcp: true\n      - interface: eth0\n        dhcp: true\n")
+	if !ok {
+		t.Fatal("not stored")
+	}
+	cards, _ := cardsOf(checkOf(own, ingest.Sanitized{}), builtContract(t), nil, nil, false)
+	if len(cards) != 1 || cards[0].Name != "eth0" {
+		t.Errorf("%+v", cards)
+	}
+}
+
 // §3.1.2: a card with two gateways of one family shows both and reads as unchangeable, and the write
 // refuses either of them with that sentence: from the machine's own text, and from a shared one.
 func TestCardsOfTwoGateways(t *testing.T) {
@@ -194,7 +250,7 @@ func TestCardsOfTwoGateways(t *testing.T) {
 			t.Fatal("not stored")
 		}
 		for from, texts := range map[string][2]ingest.Sanitized{"own": {own, {}}, "shared": {bare, shared}} {
-			cards, _ := cardsOf(checkOf(texts[0], texts[1]), contract, nil, nil)
+			cards, _ := cardsOf(checkOf(texts[0], texts[1]), contract, nil, nil, false)
 			if len(cards) != 1 || cards[0].Unchangeable == "" || !slices.Equal(*cards[0].Gateways, g[:2]) {
 				t.Fatalf("%s, %s: %+v", family, from, cards)
 			}
@@ -216,7 +272,7 @@ func TestCardBareAddress(t *testing.T) {
 	if !ok {
 		t.Fatal("not stored")
 	}
-	cards, _ := cardsOf(checkOf(own, ingest.Sanitized{}), builtContract(t), nil, nil)
+	cards, _ := cardsOf(checkOf(own, ingest.Sanitized{}), builtContract(t), nil, nil, false)
 	if len(cards) != 1 || cards[0].Unchangeable != "" || !slices.Equal(*cards[0].Addresses, []string{"192.0.2.11/32", "2001:db8::11/128"}) {
 		t.Fatalf("%+v", cards)
 	}
@@ -242,7 +298,7 @@ func TestCardsOfChecksSoMany(t *testing.T) {
 			t.Fatal("not stored")
 		}
 		k := checkOf(own, ingest.Sanitized{})
-		cards, _ := cardsOf(k, builtContract(t), nil, nil)
+		cards, _ := cardsOf(k, builtContract(t), nil, nil, false)
 		if len(cards) != cardsChecked+2 {
 			t.Fatalf("%d cards", len(cards))
 		}
