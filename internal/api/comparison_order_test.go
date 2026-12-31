@@ -34,6 +34,73 @@ func TestClashesValue(t *testing.T) {
 	}
 }
 
+// A place gives a value and today's order leaves the setting absent: the answer is today's, and it
+// carries the value that waits.
+func TestComparisonValueTodaysOrderLeavesOut(t *testing.T) {
+	gives := web("image: reg.example.test/web:1\nsecurity:\n  machinedAccess: true\n")
+	restates := web("image: reg.example.test/web:2\nsecurity:\n  profile: restricted\n")
+	key := places.Key{Document: "ContainerConfig/web", Pointer: "/security/machinedAccess"}
+	base := shapeBase(t, "v1.14", machine.TypeWorker)
+	for _, c := range []struct {
+		name, layer, newer, typed, waiting string
+	}{
+		{name: "a new version that says it still", layer: "cluster", newer: gives, waiting: "true"},
+		{name: "a typed value that does not win", layer: "role", typed: "false", waiting: "false"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			shape := storedShape{fragments: []shapeText{{c.layer, gives}, {"role", restates}}}
+			if c.layer == "role" {
+				shape.fragments[1].layer = "override"
+			}
+			m := shape.build(t, base)
+			items := waitingItems{heads: map[string]itemHead{}, attach: map[string]placedText{}, gone: map[string]bool{}}
+			var waits []waitingRow
+			if c.typed != "" {
+				waits = []waitingRow{{id: "typed", place: "all", act: "set", key: key, text: c.typed}}
+			} else {
+				_, texts, err := storedTexts(m)
+				if err != nil {
+					t.Fatal(err)
+				}
+				id := m.fragments[0]
+				s := m.sources[id]
+				s.name = "f"
+				m.sources[id] = s
+				r := waitingRow{id: "item", place: "all", act: "attach", fragment: "f", itemRevision: "new"}
+				r.keys = namesOf(texts[1])
+				items.gone[id] = true
+				n, err := revisionText("new", storedSource{name: "f", layer: "cluster", document: c.newer})
+				if err != nil {
+					t.Fatal(err)
+				}
+				n.At = placeOfRow("all", "m")
+				r.keys = append(r.keys, namesOf(n)...)
+				items.attach[r.id] = n
+				r.index()
+				waits = []waitingRow{r}
+				items.rows = []*waitingRow{&waits[0]}
+			}
+			b := comparisonBody{Settings: []comparisonSetting{}, Blocked: []comparisonBlocked{}, Compared: new(bool)}
+			if err := b.compare(m, "v1.14", waits, items, noReferences); err != nil {
+				t.Fatal(err)
+			}
+			i := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return s.configurationKey == configurationKey(key) })
+			if !*b.Compared || i < 0 {
+				t.Fatalf("compared %v %q, settings %+v", *b.Compared, b.Reason, b.Settings)
+			}
+			s := b.Settings[i]
+			if s.Would == nil || !s.Would.Deleted || s.Changed == nil || *s.Changed {
+				t.Fatalf("would %+v, changed %v; want it left out, as it is stored", s.Would, s.Changed)
+			}
+			if !slices.ContainsFunc(slices.Concat(s.Would.Beats, s.Would.Sides, s.Would.Same), func(x configurationSide) bool {
+				return x.Waiting && x.Value != nil && *x.Value == c.waiting
+			}) {
+				t.Errorf("no waiting %q in %+v", c.waiting, s.Would)
+			}
+		})
+	}
+}
+
 // TestComparisonOrderRules: each rule for a setting that today's order still decides
 // (persistence-api.md), with a change at it, around it and inside it. Every answer is written by hand.
 //
@@ -144,9 +211,11 @@ func TestComparisonOrderRules(t *testing.T) {
 			rows: []row{mine("{}")}, want: map[string]string{child: "order b false"}},
 		{name: "an empty block over what the order leaves out is written", fragments: []fragment{{"a", "role", "{child: a}"}, {"b", "role", "{$patch: delete}"}},
 			rows: []row{mine("{}")}, want: map[string]string{at: "place map[] false"}},
-		{name: "a refusal of another kind than the stored one blocks",
+		{name: "a list over a block that today's order decides is not compared",
 			fragments: []fragment{{"a", "cluster", "{child: old}"}, {"b", "role", "{}"}, {"c", "role", "{$patch: delete}"}},
 			item:      detach(2, "c"), rows: []row{mine("[new]")}, notCompared: "todays-order"},
+		{name: "a refusal of another kind than the stored one blocks", fragments: []fragment{{"a", "role", "[a]"}, {"b", "role", "[b]"}},
+			rows: []row{mine("[c]")}, want: map[string]string{at: "undecided - true"}, blocked: "mine"},
 		{name: "a setting beside, in the block around what the order decides", fragments: []fragment{{"a", "role", "{child: a}"}, {"b", "role", "{child: b}"}},
 			rows: []row{set("mine", "machine", other, "new")}, want: map[string]string{child: "order b false", other: "place new true"}},
 

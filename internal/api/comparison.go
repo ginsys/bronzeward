@@ -1079,7 +1079,8 @@ func (b *comparisonBody) settings(read readPlaces, openAt func(places.Key) (int,
 			case says && (gets == nil && win.Deletes() && !stays[k] || gets != nil && win.Says(*gets)):
 				n, _ := slices.BinarySearchFunc(decided.Settings, k, func(s places.Setting, k places.Key) int { return s.Key.Compare(k) })
 				s, err = next.decided(decided, k, byPlace, win, slices.Concat(decided.Settings[n].Beats, decided.Settings[n].Same))
-			case gets != nil:
+			// Where a place gives a value and the result has none, the setting reads as today's order leaves it.
+			case gets != nil || says && !win.Deletes() && !stays[k]:
 				i, ordered := openAt(k)
 				if !ordered {
 					i = together

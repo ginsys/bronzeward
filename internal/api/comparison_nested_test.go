@@ -144,6 +144,107 @@ func nestedRows(at string) []nestedChange {
 		{"set", child, "{grand: new}"}, {"unset", child, ""}, {"leave-out", child, ""}, {"set", other, "new"}}
 }
 
+// nestedTakenAway is what the places give at k, and whether another answer has taken k's place, so that
+// it may have no would although a text writes at it. decided is what the places give with the changes, b
+// what the comparison answers.
+func nestedTakenAway(k places.Key, decided places.Result, b comparisonBody) (string, bool) {
+	inside := func(document, pointer string) bool {
+		return document == k.Document && strings.HasPrefix(pointer, k.Pointer+"/")
+	}
+	atOrAbove := func(o places.Key) bool {
+		for block := range k.Blocks() {
+			if o == block {
+				return true
+			}
+		}
+		return o == k
+	}
+	place, above, within, beaten := "nothing", false, false, false
+	for _, o := range decided.Settings {
+		switch {
+		case o.Key == k && o.Winner.Deletes():
+			place = "a delete"
+		case o.Key == k:
+			place = "a value"
+		case atOrAbove(o.Key):
+			above = true
+		case !inside(o.Key.Document, o.Key.Pointer):
+		case !o.Winner.Deletes():
+			within = true
+		case slices.ContainsFunc(o.Beats, func(s places.Side) bool { return s.Key == k }):
+			beaten = true // a leave-out inside takes what is written at k
+		}
+	}
+	// A change that is refused at k or above: the block answers, undecided.
+	refused := slices.ContainsFunc(b.Settings, func(o comparisonSetting) bool {
+		return atOrAbove(places.Key(o.configurationKey)) && o.Would != nil && o.Would.DecidedBy == byUndecided &&
+			slices.ContainsFunc(b.Blocked, func(x comparisonBlocked) bool { return slices.Contains(o.Changes, x.Change) })
+	})
+	// A value that stays inside by today's order alone, which the places do not decide.
+	ordered := slices.ContainsFunc(b.Settings, func(o comparisonSetting) bool {
+		return inside(o.Document, o.Pointer) && o.Would != nil && !o.Would.Deleted &&
+			(o.Would.DecidedBy == byOrder || o.Would.DecidedBy == byTogether)
+	})
+	switch place {
+	case "nothing":
+		return place, refused || above || within || beaten
+	case "a delete":
+		return place, refused || within || ordered
+	}
+	return place, refused
+}
+
+// Each condition of nestedTakenAway is as narrow as its reason: it takes its first case, which no other
+// condition takes, and the case beside it is still reported.
+func TestNestedTakenAway(t *testing.T) {
+	const at = "/machine/kubelet/extraConfig/X"
+	key := func(pointer string) places.Key { return places.Key{Pointer: at + pointer} }
+	text, err := revisionText("x", storedSource{name: "x", layer: "cluster",
+		document: "version: v1alpha1\nmachine:\n  kubelet: {extraConfig: {X: {$patch: delete}}}\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	leftOut, err := places.Written(text.Text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(leftOut, places.Side.Deletes)
+	if i < 0 {
+		t.Fatalf("no delete in %+v", leftOut)
+	}
+	gone := leftOut[i]
+	answer := func(pointer, by string, deleted bool) comparisonSetting {
+		var s comparisonSetting
+		s.configurationKey = configurationKey(key(pointer))
+		s.Would = &comparedValue{}
+		s.Would.DecidedBy, s.Would.Deleted, s.Changes = by, deleted, []string{"m"}
+		return s
+	}
+	refusal := []comparisonBlocked{{Change: "m"}}
+	beats := func(pointer string) []places.Setting {
+		return []places.Setting{{Key: key("/child/inner"), Winner: gone, Beats: []places.Side{{Key: key(pointer)}}}}
+	}
+	for name, c := range map[string]struct {
+		decided []places.Setting
+		b       comparisonBody
+		want    bool
+	}{
+		"refused at the block above": {b: comparisonBody{Settings: []comparisonSetting{answer("", byUndecided, false)}, Blocked: refusal}, want: true},
+		"refused beside":             {b: comparisonBody{Settings: []comparisonSetting{answer("/other", byUndecided, false)}, Blocked: refusal}},
+		"undecided, no change named": {b: comparisonBody{Settings: []comparisonSetting{answer("", byUndecided, false)}}},
+		"a value stays by order": {decided: []places.Setting{{Key: key("/child"), Winner: gone}},
+			b: comparisonBody{Settings: []comparisonSetting{answer("/child/inner", byOrder, false)}}, want: true},
+		"nothing stays by order": {decided: []places.Setting{{Key: key("/child"), Winner: gone}},
+			b: comparisonBody{Settings: []comparisonSetting{answer("/child/inner", byOrder, true)}}},
+		"a leave-out inside beats the block": {decided: beats("/child"), want: true},
+		"a leave-out inside beats nothing":   {decided: beats("/other")},
+	} {
+		if _, got := nestedTakenAway(key("/child"), places.Result{Settings: c.decided}, c.b); got != c.want {
+			t.Errorf("%s: taken away %v, want %v", name, got, c.want)
+		}
+	}
+}
+
 func comparisonNested(t *testing.T, setting nestedSetting) {
 	at, doc, text, rows := setting.at, setting.document, setting.text, setting.rows
 	child, grand, other := at+"/child", at+"/child/grand", at+"/other"
@@ -158,6 +259,7 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 	var without [3]int // compared only for the lack of the value against the block, of the order, of the row
 	emptyApart := map[string]int{}
 	notCompared := map[string]int{}
+	untold := map[string]int{}
 	faults := map[string][]string{}
 	count := func(n *int, by int) {
 		mu.Lock()
@@ -496,11 +598,6 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 						fault("clash", "a value against a block %v, compared %v, %q", clash, *b.Compared, b.Reason)
 						return
 					}
-					for i := range alone {
-						if !clash && alone[i] {
-							count(&without[i], 1)
-						}
-					}
 					if clash {
 						if b.Unreadable != "" || len(b.Settings) == 0 || slices.ContainsFunc(b.Settings, func(s comparisonSetting) bool { return s.Would != nil || s.Changed != nil }) {
 							fault("answered", "%q, %+v", b.Unreadable, b.Settings)
@@ -530,6 +627,12 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 						return
 					}
 					count(&counted, 1)
+					// Compared for the lack of one condition: a case that is not compared does not count.
+					for i := range alone {
+						if alone[i] {
+							count(&without[i], 1)
+						}
+					}
 					if touchesOrder {
 						count(&ordered, 1)
 					}
@@ -541,6 +644,80 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 						panic(fmt.Sprint(name, ": ", err))
 					}
 					decided = decided.Lift()
+					// would is absent only where no text says anything at that setting with the changes, and
+					// where the machine gets nothing either way, would carries the waiting value.
+					written := make([][]places.Side, len(plain))
+					for i, x := range plain {
+						if written[i], err = places.Written(x); err != nil {
+							panic(fmt.Sprint(name, ": ", err))
+						}
+					}
+					acts := []string{}
+					for _, w := range waits {
+						acts = append(acts, w.act)
+					}
+					slices.Sort(acts)
+					told := func(v *comparedValue) string {
+						switch {
+						case v == nil:
+							return "absent"
+						case v.Deleted:
+							return "deleted by " + v.DecidedBy
+						case v.Value != nil:
+							return "a value by " + v.DecidedBy
+						}
+						return "no value by " + v.DecidedBy
+					}
+					for _, s := range b.Settings {
+						k := places.Key(s.configurationKey)
+						var texts []string
+						waitingSays := false
+						for i, sides := range written {
+							for _, side := range sides {
+								if side.Key != k || side.Deletes() {
+									continue
+								}
+								form := "a value"
+								switch {
+								case side.Node.Kind == yaml.MappingNode && !side.Empty():
+									continue // a block with content is told by the settings inside it
+								case side.Empty():
+									form = "an empty one"
+								case side.Node.Tag == "!!null":
+									form = "a null"
+								}
+								from := "stored"
+								for _, w := range waits {
+									if n, holds := in[w.id]; holds && n == i && (w.isItem() || w.act == string(places.ActSet) && within(k, w.key)) {
+										from, waitingSays = "waiting", true
+									}
+								}
+								texts = append(texts, from+" "+form)
+							}
+						}
+						slices.Sort(texts)
+						texts = slices.Compact(texts)
+						place, takenAway := nestedTakenAway(k, decided, b)
+						kind := ""
+						neither := s.Changed != nil && !*s.Changed && (s.Stored == nil || s.Stored.Deleted)
+						carries := s.Would != nil && (s.Would.From != nil && s.Would.From.Waiting ||
+							slices.ContainsFunc(slices.Concat(s.Would.Beats, s.Would.Sides, s.Would.Same), func(x configurationSide) bool { return x.Waiting }))
+						switch {
+						case s.Would == nil && len(texts) > 0 && !takenAway:
+							kind = "absent although written"
+						case neither && waitingSays && !carries:
+							kind = "a waiting value not carried"
+						default:
+							continue
+						}
+						form := fmt.Sprintf("%s: at %q, stored %s, would %s, texts %v, places give %s, changes %v",
+							kind, strings.TrimPrefix(k.Pointer, at), told(s.Stored), told(s.Would), texts, place, acts)
+						mu.Lock()
+						if untold[form]++; untold[form] == 1 {
+							t.Logf("first of %s: %s", form, name)
+						}
+						mu.Unlock()
+					}
 					baseDecided, err := places.Decide(machineAt, nil, baseTexts)
 					if err != nil {
 						panic(fmt.Sprint(name, ": ", err))
@@ -815,6 +992,14 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 	close(queue)
 	wg.Wait()
 	t.Logf("ran %d of %d cases; compared for the lack of one condition: %v", taken, cases, without)
+	total := 0
+	for _, form := range slices.Sorted(maps.Keys(untold)) {
+		total += untold[form]
+		t.Logf("UNTOLD %d x %s", untold[form], form)
+	}
+	if total > 0 {
+		t.Errorf("untold: %d settings in %d forms", total, len(untold))
+	}
 	for kind, all := range faults {
 		slices.Sort(all)
 		t.Errorf("%s: %d cases, the first:\n%s", kind, len(all), strings.Join(all[:min(5, len(all))], "\n"))
@@ -826,6 +1011,11 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 		// A change of the shapes or rows moves the part: it can then miss a condition of a clash.
 		if slices.Contains(without[:], 0) {
 			t.Errorf("the part compares nothing for the lack of one condition: %v", without)
+		}
+		for reason, n := range notCompared {
+			if _, known := setting.notCompared[reason]; !known {
+				t.Errorf("not compared, %s: %d cases, a reason that the table does not know", reason, n)
+			}
 		}
 		return
 	}
