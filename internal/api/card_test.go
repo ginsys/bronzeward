@@ -327,25 +327,6 @@ func TestChangeCardReferenceByAnotherWay(t *testing.T) {
 	c.imported("document", "h-importer")
 	importer := c.human("h-importer")
 	c.attach("named", head+"---\napiVersion: v1alpha1\nkind: LinkConfig\nname: net0\naddresses:\n  - address: !bwref frag\n", "frag")
-	// waiting attaches, as a change that waits, a fragment that holds text and the reference uplink, if any.
-	waiting := func(name, text string, reference bool) {
-		t.Helper()
-		frv := id.New(id.FragmentRevision)
-		tx, err := c.db.Begin() // a revision takes its references only before it commits
-		if err != nil {
-			t.Fatal(err)
-		}
-		mustExec(t, tx, `INSERT INTO fragment_revision (id, cluster, name, layer, document, author, embedded, created_at)
-			VALUES ($1, $2, $3, 'site', $4, $5, '[]', now())`, frv, c.cluster, name, text, c.seed)
-		if reference {
-			mustExec(t, tx, `INSERT INTO fragment_reference (revision, name, kind, version, generation) VALUES ($1, 'uplink', 'string', 1, $2)`,
-				frv, "gen/"+c.cluster+"/"+id.New(id.Ingestion)+"/v")
-		}
-		if err := tx.Commit(); err != nil {
-			t.Fatal(err)
-		}
-		decode[map[string]any](t, c.post(importer, attach(c.machine, libItem{c.fragmentHead(name, "site", frv, 1), frv})), http.StatusCreated)
-	}
 	refused := func(card string) {
 		t.Helper()
 		rec := c.post(importer, cardBody(c.machine, card, list("192.0.2.10/24"), nil, false))
@@ -356,12 +337,43 @@ func TestChangeCardReferenceByAnotherWay(t *testing.T) {
 			t.Errorf("%s: %v", card, p)
 		}
 	}
-	waiting("vlan", "version: v1alpha1\nmachine:\n  network:\n    interfaces:\n      - interface: eth0\n        vlans:\n"+
-		"          - vlanId: 10\n            addresses: [!bwref uplink]\n", true)
+	c.waitingFragment(importer, "vlan", "version: v1alpha1\nmachine:\n  network:\n    interfaces:\n      - interface: eth0\n        vlans:\n"+
+		"          - vlanId: 10\n            addresses: [!bwref uplink]\n")
 	refused("eth0.10")
-	waiting("second", "version: v1alpha1\nmachine:\n  env:\n    BW_KEY: !bwref uplink\n"+
-		"---\napiVersion: v1alpha1\nkind: LinkAliasConfig\nname: net0\nselector:\n  match: link.permanent_addr != ''\n", true)
+	c.waitingFragment(importer, "second", "version: v1alpha1\nmachine:\n  env:\n    BW_KEY: !bwref uplink\n"+
+		"---\napiVersion: v1alpha1\nkind: LinkAliasConfig\nname: net0\nselector:\n  match: link.permanent_addr != ''\n")
 	refused("eth7")
+}
+
+// waitingFragment attaches, as a change that waits, a fragment that holds text and the reference uplink.
+func (c *changeEnv) waitingFragment(token, name, text string) {
+	t := c.t
+	t.Helper()
+	frv := id.New(id.FragmentRevision)
+	tx, err := c.db.Begin() // a revision takes its references only before it commits
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, tx, `INSERT INTO fragment_revision (id, cluster, name, layer, document, author, embedded, created_at)
+		VALUES ($1, $2, $3, 'site', $4, $5, '[]', now())`, frv, c.cluster, name, text, c.seed)
+	mustExec(t, tx, `INSERT INTO fragment_reference (revision, name, kind, version, generation) VALUES ($1, 'uplink', 'string', 1, $2)`,
+		frv, "gen/"+c.cluster+"/"+id.New(id.Ingestion)+"/v")
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	decode[map[string]any](t, c.post(token, attach(c.machine, libItem{c.fragmentHead(name, "site", frv, 1), frv})), http.StatusCreated)
+}
+
+// §3.1.2: otherCards is asked with a name that stands in no text, a waiting one included.
+func TestConfigurationCardsNewCardName(t *testing.T) {
+	c := newChangeEnv(t, cardOwn())
+	c.imported("document", "h-importer")
+	importer := c.human("h-importer")
+	c.waitingFragment(importer, "pair", "apiVersion: v1alpha1\nkind: VethConfig\nname: veth0\npeer:\n  name: bw-new\n"+
+		"  addresses:\n    - address: !bwref uplink\n")
+	if _, other := c.cardsRead(importer); other != `{"dhcp":true}` {
+		t.Errorf("other cards %s", other)
+	}
 }
 
 // §3.7 "Secrets" comes before a stored text that cannot be read.

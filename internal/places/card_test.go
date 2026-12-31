@@ -482,6 +482,12 @@ func TestCardReferenceByAnotherWay(t *testing.T) {
 		{"a VLAN's shared address", "eth0.10", list + "        vlans:\n          - vlanId: 10\n            vip:\n              ip: !bwref a\n", false},
 		{"a VLAN's number", "eth7", list + "        vlans:\n          - vlanId: !bwref a\n            addresses: [192.0.2.5/24]\n", true},
 		{"a VLAN's number, no address", "eth7", list + "        vlans:\n          - vlanId: !bwref a\n            mtu: 1400\n", false},
+		{"a VLAN's number, its addresses left out", "eth7", list + "        vlans:\n          - vlanId: !bwref a\n            addresses: null\n", false},
+		{"a VLAN's number, an empty list", "eth7", list + "        vlans:\n          - vlanId: !bwref a\n            routes: []\n", false},
+		{"an other end named by a reference, no address", "eth7", worker + cut + "VethConfig\nname: veth0\npeer:\n  name: !bwref a\n  addresses: null\n", false},
+		{"DHCPv6's identifier", "eth7", chosen + "        dhcpOptions: {duidv6: !bwref a}\n", false},
+		{"an option of DHCP", "eth7", chosen + "        dhcpOptions: {duidv6: x, routeMetric: !bwref a}\n", true},
+		{"the options of DHCP as a whole", "eth7", chosen + "        dhcpOptions: !bwref a\n", true},
 		{"the VLANs as a whole", "eth7", list + "        vlans: !bwref a\n", true},
 		{"one VLAN as a whole", "eth7", list + "        vlans:\n          - !bwref a\n", true},
 		{"a card chosen by hardware", "eth7", chosen + "        addresses: [!bwref a]\n", true},
@@ -505,6 +511,42 @@ func TestCardReferenceByAnotherWay(t *testing.T) {
 	named := storedOwn(t, "apiVersion: v1alpha1\nkind: LinkAliasConfig\nname: net0\nselector:\n  match: link.permanent_addr != ''\n")
 	if !CardReference([]ingest.Sanitized{named, stated}, "eth7") {
 		t.Error("a second name of another text")
+	}
+	// A text that waits can write what Talos reads otherwise than it stands, as a name in base64, which
+	// unsupported refuses only in a stored one. ZXRoMA== is eth0, MTA= is 10.
+	const address = "        addresses: [!bwref a]\n"
+	const interfaces = worker + "  network:\n    interfaces:\n"
+	for _, tc := range []struct{ name, card, text string }{
+		{"a card's name in base64", "eth0", interfaces + "      - interface: !!binary ZXRoMA==\n" + address},
+		{"a parent's name in base64", "eth0.10", interfaces + "      - interface: !!binary ZXRoMA==\n        vlans:\n          - vlanId: 10\n            addresses: [!bwref a]\n"},
+		// Talos loads no number written in base64 or in quotes, so a number is read as it stands.
+		{"a VLAN's number in hexadecimal", "eth0.10", list + "        vlans:\n          - vlanId: 0x0a\n            addresses: [!bwref a]\n"},
+		{"a document's kind in base64", "eth0", worker + "---\napiVersion: v1alpha1\n!!binary a2luZA==: !!binary TGlua0NvbmZpZw==\nname: eth0\naddresses:\n  - address: !bwref a\n"},
+		{"a second name's kind in base64", "eth0", worker + "---\napiVersion: v1alpha1\nkind: !!binary TGlua0FsaWFzQ29uZmln\nname: net0\n" +
+			cut + "LinkConfig\nname: net1\naddresses:\n  - address: !bwref a\n"},
+		{"a member's name in base64", "eth0", list + "        !!binary YWRkcmVzc2Vz: [!bwref a]\n"},
+		{"a document's name in base64", "eth0", worker + cut + "LinkConfig\nname: !!binary ZXRoMA==\naddresses:\n  - address: !bwref a\n"},
+		{"an other end's name in base64", "eth0", worker + cut + "VethConfig\nname: veth0\npeer:\n  name: !!binary ZXRoMA==\n  addresses:\n    - address: !bwref a\n"},
+		{"a card's name quoted", "eth0", interfaces + "      - interface: \"eth0\"\n" + address},
+		{"a card's name through an anchor", "eth0", "version: v1alpha1\nmachine:\n  env:\n    BW_CARD: &n eth0\n  network:\n    interfaces:\n      - interface: *n\n" + address},
+	} {
+		if !CardReference([]ingest.Sanitized{storedOwn(t, worker), storedOwn(t, tc.text)}, tc.card) {
+			t.Errorf("%s: CardReference(%s) = false", tc.name, tc.card)
+		}
+	}
+	// A member that is left out, null or empty states nothing of a row.
+	for _, member := range []string{"addresses", "cidr", "routes", "dhcpOptions"} {
+		for _, empty := range []string{"null", "[]", "{}"} {
+			text := list + "        vlans:\n          - vlanId: !bwref a\n            " + member + ": " + empty + "\n"
+			if CardReference([]ingest.Sanitized{storedOwn(t, text)}, "eth7") {
+				t.Errorf("a VLAN's number, %s: %s", member, empty)
+			}
+		}
+	}
+	for text, want := range map[string]bool{"dhcp: null": false, "dhcp: false": true, "dhcpOptions: {duidv6: x}": false} {
+		if got := CardReference([]ingest.Sanitized{storedOwn(t, list+"        vlans:\n          - vlanId: !bwref a\n            "+text+"\n")}, "eth7"); got != want {
+			t.Errorf("a VLAN's number, %s: %v", text, got)
+		}
 	}
 }
 
