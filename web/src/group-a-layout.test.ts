@@ -146,11 +146,11 @@ describe("the Machines list", () => {
     expect(filled(box)).toEqual(["Add machine"]);
     expect(text(box.querySelector(".page-head h2"))).toBe("Machines");
   });
-  test("the filters stay a toolbar row, the first thing under the panel's band, then the table, the count and the health line", async () => {
+  test("the filters stay a toolbar row, the first thing under the panel's band, then the counts, the table, the shown count and the health line", async () => {
     await shown(h(Machines, { query: "", go: () => {} }));
     const p = panel("The machine list");
-    const kids = [...p.children].map((c) => (c.classList.contains("panel-head") ? "band" : c.classList.contains("toolbar") ? "toolbar" : c.classList.contains("scroll") ? "scroll" : c.getAttribute("data-testid") ?? c.tagName.toLowerCase()));
-    expect(kids.slice(0, 3)).toEqual(["band", "toolbar", "scroll"]);
+    const kids = [...p.children].map((c) => (c.classList.contains("panel-head") ? "band" : c.classList.contains("toolbar") ? "toolbar" : c.classList.contains("chips") ? "chips" : c.classList.contains("scroll") ? "scroll" : c.getAttribute("data-testid") ?? c.tagName.toLowerCase()));
+    expect(kids.slice(0, 4)).toEqual(["band", "toolbar", "chips", "scroll"]);
     expect([...p.querySelectorAll(".toolbar label")].map((l) => text(l).split(":")[0])).toEqual(["Cluster", "State"]);
     expect(p.querySelectorAll(".toolbar button")).toHaveLength(0);
     expect(text(p.querySelector('[data-testid="count"]'))).toBe("Showing 1 of 1.");

@@ -2,6 +2,7 @@
 // machine, the counts, one next step for the cluster and the path strip of its first time. Each is
 // drawn from the machines' positions (persistence and API §9.3) and the drafts and releases the page
 // reads; nothing here reads, and no text holds an identifier. A fact not read gives no claim.
+// The Machines and Clusters lists draw their states from here too, so no page words a machine's state itself.
 
 import type { components } from "./api/v1";
 import { ADOPTED, adoptedPending, adoptedWords } from "./adoption.ts";
@@ -35,7 +36,7 @@ type Key =
 export interface Badge { key: Key; word: string; tone: Tone }
 
 // In the order a person acts, which is also the order of the counts. `one` and `many` follow a count.
-const KINDS: readonly { key: Key; word: string; tone: Tone; one: string; many: string }[] = [
+export const KINDS: readonly { key: Key; word: string; tone: Tone; one: string; many: string }[] = [
   { key: "unknown", word: "Outcome unknown", tone: "red", one: "with an unknown outcome", many: "with an unknown outcome" },
   { key: "recovery", word: "In recovery", tone: "red", one: "in recovery", many: "in recovery" },
   { key: "drift", word: "Changed on the machine", tone: "red", one: "changed on the machine", many: "changed on the machine" },
@@ -85,7 +86,7 @@ function key({ position: p, recovery }: NonNullable<Seen>): Key {
 export const badgeOf = (seen: Seen): Badge => badge(seen === undefined ? "unread" : key(seen));
 
 export interface Chip extends Badge { count: number; text: string }
-export function chips(f: Facts): Chip[] {
+export function chips(f: Pick<Facts, "positions">): Chip[] {
   const keys = f.positions.map((s) => badgeOf(s).key);
   return KINDS.flatMap((k) => {
     const count = keys.filter((x) => x === k.key).length;
