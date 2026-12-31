@@ -914,8 +914,19 @@ func TestProfileTwoSuccessors(t *testing.T) {
 func TestProfileAsStored(t *testing.T) {
 	type items = *itemEnv
 	text := func(name, value string) string { return labels("k", value, name, value) }
+	// rev is a revision of the library's fragment name. A profile may pin it only where the library has a
+	// head of that name, so the first revision of a name gets one.
 	rev := func(e items, name, layer, value string) string {
-		return e.revision(true, name, layer, text(name, value))
+		e.t.Helper()
+		frv := e.revision(true, name, layer, text(name, value))
+		var heads int
+		if err := e.db.QueryRow(`SELECT count(*) FROM fragment WHERE name = $1 AND cluster IS NULL`, name).Scan(&heads); err != nil {
+			e.t.Fatal(err)
+		}
+		if heads == 0 {
+			e.head(true, name, layer, frv)
+		}
+		return frv
 	}
 	frag := func(e items, name, value string) libItem { return e.item(true, name, "cluster", text(name, value)) }
 	newer := func(e items, p libItem, name string, pins ...string) libItem {
@@ -992,9 +1003,9 @@ func TestProfileAsStored(t *testing.T) {
 		}},
 		{"an attach beside a second profile that brings the fragment", func(e items) ([]string, func()) {
 			x, z := rev(e, "x", "cluster", "x1"), rev(e, "z", "cluster", "z1")
-			q, p := e.sharedProfile("q", z, x), e.sharedProfile("p", x)
+			p := e.sharedProfile("p", x)
+			e.sharedProfile("q", z, x)
 			e.assign([]string{"q"})
-			_ = q
 			return []string{attachesProfile("all", p)}, func() { e.assign([]string{"q", "p"}) }
 		}},
 		{"a detach beside a second profile that brings the fragment", func(e items) ([]string, func()) {
@@ -1020,9 +1031,7 @@ func TestProfileAsStored(t *testing.T) {
 			return []string{attachesProfile("all", p)}, func() { e.assign([]string{"p"}, "cluster/z") }
 		}},
 		{"a detach in two layers", func(e items) ([]string, func()) {
-			s, c := frag(e, "s", "s1"), rev(e, "c", "cluster", "c1")
-			s = libItem{s.head, rev(e, "s", "site", "s2")}
-			p := e.sharedProfile("p", s.revision, c)
+			p := e.sharedProfile("p", rev(e, "s", "site", "s1"), rev(e, "c", "cluster", "c1"))
 			z := frag(e, "z", "z1")
 			direct(e, map[string]libItem{"z": z})
 			e.assign([]string{"p"}, "cluster/z")
