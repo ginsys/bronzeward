@@ -275,7 +275,8 @@ func TestE2ESeedPlacesStates(t *testing.T) {
 			if c.state != "places-cards" {
 				return
 			}
-			rec := e.do(e.api, call{method: "GET", path: prefix + "/clusters/" + e.cluster + "/configuration?cards=true&machine=" + e.machine, token: e.human("h-viewer")})
+			// The cards are given only to a caller who reads the machine's own text, as the browser case's author does.
+			rec := e.do(e.api, call{method: "GET", path: prefix + "/clusters/" + e.cluster + "/configuration?cards=true&machine=" + e.machine, token: e.human("h-author")})
 			got := map[string]bool{} // a card of the fixture, and whether it can be changed
 			for _, card := range decode[struct {
 				Cards []configurationCard `json:"cards"`
