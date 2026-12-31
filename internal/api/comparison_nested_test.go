@@ -278,6 +278,14 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 						})
 				}
 
+				// ordersAt is byOrder for a clash, where an empty block that only one of the two has counts too.
+				ordersAt := func(k places.Key) bool {
+					return byOrder(k) || slices.ContainsFunc(pointers, func(pointer string) bool {
+						_, v := placeAt(storedDecided, pointer)
+						return k.Meets(key(pointer)) && !reflect.DeepEqual(v, composedAt(storedToday, pointer))
+					})
+				}
+
 				run := func(all, mine nestedChange, item *nestedItem) {
 					var waits []waitingRow
 					for _, r := range []struct {
@@ -427,7 +435,7 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 					var clash bool
 					var alone [3]bool
 					for _, pointer := range pointers {
-						is := [3]bool{against(append(slices.Clone(storedPlain), plain...), pointer), byOrder(key(pointer)),
+						is := [3]bool{against(append(slices.Clone(storedPlain), plain...), pointer), ordersAt(key(pointer)),
 							slices.ContainsFunc(waits, func(w waitingRow) bool {
 								if w.isItem() {
 									return slices.ContainsFunc(w.keys, key(pointer).Meets)
