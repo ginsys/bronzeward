@@ -3483,16 +3483,24 @@ says no card's name.
 On an imported cluster many settings are decided by the order in which today's
 texts are put together, not by their place
 ([compilation §6.4](compilation.md#64-which-text-gives-a-setting)). The
-comparison computes a change there, save in one case. Where at one setting one
-text that reaches the machine, stored or with the changes, gives a value (a
-text, number or boolean, or a list with something in it) and another a block or
-a setting inside one (a leave-out or a delete gives neither), where today's order
-decides at, inside or around that setting, in the stored texts or in what the
-changes of items leave of them, and where a waiting row stands at, inside or
-around it, the machine is not compared (`todays-order`): `settings` holds only
-the settings that this order decides and a row meets, each with what is `stored`
-and the rows, with no `would` and no `changed`. Such a clash can stand only in a
-free map, as the kubelet's extra configuration or the audit policy.
+comparison computes a change there, save in one case. It needs all three of
+these at one setting:
+
+- the texts that reach the machine, stored or with the changes, write both a
+  value there (a text, number or boolean, or a list with something in it) and a
+  block or a setting inside one. A leave-out or a delete is neither. All that a
+  text writes counts, also what the rules refuse in it, and one text can write
+  both, in a document that it holds twice;
+- today's order decides at, inside or around that setting, in the stored texts
+  or in what the changes of items leave of them;
+- a waiting row stands at, inside or around it.
+
+The machine is then not compared (`todays-order`): `settings` holds only that
+setting and the settings that this order decides and a row meets, each with what
+is `stored` and the rows, with no `would` and no `changed`. In `blocked` it lists
+only a change that does not fit what the cluster holds, not what else would stop
+a save. Such a clash can stand only in a free map, as the kubelet's extra
+configuration or the audit policy.
 
 | Change | What the machine `would` get |
 | --- | --- |

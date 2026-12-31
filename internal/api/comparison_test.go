@@ -677,6 +677,49 @@ func TestComparisonTodaysOrderAround(t *testing.T) {
 	}
 }
 
+// A value against a block is not compared, also where one text holds the document twice. The answer
+// lists what today's order decides and a row meets, and the setting where the two stand, each with the
+// stored value and the rows.
+func TestComparisonClashListed(t *testing.T) {
+	const doc, x = "KubeAuditPolicyConfig", "/configuration/X"
+	audit := func(v string) string { return yamlDoc(doc, "configuration: {X: "+v+"}\n") }
+	block := shapeText{"role", audit("{child: c}")}
+	for name, c := range map[string]struct {
+		shape        storedShape
+		act, pointer string
+		want         []string
+	}{
+		"a value and a block": {storedShape{fragments: []shapeText{{"role", audit("b")}, block}}, "leave-out", x + "/child",
+			[]string{x + " - [r]", x + "/child c [r]"}},
+		"two values in a document held twice": {storedShape{fragments: []shapeText{{"role", audit("a") + "---\n" + audit("b")}, block}},
+			"leave-out", x + "/child", []string{x + " - [r]", x + "/child c [r]"}},
+		"a value that the same text deletes": {storedShape{fragments: []shapeText{{"role", audit("a") + "---\n" + audit("{$patch: delete}")}, block}},
+			"leave-out", x + "/child", []string{x + " - [r]", x + "/child c [r]"}},
+		"a value and a block in one text": {storedShape{fragments: []shapeText{{"role", audit("a") + "---\n" + audit("{child: d}")}, {"role", audit("b")}}},
+			"leave-out", x + "/child", []string{x + " b [r]"}},
+		"a row beside what the order decides": {storedShape{extra: audit("{anchor: own}"), fragments: []shapeText{{"machine", audit("scalar")},
+			{"role", audit("{anchor: own, child: a}")}, {"role", audit("{anchor: own, child: b}")}}}, "leave-out", x + "/other",
+			[]string{x + " - [r]"}},
+	} {
+		raw, b := comparedOn(t, machine.TypeControlPlane, c.shape,
+			waitingRow{id: "r", place: "machine", act: c.act, key: places.Key{Document: doc, Pointer: c.pointer}})
+		var got []string
+		for _, s := range b.Settings {
+			if s.Document != doc {
+				continue
+			}
+			value := "-"
+			if s.Stored != nil && s.Stored.Value != nil {
+				value = *s.Stored.Value
+			}
+			got = append(got, fmt.Sprint(s.Pointer, " ", value, " ", s.Changes))
+		}
+		if b.Reason != "todays-order" || !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q %q, want %q (%d bytes)", name, b.Reason, got, c.want, len(raw))
+		}
+	}
+}
+
 // A block that a row names is listed, also where it holds settings and nothing of it changes (§3.7).
 func TestComparisonNamedBlock(t *testing.T) {
 	const x = "/machine/kubelet/extraConfig/X"

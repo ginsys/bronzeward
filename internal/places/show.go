@@ -145,6 +145,16 @@ func (r Result) Secret(s Side) bool {
 	return holds(s.Node)
 }
 
+// Written is every side that t writes: each value, list, empty block and delete of each of its
+// documents, also of one that t holds twice. No rule weighs them. A null gives none.
+func Written(t Text) ([]Side, error) {
+	r, err := read(0, t, breaks{})
+	if err != nil {
+		return nil, err
+	}
+	return r.sides, oneName(r.heads)
+}
+
 // Keys is the key of each setting that t holds, in order. A null has its key too, as
 // else a null could be told from a value. An error is a text that cannot be read as settings.
 func Keys(t Text) ([]Key, error) { return keys(t, breaks{nullCounts: true}) }
