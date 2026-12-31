@@ -603,15 +603,12 @@ func (w waitingItems) apply(stored []placedText) (texts []placedText, kept, adde
 	if len(w.rows) == 0 {
 		return slices.Clone(stored), kept, added
 	}
-	held := map[string]placedText{}
-	for _, t := range stored[1:] {
-		held[t.revision] = t
-	}
-	list := stored[:1:1]
-	for _, frv := range w.composed {
-		t := held[frv]
-		t.profile = w.brings[frv]
-		list = append(list, t)
+	list := slices.Clone(stored)
+	slices.SortStableFunc(list[1:], func(a, b placedText) int {
+		return cmp.Compare(slices.Index(w.composed, a.revision), slices.Index(w.composed, b.revision))
+	})
+	for i := range list[1:] {
+		list[i+1].profile = w.brings[list[i+1].revision]
 	}
 	type version struct {
 		revision string

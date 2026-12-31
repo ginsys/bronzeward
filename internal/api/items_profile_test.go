@@ -360,6 +360,16 @@ func TestProfileTwoVersions(t *testing.T) {
 			t.Errorf("row %d: %q (%+v)", i, got, b.Blocked)
 		}
 	}
+
+	// So is one beside a version that the machine's assignment names by itself.
+	e.empty()
+	e.adopt("fragment", "ntp", ntp.head, ntp.revision, 1)
+	e.assign(nil, "cluster/ntp")
+	row := e.stored(attachesProfile("all", early))["id"]
+	b = e.waiting()
+	if got := blockedOf(b, row, blockedPlace); !strings.Contains(got, "ntp") || !strings.Contains(got, "early") {
+		t.Errorf("beside the assignment's own: %q (%+v)", got, b.Blocked)
+	}
 }
 
 // A fragment is attached or not beside the profile rows that wait, as it is beside the stored ones.
