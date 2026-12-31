@@ -757,3 +757,109 @@ func TestProfileOverlapByPlace(t *testing.T) {
 		t.Errorf("names %v; want the control planes' %v", p["change"], first)
 	}
 }
+
+// §3.7: the order in which changes were written never decides an answer. Each pair of a newer
+// revision, an attach, a detach and a typed setting is written in both orders, and each order gives
+// what a machine has that is assigned the result, names the source of each value and refuses the same.
+func TestProfileOrderOfWrites(t *testing.T) {
+	const newer, attached, detached, typed = "newer", "attach", "detach", "setting"
+	type world struct {
+		e     *itemEnv
+		ntp2  libItem
+		rows  map[string]string
+		final map[string]string // node label -> value and the profile that brings it
+	}
+	labelsOf := []string{"k", "logs", "disks", "set"}
+	build := func(t *testing.T, ops ...string) world {
+		e := newItemEnv(t)
+		ntp := e.item(true, "ntp", "cluster", labels("k", "n1"))
+		other := e.item(true, "other", "cluster", labels("k", "o1"))
+		updated := e.revision(true, "other", "cluster", labels("k", "o2"))
+		base := e.sharedProfile("base", ntp.revision, other.revision)
+		second := libItem{base.head, e.sharedProfileRevision("base", ntp.revision, updated)}
+		extra := e.sharedProfile("extra", e.item(true, "logs", "cluster", labels("logs", "g1")).revision)
+		old := e.sharedProfile("old", e.item(true, "disks", "cluster", labels("disks", "d1")).revision)
+		e.moveHead("profile", base.head, second.revision)
+		e.assign([]string{"base", "old"})
+		w := world{e: e, ntp2: libItem{ntp.head, e.revision(true, "ntp", "cluster", labels("k", "n2"))}, rows: map[string]string{
+			newer: attachesProfile("all", second), attached: attachesProfile("all", extra), detached: detachesProfile("all", old),
+			typed: set("all", "", nodeLabel("set"), "s1"),
+		}, final: map[string]string{"k": "o1 base", "logs": "-", "disks": "d1 old", "set": "-"}}
+		for _, op := range ops {
+			switch op {
+			case newer:
+				w.final["k"] = "o2 base"
+			case attached:
+				w.final["logs"] = "g1 extra"
+			case detached:
+				w.final["disks"] = "-"
+			case typed:
+				w.final["set"] = "s1"
+			}
+		}
+		return w
+	}
+	said := func(v *comparedValue) string {
+		if v == nil {
+			return "-"
+		}
+		out := outcome(v.configurationValue)
+		if v.From != nil && v.From.Profile != "" {
+			out += " " + v.From.Profile
+		}
+		return out
+	}
+	ops := []string{newer, attached, detached, typed}
+	for i, a := range ops {
+		for _, b := range ops[i+1:] {
+			t.Run(a+"+"+b, func(t *testing.T) {
+				w := build(t, a, b)
+				author := w.e.human("h-author")
+				var answers []string
+				for _, order := range [][]string{{a, b}, {b, a}} {
+					w.e.empty()
+					name := map[string]string{}
+					for _, op := range order {
+						name[w.e.stored(w.rows[op])["id"].(string)] = op
+					}
+					body := w.e.waiting()
+					var answer []string
+					for _, label := range labelsOf {
+						got := "-"
+						n := slices.IndexFunc(body.Settings, func(s comparisonSetting) bool { return s.Pointer == nodeLabel(label) })
+						if n >= 0 {
+							s := body.Settings[n]
+							got = said(s.Would)
+							changes := []string{}
+							for _, id := range s.Changes {
+								changes = append(changes, name[id])
+							}
+							slices.Sort(changes)
+							answer = append(answer, fmt.Sprintf("%s: %s -> %s %v", label, said(s.Stored), got, changes))
+						}
+						// A setting that no row touches is not listed: the machine keeps what it has.
+						if n >= 0 && got != w.final[label] {
+							t.Errorf("%v: %s is %q; want %q", order, label, got, w.final[label])
+						}
+					}
+					for _, x := range body.Blocked {
+						answer = append(answer, "blocked "+name[x.Change]+": "+x.Message)
+					}
+					p := w.e.refused("another version of ntp", author, attach("all", w.ntp2), 409, "comes-with-profile")
+					profile, _ := p["profile"].(map[string]any)
+					answer = append(answer, fmt.Sprintf("refused: %v", profile["name"]))
+					answers = append(answers, strings.Join(answer, "\n"))
+				}
+				if answers[0] != answers[1] {
+					t.Errorf("by the order of writing:\n%s\nand:\n%s", answers[0], answers[1])
+				}
+				// Each value that a change of the pair gives or takes is listed.
+				for label, want := range map[string]string{newer: "k", attached: "logs", detached: "disks", typed: "set"} {
+					if (label == a || label == b) && !strings.Contains(answers[0], want+": ") {
+						t.Errorf("%s is not listed:\n%s", want, answers[0])
+					}
+				}
+			})
+		}
+	}
+}
