@@ -266,7 +266,8 @@ func writeItem(ctx context.Context, tx *sql.Tx, q *request, in *changeInput, clu
 func rowOfName(ctx context.Context, tx *sql.Tx, cluster, place, machine string, h itemHead, roles map[string]string) (string, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT w.id, w.place, coalesce(w.machine, ''), h.id FROM waiting_change w
 		JOIN `+h.kind+` h ON h.id = w.`+h.kind+`
-		WHERE w.cluster = $1 AND h.name = $2 AND (h.cluster IS NULL OR h.cluster = $1) ORDER BY w.revision`, cluster, h.name)
+		WHERE w.cluster = $1 AND h.name = $2 AND (h.cluster IS NULL OR h.cluster = $1)
+		ORDER BY w.place, w.machine, h.id`, cluster, h.name)
 	if err != nil {
 		return "", err
 	}
@@ -547,9 +548,12 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 				continue
 			}
 			prv := m.view.states["profile"][name].revision
-			own := pins[row.itemRevision]
+			// By name: an updated pin is the same fragment in another revision.
+			at := func(frv string) int {
+				return slices.IndexFunc(pins[row.itemRevision], func(n string) bool { return sources[n].name == m.sources[frv].name })
+			}
 			sel.pins[prv] = slices.Clone(sel.pins[prv])
-			slices.SortStableFunc(sel.pins[prv], func(a, b string) int { return cmp.Compare(slices.Index(own, a), slices.Index(own, b)) })
+			slices.SortStableFunc(sel.pins[prv], func(a, b string) int { return cmp.Compare(at(a), at(b)) })
 		}
 	}
 	if m.importBase != "" {
@@ -559,8 +563,9 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 		w.composed = slices.DeleteFunc(w.composed, func(frv string) bool { return frv == "" })
 		delete(w.gone, "")
 	}
-	// The stored revisions that stay and no longer stand where they stood among those that stay: the
-	// row that took the earlier route of one changes what it gives.
+	// The stored revisions that stay and no longer stand where they stood among those that stay, and
+	// those that stay and are no longer brought by the profile that brought them: the row that took the
+	// earlier route of one changes what it gives, or what names it.
 	stays := func(in []string) []string {
 		return slices.DeleteFunc(slices.Clone(in), func(frv string) bool {
 			return w.gone[frv] || !slices.Contains(m.fragments, frv) || !slices.Contains(w.composed, frv)
@@ -568,15 +573,24 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 	}
 	before, after := stays(m.fragments), stays(w.composed)
 	moved := map[string]bool{}
-	for i := range min(len(before), len(after)) {
-		if before[i] != after[i] {
-			moved[after[i]] = true
+	for i, a := range before {
+		for _, b := range before[i+1:] {
+			if slices.Index(after, a) > slices.Index(after, b) {
+				moved[a], moved[b] = true, true
+			}
+		}
+	}
+	renamed := map[string]bool{}
+	for _, frv := range m.fragments {
+		if !w.gone[frv] && w.brings[frv] != m.profiles[frv] {
+			renamed[frv] = true
 		}
 	}
 	for _, row := range taking {
-		if len(w.gone)+len(moved) > 0 {
+		if len(w.gone)+len(moved)+len(renamed) > 0 {
 			m.sel.walk(m.view, m.assignment, func(frv, profile, selected string) {
-				if err == nil && ((w.gone[frv] || moved[frv]) && cuts(row, frv, profile, selected) || moved[frv] && replaces(row, profile)) {
+				changed := w.gone[frv] || moved[frv] || renamed[frv]
+				if err == nil && (changed && cuts(row, frv, profile, selected) || moved[frv] && replaces(row, profile)) {
 					err = row.touch(frv, m.sources[frv])
 				}
 			})
@@ -750,7 +764,6 @@ func (w waitingItems) twoVersions(texts []placedText) (out []comparisonBlocked) 
 			slices.ContainsFunc(profiles[h.name], func(prv string) bool { return prv != row.itemRevision }) {
 			out = append(out, comparisonBlocked{Kind: blockedPlace, Message: "profile " + h.name + ": the machine would have two versions of it.",
 				Settings: keysOf(row.keys), Change: row.id})
-			continue
 		}
 		said := map[string]bool{}
 		for _, t := range w.attach[row.id] {
@@ -760,7 +773,12 @@ func (w waitingItems) twoVersions(texts []placedText) (out []comparisonBlocked) 
 			}
 			said[t.name] = true
 			message := "fragment " + t.name + ": the machine would have two versions of it"
-			if p := cmp.Or(texts[i].profile, t.profile); p != "" {
+			// The other version's profile, else the one that brings this one, by any route.
+			p := texts[i].profile
+			if j := slices.IndexFunc(texts, func(o placedText) bool { return !o.Own && o.revision == t.revision && o.profile != "" }); p == "" && j >= 0 {
+				p = texts[j].profile
+			}
+			if p != "" {
 				message += ", one of them from the profile " + p
 			}
 			settings := row.keys
