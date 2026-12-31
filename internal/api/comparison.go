@@ -722,6 +722,14 @@ func (a placedAnswer) moved(stored, edited places.Result, kept map[int]bool, blo
 		}
 		return held[k]
 	})
+	// An empty block that stands around one of held would take what is inside it, too.
+	for k := range held {
+		for b := range k.Blocks() {
+			if s, ok := is[b]; ok && !s.Deletes() && s.Empty() {
+				delete(taken, b)
+			}
+		}
+	}
 	return taken, refused, held
 }
 

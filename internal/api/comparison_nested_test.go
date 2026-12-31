@@ -476,13 +476,15 @@ func TestComparisonNested(t *testing.T) {
 							own := func(x places.Side) bool { return x.Node != nil && x.Text == 0 }
 							return own(s.Winner) || slices.ContainsFunc(s.Beats, own) || slices.ContainsFunc(s.Same, own)
 						}
-						// A typed leave-out that wins takes all that is at and inside its setting.
+						// A typed leave-out or a newly attached delete that wins takes all that is at and inside
+						// its setting.
 						left := v == nil && slices.ContainsFunc(decided.Settings, func(o places.Setting) bool {
 							k := o.Key.Pointer
 							return o.Key.Document == "" && (pointer == k || strings.HasPrefix(pointer, k+"/")) && o.Winner.Deletes() &&
-								slices.ContainsFunc(waits[:typedRows], func(w waitingRow) bool {
+								slices.ContainsFunc(waits, func(w waitingRow) bool {
 									n, holds := in[w.id]
-									return holds && w.act == string(places.ActLeaveOut) && o.Winner.Text == n && within(o.Winner.Key, w.key)
+									return holds && o.Winner.Text == n && (w.isItem() && len(added) > 0 ||
+										w.act == string(places.ActLeaveOut) && within(o.Winner.Key, w.key))
 								})
 						})
 						wins[pointer] = typed || appended || left || !reflect.DeepEqual(v, before) || ownIn(was) && !ownIn(s)
