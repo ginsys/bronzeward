@@ -56,8 +56,8 @@ that is older than its binary's or no longer admits it.
    ([Stopping a server](../recovery.md#stopping-a-server)), so let each one exit by itself.
 3. Run the new binary's `bronzeward migrate -config bronzeward.yaml`. It prints
    `the schema is at version N and admits this binary, at N`.
-4. If the release notes say that the Talos library changed, [check the stored
-   configurations](#check-the-stored-configurations).
+4. If the release notes say that the Talos library changed, or that this release refuses a text that an older one
+   took, [check the stored configurations](#check-the-stored-configurations).
 5. Start every instance on the new binary.
 6. Upgrade the CLI and the web files ([hosting](hosting.md)). Render the `Caddyfile` again from the
    new `headers.json`, or take the release's.
@@ -103,8 +103,9 @@ stop. Behind a Cilium 1.20.5 gateway with two replicas, 20 restarts failed 33 of
 none of 3832 with it. One replica is replaced the same way (`maxSurge: 1`), so it has the same defect; only two
 replicas were measured.
 
-1. Take the backups of step 1 above. If the release notes say that the Talos library changed, [check the
-   stored configurations](#check-the-stored-configurations) while the old servers run.
+1. Take the backups of step 1 above. If the release notes say that the Talos library changed, or that this release
+   refuses a text that an older one took, [check the stored configurations](#check-the-stored-configurations) while
+   the old servers run.
 2. Replace the servers one at a time. Each new server runs `migrate`, then `serve`. A database lock
    makes each migration run once, however many start together. Keep a configuration file per
    release: a server refuses a setting it does not know.
@@ -150,9 +151,11 @@ period at least 30 seconds longer than the longest apply attempt
 For an update from `v0.1.0-alpha.1`, read also
 [the update to the Talos v1.15 library](#the-update-to-the-talos-v115-library).
 
-A newer Talos library can refuse a configuration that the older one accepted. Nothing changes on a
-machine then, but every publication that composes that configuration fails until it is repaired. The new
-server says so only when it meets it, so ask before you replace the servers. Run the **new**
+`v0.1.0-alpha.3` refuses some texts that `v0.1.0-alpha.2` took, so run this check for that update too.
+
+A newer Talos library, or a newer release by its own rules, can refuse a configuration that the older one accepted.
+Nothing changes on a machine then, but every publication that composes that configuration fails until it is repaired.
+The new server says so only when it meets it, so ask before you replace the servers. Run the **new**
 release's binary, with the server's configuration file, after its `migrate`:
 
 ```sh
