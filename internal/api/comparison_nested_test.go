@@ -51,7 +51,8 @@ func TestComparisonNested(t *testing.T) {
 
 	base := shapeBase(t, "v1.14", machine.TypeWorker)
 	var mu sync.Mutex
-	var counted, ordered, structural, refusedByWrite, unplaced, decidedKeys, changedKeys, refusals, emptyApart int
+	var counted, ordered, structural, refusedByWrite, unplaced, decidedKeys, changedKeys, refusals int
+	emptyApart := map[string]int{}
 	notCompared := map[string]int{}
 	faults := map[string][]string{}
 	count := func(n *int, by int) {
@@ -556,7 +557,9 @@ func TestComparisonNested(t *testing.T) {
 						// row names are counted, and their number is asserted.
 						if emptyValue(given) && emptyValue(got) {
 							if !reflect.DeepEqual(got, given) && slices.ContainsFunc(waits, func(w waitingRow) bool { return w.key.Pointer == pointer }) {
-								emptyApart++
+								writes := item != nil && strings.Contains(item.x, "{}") ||
+									slices.ContainsFunc(waits, func(w waitingRow) bool { return strings.Contains(w.text, "{}") })
+								emptyApart[fmt.Sprintf("would %#v, composed %#v, a change writes {}: %v", got, given, writes)]++
 							}
 							given, got = nil, nil
 						}
@@ -635,8 +638,9 @@ func TestComparisonNested(t *testing.T) {
 	if counted < 2000 || ordered < 900 || structural < 1000 || decidedKeys < 1500 || changedKeys < 1200 || refusals < 100 {
 		t.Errorf("too few cases: the table runs nearly empty")
 	}
-	if emptyApart != 0 {
-		t.Errorf("nothing against an empty block at a setting that a row names: %d cases, want %d", emptyApart, 0)
+	want := map[string]int{}
+	if !maps.Equal(emptyApart, want) {
+		t.Errorf("nothing against an empty block at a setting that a row names: %#v, want %#v", emptyApart, want)
 	}
 	for kind, all := range faults {
 		slices.Sort(all)
