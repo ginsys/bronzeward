@@ -798,9 +798,11 @@ entry gives no card of its own: it is listed only where something else names
 it.
 
 `unchangeable` is there where a write of what was read is refused, with the
-sentence that the write answers. A rule that holds for every value, such as a
-reference for the card or a waiting change that holds the list of network cards,
-refuses whatever is typed. In rare layouts, such as two gateways of one family
+sentence that the write answers. It is not there where the write would refuse
+only a value itself, such as a gateway for a card without an address, or a
+loopback address: a person types other values. A rule that holds for every
+value, such as a reference for the card or a waiting change that holds the list
+of network cards, refuses whatever is typed. In rare layouts, such as two gateways of one family
 that only a shared text gives, another row is still taken. A client shows a card
 with `unchangeable` for reading only, and names the configuration text as the way
 to change it. The server tries the write of what it read for at most 64 cards of
