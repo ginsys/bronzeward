@@ -814,7 +814,7 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 	}
 	close(queue)
 	wg.Wait()
-	t.Logf("ran %d of %d cases", taken, cases)
+	t.Logf("ran %d of %d cases; compared for the lack of one condition: %v", taken, cases, without)
 	for kind, all := range faults {
 		slices.Sort(all)
 		t.Errorf("%s: %d cases, the first:\n%s", kind, len(all), strings.Join(all[:min(5, len(all))], "\n"))
