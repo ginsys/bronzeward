@@ -80,8 +80,9 @@ age of the last read, not the age of the machine.
 `machine show` also has a line "Versions" with two numbers of the cluster's
 [versions](publication.md). **Should run** is the version of the Desired release. **Runs** is that
 same number where no release waits to be applied, and else the number of the applied release. It
-reads "as imported" where the machine still runs what it was adopted with, and "not known" where
-Bronzeward has applied and adopted nothing. Neither number says that the machine was read just now.
+reads "as imported" where a release waits to be applied on an adopted machine that nothing was
+applied to since, and "not known" where Bronzeward has applied and adopted nothing. Neither number
+says that the machine was read just now.
 
 Read one machine and its history with `machine show`, `machine observations` and `machine
 timeline`. Every command that takes a `<machine>` accepts its name as well as its ID. The

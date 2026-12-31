@@ -212,7 +212,7 @@ const contentEqualRead = `COALESCE(rd.content_equal_applied = s.applied_digest
 // release identifiers; a machine with a Desired release and no Applied state is pending, and a
 // Desired release that differs by digest is not when it is equal in content to the Applied one.
 // The two version numbers (§3.8) are those of the Desired and the Applied release.
-var selectMachine = `SELECT m.id, m.cluster, m.name, m.smbios_uuid::text, m.talos_node_id, m.serial, m.platform, m.talos_endpoint, m.frozen, m.scope_state, s.desired,
+var selectMachine = withVersions + `SELECT m.id, m.cluster, m.name, m.smbios_uuid::text, m.talos_node_id, m.serial, m.platform, m.talos_endpoint, m.frozen, m.scope_state, s.desired,
 		s.applied_release, s.applied_source, ra.import_base_revision, ob.id, ob.at,
 		CASE WHEN ob.configuration_digest = s.applied_digest THEN s.applied_release
 			WHEN ob.configuration_digest = rd.configuration_digest THEN s.desired END,
@@ -223,9 +223,10 @@ var selectMachine = `SELECT m.id, m.cluster, m.name, m.smbios_uuid::text, m.talo
 			AND NOT ` + contentEqualRead + ` AND rdi.configuration_digest = s.applied_digest AND d.opened IS NULL, false),
 		(SELECT ib.machine_role FROM import_base_revision ib WHERE ib.machine = m.id ORDER BY ib.created_at DESC, ib.id DESC LIMIT 1),
 		s.desired IS NOT NULL AND ` + contentEqualRead + `,
-		(SELECT ` + versionNumber("d_") + ` FROM release d_ WHERE d_.id = s.desired),
-		(SELECT ` + versionNumber("a_") + ` FROM release a_ WHERE a_.id = s.applied_release)
+		vd.number, va.number
 	FROM machine m JOIN machine_state s ON s.machine = m.id
+	LEFT JOIN versions vd ON vd.id = s.desired
+	LEFT JOIN versions va ON va.id = s.applied_release
 	LEFT JOIN release_machine rd ON rd.release = s.desired AND rd.machine = m.id
 	LEFT JOIN import_base_revision rdi ON rdi.id = rd.import_base_revision
 	LEFT JOIN release_machine ra ON ra.release = s.applied_release AND ra.machine = m.id

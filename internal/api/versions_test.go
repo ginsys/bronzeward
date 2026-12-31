@@ -40,6 +40,13 @@ func TestVersionList(t *testing.T) {
 	}
 	slices.Sort(seeded) // one time for all three: the identifiers order them
 
+	// An earlier release of another cluster moves no number of this one.
+	other := newDraftEnvOn(d.env, "2")
+	elsewhere := other.release(other.draft, 1, releaseProvenance).rel
+	mustExec(t, d.db, `ALTER TABLE release DISABLE TRIGGER immutable_rows`)
+	mustExec(t, d.db, `UPDATE release SET published_at = '2026-09-01T09:00:00Z' WHERE id = $1`, elsewhere)
+	mustExec(t, d.db, `ALTER TABLE release ENABLE TRIGGER immutable_rows`)
+
 	list := d.versions(d.cluster, "")
 	releases, numbers := numbered(list.Items)
 	if want := []string{seeded[2], seeded[1], seeded[0]}; !slices.Equal(releases, want) || !slices.Equal(numbers, []int{3, 2, 1}) || list.Next != "" {
