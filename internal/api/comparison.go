@@ -30,6 +30,7 @@ type comparisonBody struct {
 	Settings   []comparisonSetting   `json:"settings"`
 	Blocked    []comparisonBlocked   `json:"blocked,omitzero"`
 	Refused    []configurationFault  `json:"refused,omitzero"`
+	Warnings   []comparisonWarning   `json:"warnings,omitzero"`
 }
 
 type comparisonChange struct {
@@ -615,7 +616,11 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	}
 
 	*b.Compared = true
-	return b.settings(read, rows, stored, next, decided, would, got, taken, refused)
+	if err := b.settings(read, rows, stored, next, decided, would, got, taken, refused); err != nil {
+		return err
+	}
+	b.warn(read.composed.Text, rest)
+	return nil
 }
 
 // partaking is the first row whose own value or leave-out is a side of f, and a row that writes before one

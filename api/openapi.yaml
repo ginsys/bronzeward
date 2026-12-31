@@ -5524,6 +5524,28 @@ components:
         refused:
           type: array
           items: {$ref: '#/components/schemas/ConfigurationFault'}
+        warnings:
+          description: >-
+            What the settings that the comparison shows would do that a person may not expect. Absent where nothing is
+            compared and for a caller who does not read the machine's own settings. A warning refuses nothing.
+          type: array
+          items: {$ref: '#/components/schemas/ComparisonWarning'}
+      additionalProperties: false
+    ComparisonWarning:
+      type: object
+      required: [kind, message, standsToday, settings, changes]
+      properties:
+        kind: {type: string, enum: [two-default-gateways, eviction-limits, no-address]}
+        message: {type: string, description: The sentences that a client shows.}
+        standsToday: {type: boolean, description: The settings without the waiting changes warn the same.}
+        settings:
+          description: The settings of this answer that the warning reads.
+          type: array
+          items: {$ref: '#/components/schemas/ConfigurationKey'}
+        changes:
+          description: The waiting changes that touch one of those settings.
+          type: array
+          items: {type: string}
       additionalProperties: false
     ComparisonSetting:
       type: object

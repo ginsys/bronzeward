@@ -2527,7 +2527,8 @@ where every change is for one machine, for those machines, in the words of the p
 reads one machine and prints each setting of it that a change touches or changes, today and with the changes. It
 asks the server for one machine at a time and judges nothing itself: every winner and every reason is the
 server's. It prints "Nothing changes" only where the server compared and no change that its answer lists fails to
-reach the machine. It exits 1 where a machine could not be read, or where an answer is of other changes than the
+reach the machine. A machine's line counts its warnings, and `--machine` prints each in the server's words
+([persistence and API §3.7](persistence-api.md#the-comparison)). It exits 1 where a machine could not be read, or where an answer is of other changes than the
 list above it, and then it says so in that machine's line. `-o json` and `-o yaml` print `{changes, machines}`, each
 as the server answered, and with `--machine` that one answer; where a read failed they print nothing.
 
@@ -2588,7 +2589,8 @@ The page links **Changes** too (`/clusters/{id}/changes`, `web/src/changes.tsx`,
 setting, what happens to it, the value where the person may read it, who wrote it and when, and **Undo** for an
 `author`. The page says that what a person changes in a draft is not listed there. Below the list it shows what each
 machine would get with these changes (`web/src/comparison.tsx`, API revision 62): setting by setting, today's value
-and the new one, each with the text that gives it, and what cannot be compared or saved, with the reason
+and the new one, each with the text that gives it, what cannot be compared or saved, with the reason, and the
+server's warnings, which a machine's line counts and which open that machine
 ([persistence and API §3.7](persistence-api.md#the-comparison)). The page **Configuration**
 writes such a change beside the setting it shows (`web/src/change-form.tsx`, API revision 58), and for a
 setting that it does not show, under **Add a setting** (`web/src/add-setting.tsx`). Its **Fragments here**

@@ -404,6 +404,27 @@ func (e ComparisonValueDecidedBy) Valid() bool {
 	}
 }
 
+// Defines values for ComparisonWarningKind.
+const (
+	ComparisonWarningKindEvictionLimits     ComparisonWarningKind = "eviction-limits"
+	ComparisonWarningKindNoAddress          ComparisonWarningKind = "no-address"
+	ComparisonWarningKindTwoDefaultGateways ComparisonWarningKind = "two-default-gateways"
+)
+
+// Valid indicates whether the value is a known member of the ComparisonWarningKind enum.
+func (e ComparisonWarningKind) Valid() bool {
+	switch e {
+	case ComparisonWarningKindEvictionLimits:
+		return true
+	case ComparisonWarningKindNoAddress:
+		return true
+	case ComparisonWarningKindTwoDefaultGateways:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ConfigurationBodyOwnText.
 const (
 	ConfigurationBodyOwnTextHidden   ConfigurationBodyOwnText = "hidden"
@@ -3156,6 +3177,9 @@ type Comparison struct {
 	// Unreadable Which side cannot be read, the stored cluster or the one with the changes.
 	Unreadable *ComparisonUnreadable `json:"unreadable,omitempty"`
 
+	// Warnings What the settings that the comparison shows would do that a person may not expect. Absent where nothing is compared and for a caller who does not read the machine's own settings. A warning refuses nothing.
+	Warnings *[]ComparisonWarning `json:"warnings,omitempty"`
+
 	// Withheld The caller may not read the machine's own settings.
 	Withheld *bool `json:"withheld,omitempty"`
 }
@@ -3218,6 +3242,25 @@ type ComparisonValue struct {
 
 // ComparisonValueDecidedBy defines model for ComparisonValue.DecidedBy.
 type ComparisonValueDecidedBy string
+
+// ComparisonWarning defines model for ComparisonWarning.
+type ComparisonWarning struct {
+	// Changes The waiting changes that touch one of those settings.
+	Changes []string              `json:"changes"`
+	Kind    ComparisonWarningKind `json:"kind"`
+
+	// Message The sentences that a client shows.
+	Message string `json:"message"`
+
+	// Settings The settings of this answer that the warning reads.
+	Settings []ConfigurationKey `json:"settings"`
+
+	// StandsToday The settings without the waiting changes warn the same.
+	StandsToday bool `json:"standsToday"`
+}
+
+// ComparisonWarningKind defines model for ComparisonWarning.Kind.
+type ComparisonWarningKind string
 
 // ConfigurationBody What one machine gets (persistence and API §3.1.2). A null in readable, at or twoForms is something that the server did not look at for this caller.
 type ConfigurationBody struct {

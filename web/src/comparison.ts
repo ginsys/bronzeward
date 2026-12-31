@@ -72,8 +72,14 @@ function notCompared(a: Comparison): string | false {
   return `Not compared: ${a.unreadable === "changes" ? "with the waiting changes, " : ""}${why}`;
 }
 
-// The one line of a machine. It reads "Nothing changes" only where the answer compared and found no difference.
+// The one line of a machine, with the number of its warnings.
 export function lineOf(a: Comparison): string {
+  const n = a.warnings?.length ?? 0;
+  return n === 0 ? changesOf(a) : `${changesOf(a).replace(/\.$/, "")} · ${n === 1 ? "1 warning" : `${n} warnings`}`;
+}
+
+// What the changes do to a machine. It reads "Nothing changes" only where the answer compared and found no difference.
+function changesOf(a: Comparison): string {
   const unread = notCompared(a);
   const noRole = "Its role is not recorded";
   const why = a.blocked?.[0] !== undefined ? BLOCKED_WORDS[a.blocked[0].kind] : (a.refused?.length ?? 0) > 0 ? "a publication would refuse a fragment or profile" : undefined;

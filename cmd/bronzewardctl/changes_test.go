@@ -474,8 +474,13 @@ func TestChangesShowLines(t *testing.T) {
 	setting := func(changed, decided string) string {
 		return `{"document":"","pointer":"/a","changes":["chg_a"],"changed":` + changed + `,"would":{"decidedBy":"` + decided + `"}}`
 	}
+	warning := `{"kind":"no-address","message":"m","standsToday":false,"settings":[],"changes":[]}`
 	for _, x := range []struct{ name, role, rest, reaches, want string }{
 		{"nothing changes", `"worker"`, `"compared":true,"settings":[]`, "true", "w-1: Nothing changes"},
+		{"no warning", `"worker"`, `"compared":true,"settings":[],"warnings":[]`, "true", "w-1: Nothing changes"},
+		{"a warning", `"worker"`, `"compared":true,"settings":[],"warnings":[` + warning + `]`, "true", "w-1: Nothing changes. 1 warning."},
+		{"two warnings, not reached", `"worker"`, `"compared":true,"settings":[],"warnings":[` + warning + "," + warning + `]`, "false",
+			"w-1: No waiting change reaches it. 2 warnings."},
 		{"one", `"worker"`, `"compared":true,"settings":[` + setting("true", "place") + `]`, "true", "w-1: 1 setting changes"},
 		{"two", `"worker"`, `"compared":true,"settings":[` + setting("true", "place") + "," + setting("true", "order") + `]`, "true", "w-1: 2 settings change"},
 		{"blocked", `"worker"`, `"compared":true,"settings":[` + setting("true", "undecided") + `],"blocked":[{"kind":"place","message":"m"}]`, "true",
@@ -591,7 +596,8 @@ func TestChangesShowMachine(t *testing.T) {
 	settings := `"compared":true,"settings":[{"document":"","pointer":"/machine/kubelet/maxPods","changes":["chg_a"],"changed":true,` +
 		`"stored":{"decidedBy":"place","value":"110","from":` + side("all", "110", "") + `},` +
 		`"would":{"decidedBy":"place","value":"120","from":` + side("worker", "120", `,"waiting":true`) + `,"beats":[` + side("all", "110", "") + `]}}],` +
-		`"blocked":[{"kind":"does-not-fit","message":"why it does not fit","change":"chg_a"}]`
+		`"blocked":[{"kind":"does-not-fit","message":"why it does not fit","change":"chg_a"}],` +
+		`"warnings":[{"kind":"no-address","message":"No card gets an address.","standsToday":false,"settings":[],"changes":["chg_a"]}]`
 	a := changesAnswers(setRow)
 	a["GET "+comparePath] = answered("mch_w", `"worker"`, settings, "chg_a:7:true")
 	changesServer(t, 62, a, "")
@@ -600,7 +606,8 @@ func TestChangesShowMachine(t *testing.T) {
 		"No release is applied to this machine yet.",
 		"Cannot be saved: a change does not fit what the cluster holds now: v1alpha1 /machine/kubelet/maxPods, Workers.",
 		"why it does not fit", "To undo it: bronzewardctl", "Today: 110 (all machines, fragment f)",
-		"With the changes: 120 (a change that waits at Workers)", "beats 110 of all machines, fragment f"} {
+		"With the changes: 120 (a change that waits at Workers)", "beats 110 of all machines, fragment f",
+		"Warning: No card gets an address."} {
 		wantIn(t, out, squashed(w))
 	}
 	if strings.Contains(out, "cp-1") || strings.Contains(out, "list above") {
