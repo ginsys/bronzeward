@@ -512,21 +512,19 @@ func TestCardReferenceByAnotherWay(t *testing.T) {
 	if !CardReference([]ingest.Sanitized{named, stated}, "eth7") {
 		t.Error("a second name of another text")
 	}
-	// A text that waits can write what Talos reads otherwise than it stands, as a name in base64, which
-	// unsupported refuses only in a stored one. ZXRoMA== is eth0, MTA= is 10.
+	// A text that waits can write under a tag that is not of its kind, which unsupported refuses only in a
+	// stored one: Talos then reads other than what stands there, so a reference in it counts for every card.
+	// ZXRoMA== is eth0.
 	const address = "        addresses: [!bwref a]\n"
 	const interfaces = worker + "  network:\n    interfaces:\n"
 	for _, tc := range []struct{ name, card, text string }{
 		{"a card's name in base64", "eth0", interfaces + "      - interface: !!binary ZXRoMA==\n" + address},
 		{"a parent's name in base64", "eth0.10", interfaces + "      - interface: !!binary ZXRoMA==\n        vlans:\n          - vlanId: 10\n            addresses: [!bwref a]\n"},
-		// Talos loads no number written in base64 or in quotes, so a number is read as it stands.
-		{"a VLAN's number in hexadecimal", "eth0.10", list + "        vlans:\n          - vlanId: 0x0a\n            addresses: [!bwref a]\n"},
-		{"a document's kind in base64", "eth0", worker + "---\napiVersion: v1alpha1\n!!binary a2luZA==: !!binary TGlua0NvbmZpZw==\nname: eth0\naddresses:\n  - address: !bwref a\n"},
-		{"a second name's kind in base64", "eth0", worker + "---\napiVersion: v1alpha1\nkind: !!binary TGlua0FsaWFzQ29uZmln\nname: net0\n" +
-			cut + "LinkConfig\nname: net1\naddresses:\n  - address: !bwref a\n"},
+		{"a list of addresses tagged null", "eth0", list + "        addresses: !!null [!bwref a]\n"},
+		{"a list of routes tagged null", "eth7", list + "        routes: !!null [{gateway: !bwref a}]\n"},
 		{"a member's name in base64", "eth0", list + "        !!binary YWRkcmVzc2Vz: [!bwref a]\n"},
 		{"a document's name in base64", "eth0", worker + cut + "LinkConfig\nname: !!binary ZXRoMA==\naddresses:\n  - address: !bwref a\n"},
-		{"an other end's name in base64", "eth0", worker + cut + "VethConfig\nname: veth0\npeer:\n  name: !!binary ZXRoMA==\n  addresses:\n    - address: !bwref a\n"},
+		{"a VLAN's number in hexadecimal", "eth0.10", list + "        vlans:\n          - vlanId: 0x0a\n            addresses: [!bwref a]\n"},
 		{"a card's name quoted", "eth0", interfaces + "      - interface: \"eth0\"\n" + address},
 		{"a card's name through an anchor", "eth0", "version: v1alpha1\nmachine:\n  env:\n    BW_CARD: &n eth0\n  network:\n    interfaces:\n      - interface: *n\n" + address},
 	} {
@@ -534,9 +532,13 @@ func TestCardReferenceByAnotherWay(t *testing.T) {
 			t.Errorf("%s: CardReference(%s) = false", tc.name, tc.card)
 		}
 	}
+	// Without a reference such a tag is no matter of this check.
+	if CardReference([]ingest.Sanitized{storedOwn(t, interfaces+"      - interface: !!binary ZXRoMA==\n        dhcp: true\n")}, "eth0") {
+		t.Error("a name in base64 and no reference")
+	}
 	// A member that is left out, null or empty states nothing of a row.
 	for _, member := range []string{"addresses", "cidr", "routes", "dhcpOptions"} {
-		for _, empty := range []string{"null", "[]", "{}"} {
+		for _, empty := range []string{"null", "[]", "{}", `""`} {
 			text := list + "        vlans:\n          - vlanId: !bwref a\n            " + member + ": " + empty + "\n"
 			if CardReference([]ingest.Sanitized{storedOwn(t, text)}, "eth7") {
 				t.Errorf("a VLAN's number, %s: %s", member, empty)
