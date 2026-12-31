@@ -3400,7 +3400,8 @@ all.
   row names it, a refusal stands at it, or a value, or a list with something in
   it, that stood there is gone. What is only left out inside a value makes no
   block of it. A listed block in which a value stays has no `would`, also where
-  a leave-out stands at it.
+  a leave-out stands at it; an empty block that a row writes there is shown as
+  the row writes it.
 - `changed` compares what Talos writes for the stored cluster and for `would`.
   Nothing, a delete and an empty list or block are the same there, and so are
   nothing and an empty text that Talos writes by itself. A setting that the place
