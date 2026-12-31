@@ -41,7 +41,7 @@ settings when it starts.
 | `database.user` | `bronzeward` | The user |
 | `database.passwordSecret` | required when `external` | Secret with the password |
 | `database.sslMode` | `verify-full` | `disable`, `require`, `verify-ca` or `verify-full`. With `require` the authority is checked too |
-| `database.instances` | `1` | `in-cluster` only, at creation. More than one has no evidence here |
+| `database.instances` | `1` | `in-cluster` only, at creation. Two, on one node, were [tried once](../../design/research/20261224-kube-shape-rehearsal.md#two-database-pods). No parameter sets synchronous replication |
 | `database.storage.size` | `10Gi` | `in-cluster` only, at creation |
 | `database.storage.class` | cluster default | `in-cluster` only, at creation |
 | `database.backup.objectStore` | none | `in-cluster` only, at creation: an existing Barman ObjectStore. Give it with a schedule |

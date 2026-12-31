@@ -1,0 +1,64 @@
+## the steps
+== 10:39:11 step 1: back up
+database dump 479271 bytes, 70 tables with data; OpenBao snapshot 97313 bytes, gzip reads it
+== 10:39:12 step 2: replace the server
+== 10:39:12 change the version to v0.1.0-alpha.3
+== 10:39:45 the Deployment names bw.local/bronzeward@sha256:a430225b0f8b91e44e84dd8c5c79f5d3076b9c6d46582ffd26975c97509c167c
+== 10:39:59 the pod before is gone
+== 10:40:01 done: bronzeward-86c5c77d56-t9q8r restarts 0
+machines and release rows: no difference
+
+## the new pod's migrate
+applied [3 4]
+the schema is at version 4 and admits this binary, at 4
+
+## digests before the update
+# sha256 of each node's machine configuration, read from the node
+10.83.0.2 418bd8575754b1aaca44f79c8ec2a753695a6ac5d87f79f7f163daa15ad4bb53
+10.83.0.3 2de7121f5d8cd050eb0b75670e69c6e2f74c396d573c7fd57b31c4c647fec675
+# sha256 of the rows of each release table
+release 1 b4634bd31f3e8bd961234b297f133f6632f2c8c1600aeaf210a1761ed223d866
+release_machine 2 0e2ea51fb8a3e0215bd18939139f776fd54ef7c7504878206f85594eaa78fd2d
+release_source 2 d66eae8a8b7757cbf644b92534827fd6053db1b1a8f4589b0b69f13d30146a72
+
+## digests after it
+# sha256 of each node's machine configuration, read from the node
+10.83.0.2 418bd8575754b1aaca44f79c8ec2a753695a6ac5d87f79f7f163daa15ad4bb53
+10.83.0.3 2de7121f5d8cd050eb0b75670e69c6e2f74c396d573c7fd57b31c4c647fec675
+# sha256 of the rows of each release table
+release 1 b4634bd31f3e8bd961234b297f133f6632f2c8c1600aeaf210a1761ed223d866
+release_machine 2 0e2ea51fb8a3e0215bd18939139f776fd54ef7c7504878206f85594eaa78fd2d
+release_source 2 d66eae8a8b7757cbf644b92534827fd6053db1b1a8f4589b0b69f13d30146a72
+
+## schema and row-count lines that are new after it
+2
+3 waiting_change
+4 saved_cluster
+act 13 154
+cluster 9 1
+draft 8 2
+draft_source_entry 14 3
+fragment_revision 12 139
+idempotency_record 12 154
+instance 3 2
+own_text_reference 7 0
+release_own_text 3 0
+schema_migrations 4 4
+staging_claim 20 141
+waiting_change 15 0
+waiting_change_reference 6 0
+
+## control: one setting changed on the worker, the digests compared
+3c3
+< 10.83.0.3 2de7121f5d8cd050eb0b75670e69c6e2f74c396d573c7fd57b31c4c647fec675
+---
+> 10.83.0.3 470d47ba707d4beef9263323e384055d65217b47858a8eecf2e08efb90411398
+
+## the guide-repair commands, and a cut dump
+db=$(kubectl -n bronzeward get pod -l cnpg.io/cluster=bronzeward-db,cnpg.io/instanceRole=primary -o name)
+kubectl -n bronzeward exec "$db" -c postgres -- pg_dump -Fc -d bronzeward >bronzeward.dump
+kubectl -n bronzeward exec -i "$db" -c postgres -- pg_restore -f /dev/null <bronzeward.dump
+guide's commands: exit 0, dump of 456885 bytes
+pg_restore: error: could not read from input file: end of file
+command terminated with exit code 1
+control: the cut dump fails, exit 1

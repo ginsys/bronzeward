@@ -1,0 +1,107 @@
+## control: a read without a token, then the server scaled to 0 for 10 s
+window 10:41:05.4 to 10:41:48.9 UTC
+control-no-token: 1 requests, 1 failed {'401': 1}, longest time between two successes 0.0 s, slowest 0.0 s
+read: 204 requests, 7 failed {'ConnectionRefusedError': 7}, longest time between two successes 4.7 s, slowest 3.1 s
+write: 41 requests, 1 failed {'RemoteDisconnected': 1}, longest time between two successes 5.0 s, slowest 0.0 s
+draft-read: 4 requests, 3 failed {'ConnectionRefusedError': 3}, longest time between two successes 0.0 s, slowest 0.0 s
+ready replicas/replicas, one sample a second: {'1/1': 29, '0/0': 10, '0/1': 3}
+not answered 200 or 201:
+  10:41:05.4 control-no-token 401
+  10:41:30.2 read ConnectionRefusedError
+  10:41:30.4 read ConnectionRefusedError
+  10:41:30.4 write RemoteDisconnected
+  10:41:30.6 read ConnectionRefusedError
+  10:41:30.8 read ConnectionRefusedError
+  10:41:31.0 read ConnectionRefusedError
+  10:41:31.2 read ConnectionRefusedError
+  10:41:31.4 read ConnectionRefusedError
+  10:41:31.4 draft-read ConnectionRefusedError
+  10:41:32.4 draft-read ConnectionRefusedError
+  10:41:33.4 draft-read ConnectionRefusedError
+
+## A: the update
+window 10:38:42.0 to 10:41:01.1 UTC
+control-no-token: 1 requests, 1 failed {'401': 1}, longest time between two successes 0.0 s, slowest 0.0 s
+read: 695 requests, 0 failed {}, longest time between two successes 0.2 s, slowest 0.0 s
+write: 140 requests, 1 failed {'RemoteDisconnected': 1}, longest time between two successes 2.0 s, slowest 0.1 s
+draft-read: 1 requests, 0 failed {}, longest time between two successes 0.0 s, slowest 0.0 s
+ready replicas/replicas, one sample a second: {'1/1': 128, '1/2': 4}
+not answered 200 or 201:
+  10:38:42.0 control-no-token 401
+  10:39:59.0 write RemoteDisconnected
+
+## C: back to v0.1.0-alpha.2
+window 10:42:30.1 to 10:55:57.2 UTC
+control-no-token: 1 requests, 1 failed {'401': 1}, longest time between two successes 0.0 s, slowest 0.0 s
+read: 4022 requests, 0 failed {}, longest time between two successes 0.4 s, slowest 0.3 s
+write: 807 requests, 1 failed {'RemoteDisconnected': 1}, longest time between two successes 2.0 s, slowest 0.2 s
+draft-read: 1 requests, 0 failed {}, longest time between two successes 0.0 s, slowest 0.0 s
+ready replicas/replicas, one sample a second: {'1/1': 748, '1/2': 3}
+not answered 200 or 201:
+  10:42:30.1 control-no-token 401
+  10:43:46.2 write RemoteDisconnected
+
+## C: forward again (its saves were all refused, 409: see the record)
+window 10:56:59.3 to 10:58:49.7 UTC
+control-no-token: 1 requests, 1 failed {'401': 1}, longest time between two successes 0.0 s, slowest 0.0 s
+read: 547 requests, 0 failed {}, longest time between two successes 0.6 s, slowest 0.5 s
+write: 109 requests, 109 failed {'409': 109}, longest time between two successes 0.0 s, slowest 0.3 s
+draft-read: 109 requests, 1 failed {'RemoteDisconnected': 1}, longest time between two successes 2.0 s, slowest 0.0 s
+ready replicas/replicas, one sample a second: {'1/1': 96, '1/2': 3}
+not answered 200 or 201:
+  10:56:59.3 control-no-token 401
+  10:56:59.3 write 409
+  10:56:59.3 write-body {"detail":"baseRevision must name the revision the head holds now, and be absent where it holds none: read it, then write from what it holds","draft":"drf_tssk2egix72hllmkkk3h7enlra","head":"frg_pptp7oguxtwsmlkx7md7o54vky","ingestion":"ing_cqyq4hmdqugya3ttgkcgrpwo7q","instance":"req_aa7sz2hru4sw3xno
+  10:57:00.3 write 409
+  10:57:01.3 write 409
+  10:57:02.3 write 409
+  10:57:03.3 write 409
+  10:57:04.4 write 409
+  10:57:05.3 write 409
+  10:57:06.3 write 409
+  10:57:07.3 write 409
+  10:57:08.3 write 409
+  ... 100 more
+
+## B: the check Job
+window 11:04:15.3 to 11:05:14.4 UTC
+control-no-token: 1 requests, 1 failed {'401': 1}, longest time between two successes 0.0 s, slowest 0.0 s
+read: 296 requests, 0 failed {}, longest time between two successes 0.2 s, slowest 0.0 s
+write: 60 requests, 0 failed {}, longest time between two successes 1.0 s, slowest 0.0 s
+draft-read: 0 requests, 0 failed {}, longest time between two successes 0.0 s, slowest 0.0 s
+ready replicas/replicas, one sample a second: {'1/1': 57}
+not answered 200 or 201:
+  11:04:15.3 control-no-token 401
+
+## D: the update, two database pods
+window 11:10:05.8 to 11:12:23.8 UTC
+control-no-token: 1 requests, 1 failed {'401': 1}, longest time between two successes 0.0 s, slowest 0.0 s
+read: 690 requests, 0 failed {}, longest time between two successes 0.3 s, slowest 0.1 s
+write: 138 requests, 1 failed {'RemoteDisconnected': 1}, longest time between two successes 2.0 s, slowest 0.1 s
+draft-read: 1 requests, 0 failed {}, longest time between two successes 0.0 s, slowest 0.0 s
+ready replicas/replicas, one sample a second: {'1/1': 129, '1/2': 3}
+not answered 200 or 201:
+  11:10:05.8 control-no-token 401
+  11:11:21.9 write RemoteDisconnected
+
+## D: a planned switchover
+window 11:12:42.0 to 11:14:08.7 UTC
+control-no-token: 1 requests, 1 failed {'401': 1}, longest time between two successes 0.0 s, slowest 0.0 s
+read: 415 requests, 6 failed {'503': 6}, longest time between two successes 5.5 s, slowest 4.1 s
+write: 83 requests, 1 failed {'503': 1}, longest time between two successes 6.0 s, slowest 0.1 s
+draft-read: 5 requests, 4 failed {'503': 4}, longest time between two successes 0.0 s, slowest 0.0 s
+ready replicas/replicas, one sample a second: {'1/1': 84}
+not answered 200 or 201:
+  11:12:42.0 control-no-token 401
+  11:13:04.0 read 503
+  11:13:04.0 write 503
+  11:13:04.0 write-body {"detail":"authentication could not reach the identity provider or the database; nothing was committed","instance":"req_bsiqaux6uidnupnf2jokr3hupm","status":503,"title":"A dependency is unavailable","type":"urn:bronzeward:problem:dependency-unavailable"}
+  11:13:04.2 read 503
+  11:13:04.4 read 503
+  11:13:04.6 read 503
+  11:13:04.8 read 503
+  11:13:05.0 read 503
+  11:13:05.0 draft-read 503
+  11:13:06.0 draft-read 503
+  11:13:07.0 draft-read 503
+  11:13:08.0 draft-read 503
