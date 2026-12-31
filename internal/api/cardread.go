@@ -82,12 +82,11 @@ func cardsOf(k *cardCheck, contract string, brought []ingest.Sanitized, over *re
 		today, was := cardReads(k.today.config, name), cardReads(k.was.config, name)
 		card := configurationCard{Name: name, Unchangeable: refused(name)}
 		c := places.Card{Name: name, DHCP: today.dhcp4}
-		addresses, gateways, hidden, unread := []string{}, []string{}, false, false
+		addresses, gateways, hidden := []string{}, []string{}, false
 		for _, a := range today.addresses {
 			s := a.String()
 			switch {
 			case !a.IsValid():
-				unread = true
 			case k.today.hides(s):
 				hidden = true
 			default: // an address that stands twice is read twice, as it stands
@@ -98,8 +97,7 @@ func cardsOf(k *cardCheck, contract string, brought []ingest.Sanitized, over *re
 		for _, g := range today.gateways {
 			s := g.String()
 			switch {
-			case !g.IsValid(): // a default route without a gateway, which a row cannot state
-				unread = true
+			case !g.IsValid():
 			case k.today.hides(s):
 				hidden = true
 			case !slices.Contains(c.Gateways, g):
@@ -114,7 +112,7 @@ func cardsOf(k *cardCheck, contract string, brought []ingest.Sanitized, over *re
 		case card.Unchangeable != "":
 		case hidden:
 			card.Unchangeable = cardHoldsSecret
-		case unread || families[0] > 1 || families[1] > 1:
+		case !today.stated() || families[0] > 1 || families[1] > 1:
 			card.Unchangeable = cardNotKept
 		case today.dhcp4 != was.dhcp4 || !sameSet(today.addresses, was.addresses) || !sameSet(today.gateways, was.gateways):
 			card.Unchangeable = cardOrdersDiffer
