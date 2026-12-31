@@ -315,18 +315,21 @@ machine gets it yet.
 
 1. Open the cluster, press **Configuration**, then the machine.
 2. Under **Network cards**, press **Show network cards**. Each card has one line with its addresses,
-   its gateway for IPv4 and for IPv6, and DHCP. **Set by** names the texts that say so.
+   its gateway for IPv4 and for IPv6, and DHCPv4. **Set by** names the texts that say so.
 3. Press **Change** beside a card. For a card that no text names, press **Add a card** and type its
    name.
 4. The form starts with what the card has. Type one address on each line, with its prefix length,
-   such as 192.0.2.10/24. Type the gateways, and set DHCP on or off.
+   such as 192.0.2.10/24. Type the gateways, and set DHCPv4 on or off.
 5. Read the sentence above the button, then press **Change**, or **Add** for a new card. The card now
    shows what waits, with **Undo**. It also stands under **Waits here** and on **Changes**.
 
 - You need the role `author`, and you must be able to read the machine's own settings.
 - The form writes the card as a whole: an address or a gateway that you leave out is taken away. The
   other settings of the card stay.
-- A card has at most one gateway for IPv4 and one for IPv6.
+- A card has at most one gateway for IPv4 and one for IPv6, each typed in its own field.
+- The form holds what the card had when you opened it. Where the card changes meanwhile, the form
+  says what it has now and writes nothing until you press **Start again from the new values**.
+- Where a change of the card waits whose values you may not read, the page offers no form for it.
 - Where the server refuses an address or a gateway, its sentence stands below that field, and your
   text stays.
 - Where a card cannot be changed here, the page says why before you type. Change it in the

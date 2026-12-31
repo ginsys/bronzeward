@@ -40,6 +40,8 @@ export interface Editing {
   readonly reading: boolean;
   readonly changes: readonly Change[];
   readonly reload: () => void;
+  // How often `reload` was called, so that what a write or an Undo changes is read again.
+  readonly written: number;
   // Whether nobody may type here now (`unable`), so that no panel stays open.
   readonly shut: boolean;
   // The changes that were undone on this page, which `changes` no longer names.
@@ -77,7 +79,7 @@ export function Changing({ cluster, target, schema, hold, unable, children }: { 
   const changes = list.kind === "ok" ? [...new Map(list.data.items.map((c) => [c.id, c])).values()].filter((c) => !gone.has(c.id)) : [];
   const count = changes.length === 0 ? "none waits" : changes.length === 1 ? "1 waits" : `${changes.length} wait`;
   const value: Editing = {
-    cluster, target, schema, author, off, ready, reading, changes, gone, hold, landed, land, cards, openCards, may: author && unable === undefined, shut: unable !== undefined,
+    cluster, target, schema, author, off, ready, reading, changes, gone, hold, landed, land, cards, openCards, may: author && unable === undefined, shut: unable !== undefined, written: n,
     reload: () => setN((x) => x + 1), removed: (id) => setGone((g) => new Set(g).add(id)),
   };
   return (

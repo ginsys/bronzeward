@@ -131,6 +131,12 @@ const type = async (field: HTMLInputElement | HTMLTextAreaElement, value: string
     field.dispatchEvent(new Event("input", { bubbles: true }));
   });
 };
+// The page reads again, as after a reconnect.
+let regained = 0;
+const newer = async () => {
+  await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author"], offline: false, revision: 67 } as never }, h(ReadsProvider, { value: { ...reads, again: ++regained } }, view(AT, "machine=mch_2", () => {}))))));
+  await settle();
+};
 const submit = async (label = "Change") => press(button(label, form()));
 const change1 = async (name: string) => press(button("Change", item(name)));
 const values = () => ({ addresses: addresses().value, v4: input("Gateway IPv4").value, v6: input("Gateway IPv6").value, dhcp: dhcp("On").checked });
@@ -189,11 +195,11 @@ describe("the cards of a machine", () => {
     );
     await mount();
     await show();
-    expect(item("eth0").querySelector(".has")!.textContent).toBe("192.0.2.10/24 · IPv4 gateway 192.0.2.1 · no IPv6 gateway · DHCP off");
+    expect(item("eth0").querySelector(".has")!.textContent).toBe("192.0.2.10/24 · IPv4 gateway 192.0.2.1 · no IPv6 gateway · DHCPv4 off");
     expect(item("eth0").querySelector(".by")!.textContent).toBe("Set by: all machines, fragment base; its own settings");
-    expect(item("eth1").querySelector(".has")!.textContent).toBe("no fixed address · no IPv4 gateway · no IPv6 gateway · DHCP on");
+    expect(item("eth1").querySelector(".has")!.textContent).toBe("no fixed address · no IPv4 gateway · no IPv6 gateway · DHCPv4 on");
     expect(item("eth1").querySelector(".by")!.textContent).toBe("Set by: all machines, fragment base");
-    expect(item("eth2").querySelector(".has")!.textContent).toBe("2001:db8::10/64 · no IPv4 gateway · IPv6 gateway 2001:db8::1 · DHCP off");
+    expect(item("eth2").querySelector(".has")!.textContent).toBe("2001:db8::10/64 · no IPv4 gateway · IPv6 gateway 2001:db8::1 · DHCPv4 off");
     expect(item("eth2").querySelector(".by")).toBeNull();
   });
 
@@ -217,6 +223,25 @@ describe("the cards of a machine", () => {
     expect(item("eth3").querySelector(".has")).toBeNull();
     expect(item("eth3").querySelector(".note")!.textContent).toBe(secret);
     expect(item("eth3").querySelector("button")).toBeNull();
+  });
+
+  test("one that cannot be changed shows every gateway given, and says no gateway or address is absent", async () => {
+    const why = "This card has more than one gateway.";
+    serve([card("eth0", { gateways: ["192.0.2.1", "192.0.2.254"], unchangeable: why }), card("eth1", { gateways: [], unchangeable: why }),
+      card("eth2", { addresses: [], gateways: [], unchangeable: why })]);
+    await mount();
+    await show();
+    expect(item("eth0").querySelector(".has")!.textContent).toBe("192.0.2.10/24 · IPv4 gateway 192.0.2.1, 192.0.2.254 · DHCPv4 off");
+    expect(item("eth1").querySelector(".has")!.textContent).toBe("192.0.2.10/24 · DHCPv4 off");
+    expect(item("eth2").querySelector(".has")!.textContent).toBe("DHCPv4 off");
+  });
+
+  test("one whose name cannot be shown is not changed here", async () => {
+    serve([card("e".repeat(301))]);
+    await mount();
+    await show();
+    expect(button("Change", item("(not shown)"))).toBeUndefined();
+    expect(item("(not shown)").querySelector(".note")!.textContent).toBe("The name of this card cannot be shown here, so it cannot be changed here.");
   });
 
   test("a person who may not type reads them", async () => {
@@ -286,7 +311,7 @@ describe("the form of a card", () => {
     serve([card("eth0")], [], [change("chg_1", { revision: 9 })]);
     await mount();
     await show();
-    expect(item("eth0").querySelector(".waiting")!.textContent).toContain("Waits: Set to 192.0.2.11/24, DHCP off, by Anna Example");
+    expect(item("eth0").querySelector(".waiting")!.textContent).toContain("Waits: Set to 192.0.2.11/24, DHCPv4 off, by Anna Example");
     await change1("eth0");
     expect(values()).toEqual({ addresses: "192.0.2.11/24", v4: "", v6: "", dhcp: false });
     expect(form().textContent).toContain("It takes the place of the change that waits.");
@@ -328,14 +353,95 @@ describe("the form of a card", () => {
     expect(saidAt(form().parentElement!).join()).toContain("This card is listed twice.");
   });
 
+  test.each<[string, () => void, string, object]>([
+    ["another text gives it an address more", () => serve([card("eth0", { addresses: ["192.0.2.10/24", "192.0.2.20/24"] })]),
+      "192.0.2.10/24, 192.0.2.20/24 · IPv4 gateway 192.0.2.1", { addresses: ["192.0.2.10/24", "192.0.2.20/24"], gateways: ["192.0.2.1"] }],
+    ["a change of it now waits", () => serve([card("eth0")], [], [change("chg_1", { addresses: ["192.0.2.11/24"], gateways: [] })]),
+      "Set to 192.0.2.11/24, DHCPv4 off", { addresses: ["192.0.2.11/24"], gateways: [], baseRevision: 7 }],
+  ])("holds what it opened on when %s, and writes nothing until the person starts again", async (_, moves, has, written) => {
+    serve([card("eth0")]);
+    await mount();
+    await show();
+    await change1("eth0");
+    await type(input("Gateway IPv6"), "2001:db8::1");
+    moves();
+    await newer();
+    expect(values()).toEqual({ addresses: "192.0.2.10/24", v4: "192.0.2.1", v6: "2001:db8::1", dhcp: false });
+    expect(saidAt(form())).toEqual([expect.stringContaining("This card has changed since you opened the form. It now has: ")]);
+    expect(saidAt(form())[0]).toContain(has);
+    answers = [made()];
+    expect(button("Change", form()).disabled).toBe(true);
+    await act(async () => void form().dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    await settle();
+    expect(sent).toEqual([]);
+    await press(button("Start again from the new values", form()));
+    expect(saidAt(form())).toEqual([]);
+    expect(input("Gateway IPv6").value).toBe("");
+    await submit();
+    expect(body()).toMatchObject(written);
+  });
+
+  test("offers none where a waiting change's values are not shown, and says why", async () => {
+    serve([card("eth0")], [], [change("chg_1", { addresses: undefined, gateways: undefined, dhcp: undefined })]);
+    await mount();
+    await show();
+    expect(button("Change", item("eth0"))).toBeUndefined();
+    expect(item("eth0").querySelector(".note")!.textContent).toBe("A change of this card waits whose values are not shown to you, so it cannot be changed here.");
+  });
+
+  test.each<[string, string, string]>([
+    ["Gateway IPv4", "2001:db8::1", "Type an IPv4 gateway here. An IPv6 gateway goes under Gateway IPv6."],
+    ["Gateway IPv6", "192.0.2.1", "Type an IPv6 gateway here. An IPv4 gateway goes under Gateway IPv4."],
+  ])("refuses the other family under %s", async (field, typed, sentence) => {
+    serve([card("eth0", { gateways: [] })]);
+    await mount();
+    await show();
+    await change1("eth0");
+    await type(input(field), typed);
+    answers = [made()];
+    await submit();
+    expect(saidAt(input(field).closest("label")!.parentElement!)).toEqual([sentence]);
+    expect(sent).toEqual([]);
+  });
+
+  test("reads the cards again after a write and after an Undo", async () => {
+    serve([card("eth0")], [], [change("chg_1")]);
+    await mount();
+    await show();
+    const reads = () => asked.filter((p) => p === CARDS).length;
+    const before = reads();
+    await change1("eth0");
+    answers = [made()];
+    await submit();
+    expect(reads()).toBe(before + 1);
+    served[LIST] = { items: [] };
+    answers = [new Response(null, { status: 204, headers: { "Bronzeward-Epoch": "e1" } })];
+    await press(button("Undo", item("eth0")));
+    expect(reads()).toBe(before + 2);
+  });
+
+  test("says after a write that another change was first, and writes again only from its values", async () => {
+    serve([card("eth0")]);
+    await mount();
+    await show();
+    await change1("eth0");
+    served[LIST] = { items: [change("chg_1")] };
+    answers = [json(409, { type: "urn:bronzeward:problem:conflict", title: "conflict", status: 409, detail: "Another change waits.", rule: "stale-base", change: "chg_1", revision: 7 }, "application/problem+json"), made()];
+    await submit();
+    expect(saidAt(form().parentElement!)).toEqual([expect.stringContaining("Not changed. This card has changed since you opened the form.")]);
+    await press(button("Start again from the new values", form()));
+    expect(addresses().value).toBe("192.0.2.11/24");
+    await submit();
+    expect(body()).toMatchObject({ baseRevision: 7 });
+  });
+
   test("closes once the values that it opened on are hidden", async () => {
     serve([card("eth0")]);
     await mount();
     await show();
     await change1("eth0");
     served[CARDS] = one([], { cards: [{ name: "eth0", unchangeable: "Passwords and keys cannot be typed here yet." }], otherCards: { dhcp: false } });
-    await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author"], offline: false, revision: 67 } as never }, h(ReadsProvider, { value: { ...reads, again: 1 } }, view(AT, "machine=mch_2", () => {}))))));
-    await settle();
+    await newer();
     expect(section().querySelector("form")).toBeNull();
     expect(box.innerHTML).not.toContain("192.0.2.10");
   });
@@ -347,7 +453,7 @@ describe("a card that no text names", () => {
     await mount();
     await show();
     await press(button("Add a card"));
-    expect(form().textContent).toContain("Talos runs DHCP by itself on a card that no text names.");
+    expect(form().textContent).toContain("Talos runs DHCPv4 by itself on a card that no text names.");
     expect(dhcp("On").checked).toBe(true);
     expect(document.activeElement).toBe(input("Name"));
     await type(input("Name"), "eth7");
@@ -370,6 +476,29 @@ describe("a card that no text names", () => {
     expect(sent).toEqual([]);
   });
 
+  test("is added again under its name after its Undo", async () => {
+    serve([card("eth0")], [], [change("chg_1", { card: "eth7" })]);
+    await mount();
+    await show();
+    served[LIST] = { items: [] };
+    answers = [new Response(null, { status: 204, headers: { "Bronzeward-Epoch": "e1" } })];
+    await press(button("Undo", item("eth7")));
+    await press(button("Add a card"));
+    await type(input("Name"), "eth7");
+    answers = [made()];
+    await submit("Add");
+    expect(sent.at(-1)).toMatchObject({ method: "POST", body: { card: "eth7" } });
+  });
+
+  test("that only waits offers no Change where no such card can be changed", async () => {
+    const why = "A fragment gives a card a second name, so no card can be changed here yet.";
+    serve([], [], [change("chg_1", { card: "eth7" })], { dhcp: false, unchangeable: why });
+    await mount();
+    await show();
+    expect(button("Change", item("eth7"))).toBeUndefined();
+    expect(item("eth7").querySelector(".note")!.textContent).toBe(why);
+  });
+
   test("cannot be added where the server says so, and no list is no card", async () => {
     serve(undefined, [], [], { dhcp: false, unchangeable: "A fragment gives a card a second name, so no card can be changed here yet." });
     await mount();
@@ -385,8 +514,33 @@ describe("a card elsewhere on the page", () => {
     serve([card("eth0")], [], [change("chg_1")]);
     await mount();
     const waits = box.querySelector('section[aria-label="Waits here"]')!;
-    expect(waits.textContent).toContain("Network card eth0: Set to 192.0.2.11/24, DHCP off, by Anna Example");
+    expect(waits.textContent).toContain("Network card eth0: Set to 192.0.2.11/24, DHCPv4 off, by Anna Example");
     expect([...waits.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Undo"]);
+  });
+
+  test("an Undo under Waits here that did not take does not keep a change that somebody else removed", async () => {
+    serve([card("eth0")], [], [change("chg_1")]);
+    await mount();
+    const waits = () => box.querySelector('section[aria-label="Waits here"]')!;
+    answers = [refusal("The change cannot be undone now.", { rule: "not-built" })];
+    await press(button("Undo", waits()));
+    served[LIST] = { items: [] };
+    await newer();
+    expect(waits().textContent).not.toContain("Set to 192.0.2.11/24");
+    expect(waits().textContent).toContain("The change cannot be undone now.");
+  });
+
+  test("Change at a card's setting waits for the changes that wait, then opens the form", async () => {
+    serve([card("eth0")], [line("LinkConfig/eth0", "/addresses", { from: own("LinkConfig/eth0", "/addresses") })]);
+    let answer!: () => void;
+    served[LIST] = () => new Promise((r) => void (answer = () => r({ kind: "ok", data: { items: [] } })));
+    await mount();
+    await press(button("Change", box.querySelector("li.setting")!));
+    expect(section().querySelector("form")).toBeNull();
+    await act(async () => answer());
+    await settle();
+    expect(values().addresses).toBe("192.0.2.10/24");
+    expect(document.activeElement).toBe(addresses());
   });
 
   test("Change at a card's setting opens the card's form", async () => {

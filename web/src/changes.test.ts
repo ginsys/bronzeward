@@ -127,8 +127,8 @@ describe("the list", () => {
     ]);
     await mount();
     expect(cells()).toEqual([
-      ["Network card eth0", "Set to 192.0.2.10/24, 2001:db8::10/64, gateway 192.0.2.1, DHCP off"],
-      ["Network card eth1", "Set to no fixed address, DHCP on"],
+      ["Network card eth0", "Set to 192.0.2.10/24, 2001:db8::10/64, gateway 192.0.2.1, DHCPv4 off"],
+      ["Network card eth1", "Set to no fixed address, DHCPv4 on"],
       ["Network card eth2", "Set to a value not shown to you"],
     ]);
     expect(undo(0).getAttribute("aria-label")).toMatch(/^Undo Network card eth0, /);
@@ -138,7 +138,7 @@ describe("the list", () => {
     const addresses = Array.from({ length: 20 }, (_, i) => `2001:db8::${i + 1}/64`);
     serve([change("chg_1", { place: "machine", machine: "mch_one", document: undefined, pointer: undefined, value: undefined, card: "eth0", addresses, gateways: [], dhcp: false })]);
     await mount();
-    expect(cells().map((c) => c[1])).toEqual([`Set to ${addresses.join(", ")}, DHCP off`]);
+    expect(cells().map((c) => c[1])).toEqual([`Set to ${addresses.join(", ")}, DHCPv4 off`]);
   });
 
   test("a row of each act says the setting by the Configuration page's words and what happens to it", async () => {
