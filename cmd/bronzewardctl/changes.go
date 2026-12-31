@@ -19,9 +19,10 @@ import (
 	"github.com/ginsys/bronzeward/internal/client/apitypes"
 )
 
-// The changes that wait (persistence-api.md §3.7): config set, unset and leave-out write one, changes show lists them
-// with what each machine would get (comparison.go), and changes undo takes one away. The words are those of the page
-// Changes of a cluster. Nothing is sent to a machine by any of these.
+// The changes that wait (persistence-api.md §3.7): config set, unset and leave-out write one of a setting, config attach
+// and detach one of a fragment (attach.go), changes show lists them with what each machine would get (comparison.go),
+// and changes undo takes one away. The words are those of the page Changes of a cluster. Nothing is sent to a machine
+// by any of these.
 
 // The API revisions that serve the list with set and undo, and unset with leave-out.
 const (
@@ -67,12 +68,9 @@ func (e *env) configWrite(act string, args []string) (err error) {
 		return refused("--file and the token read standard input, which only one of them can: give the token in a file")
 	case slices.ContainsFunc(append([]string{document.v, machine.v}, pos[1:]...), func(s string) bool { return !utf8.ValidString(s) }):
 		return refused("the setting, the value, the document or the machine is not UTF-8 text")
-	case place.set == machine.set:
-		return refused("%s takes --place or --machine, one of the two", name)
-	case machine.set && machine.v == "":
-		return refused("--machine needs a machine's name or its ID")
-	case place.set && place.v != "all" && place.v != "controlplane" && place.v != "worker":
-		return refused("--place is all, controlplane or worker, not %s", place.v)
+	}
+	if err := checkPlace(name, place, machine); err != nil {
+		return err
 	}
 	in := apitypes.ChangeInput{Act: apitypes.ChangeInputAct(act), Pointer: &pos[1]}
 	if base.set {
@@ -127,24 +125,9 @@ func (e *env) configWrite(act string, args []string) (err error) {
 		cluster, at = cl.Id, read
 		e.typed.positional(ref, cluster)
 	}
-	where := map[string]string{"all": "all machines", "controlplane": "the control planes", "worker": "the workers"}[place.v]
-	if place.set {
-		p := apitypes.ChangeInputPlace(place.v)
-		in.Place = &p
-	} else {
-		id := machine.v
-		if !isMachineID(id) {
-			within, read, err := machineByName(c, machine.v, cluster)
-			if err != nil {
-				return err
-			}
-			id = within
-			if at.epoch == "" {
-				at = read
-			}
-			e.typed.set("machine", id)
-		}
-		in.Machine, where = &id, "machine "+machine.v
+	where, err := e.writePlace(c, &in, place, machine, cluster, &at)
+	if err != nil {
+		return err
 	}
 	body, err := json.Marshal(in)
 	if err != nil {
@@ -187,6 +170,43 @@ func (e *env) configWrite(act string, args []string) (err error) {
 	return e.writeRefused(c, err, cluster, act, file, machine.set)
 }
 
+// checkPlace refuses flags that name no one place of a write.
+func checkPlace(name string, place, machine given) error {
+	switch {
+	case place.set == machine.set:
+		return refusedArgs("%s takes --place or --machine, one of the two", name)
+	case machine.set && machine.v == "":
+		return refusedArgs("--machine needs a machine's name or its ID")
+	case place.set && place.v != "all" && place.v != "controlplane" && place.v != "worker":
+		return refusedArgs("--place is all, controlplane or worker, not %s", place.v)
+	}
+	return nil
+}
+
+// writePlace puts the place of a write into in, a machine by its identifier, and says the place in words. A machine
+// given by name is looked up; at keeps the first read the write is built from.
+func (e *env) writePlace(c *client.Client, in *apitypes.ChangeInput, place, machine given, cluster string, at *epochBind) (string, error) {
+	if place.set {
+		p := apitypes.ChangeInputPlace(place.v)
+		in.Place = &p
+		return map[string]string{"all": "all machines", "controlplane": "the control planes", "worker": "the workers"}[place.v], nil
+	}
+	id := machine.v
+	if !isMachineID(id) {
+		within, read, err := machineByName(c, machine.v, cluster)
+		if err != nil {
+			return "", err
+		}
+		id = within
+		if at.epoch == "" {
+			*at = read
+		}
+		e.typed.set("machine", id)
+	}
+	in.Machine = &id
+	return "machine " + machine.v, nil
+}
+
 // tokenFromStdin reports that the automation token is read from what standard input is: --token-stdin, or a token file,
 // named where client.TokenInput is read from, that is the same file.
 func (e *env) tokenFromStdin() bool {
@@ -213,17 +233,12 @@ func (e *env) writeRefused(c *client.Client, err error, cluster, act string, fil
 	id, _ := p.Doc["change"].(string)
 	// again is the command as typed, with --base in place of what was given, or without it.
 	again := func(base int) string {
-		cmd := *e.typed
-		cmd.words = append([]word(nil), cmd.words...)
-		cmd.drop("base")
-		if base > 0 {
-			cmd.set("base", strconv.Itoa(base))
-		}
-		line := cmd.args(c.Context.Name)
-		if client.Unprintable(line...) {
-			return "No command line can be printed: a value holds a control or direction character."
-		}
-		return client.CommandLine(line)
+		return e.retyped(c, func(cmd *command) {
+			cmd.drop("base")
+			if base > 0 {
+				cmd.set("base", strconv.Itoa(base))
+			}
+		})
 	}
 	// readAgain stands below a line that writes again: it holds where the value comes from, not the value.
 	readAgain := func() []string {
@@ -246,6 +261,10 @@ func (e *env) writeRefused(c *client.Client, err error, cluster, act string, fil
 			more = []string{"A change waits here, and it could not be read. See what waits: " + c.Context.Command("changes show "+client.ShellWord(cluster))}
 		case row == nil:
 			more = append([]string{"Not changed: the change that was there is gone. Run it again without --base: " + again(0)}, readAgain()...)
+		case isItem(*row):
+			more = []string{sf("%s changed this at %s. Read it again.", e.who(row.Author), row.At.Format(time.RFC3339)),
+				"It is now: " + client.Printable(changeWords(*row, atMachine, itemHeads(c, *row)...)) + ".",
+				"To replace it: " + again(row.Revision)}
 		default:
 			more = []string{sf("%s changed this at %s: ", e.who(row.Author), row.At.Format(time.RFC3339)) + client.Printable(changeWords(*row, atMachine)) + ".",
 				"To replace it: " + again(row.Revision)}
@@ -259,6 +278,16 @@ func (e *env) writeRefused(c *client.Client, err error, cluster, act string, fil
 			more = []string{"A change that waits is in the way, and it could not be read. See what waits: " + c.Context.Command("changes show "+client.ShellWord(cluster))}
 		case row == nil:
 			more = append([]string{"Not changed: the change that was in the way is gone. Run it again: " + again(0)}, readAgain()...)
+		case isItem(*row):
+			// The row in the way can stand at another place than the one typed, so its place is named.
+			where := placeTitle(*row, "")
+			if row.Machine != nil {
+				names, _ := machineNames(c, cluster) // it only words a message
+				where = cmp.Or(names[*row.Machine], *row.Machine)
+			}
+			words := strconv.Quote(changeWords(*row, row.Machine != nil, itemHeads(c, *row)...))
+			more = []string{sf("Undo the change %s (%s) first.", words, client.Printable(where)),
+				"To undo it: " + undoLine(c, cluster, row.Id, row.Revision)}
 		default:
 			more = []string{sf("A change that waits holds this setting or is inside it. Waiting at %s: ", rowWords(*row)) +
 				client.Printable(changeWords(*row, atMachine)) + ". Undo it first.",
@@ -274,6 +303,18 @@ func (e *env) writeRefused(c *client.Client, err error, cluster, act string, fil
 		}
 	}
 	return withLines(err, more)
+}
+
+// retyped is the command as typed with edit made to it, as one line.
+func (e *env) retyped(c *client.Client, edit func(*command)) string {
+	cmd := *e.typed
+	cmd.words = append([]word(nil), cmd.words...)
+	edit(&cmd)
+	line := cmd.args(c.Context.Name)
+	if client.Unprintable(line...) {
+		return "No command line can be printed: a value holds a control or direction character."
+	}
+	return client.CommandLine(line)
 }
 
 // withLines is err with more lines below it, each on a line of its own.
@@ -328,12 +369,47 @@ func readChanges(c *client.Client, cluster string) ([]apitypes.ChangeBody, []jso
 	return kept, raw, nil
 }
 
-// changeWords is what happens to the setting, on one line, as the page Changes says it.
-func changeWords(b apitypes.ChangeBody, atMachine bool) string {
-	taken := "a profile"
-	if b.Fragment != nil {
-		taken = "a fragment"
+// isItem reports a row that attaches or detaches a fragment or a profile.
+func isItem(b apitypes.ChangeBody) bool { return b.Fragment != nil || b.Profile != nil }
+
+// itemHeads are the heads that tell whether a row's fragment is the library's or the cluster's own, read where a row
+// names a fragment. They word a row only: a failed read leaves them out.
+func itemHeads(c *client.Client, rows ...apitypes.ChangeBody) []sourceHead {
+	if !slices.ContainsFunc(rows, func(r apitypes.ChangeBody) bool { return r.Fragment != nil }) {
+		return nil
 	}
+	heads, _, err := readHeads(c, fragmentKind)
+	if err != nil {
+		return nil
+	}
+	return heads
+}
+
+// itemWords names what a row attaches or detaches, with its version, and which of the two fragments of a name it is
+// where heads tell that.
+func itemWords(b apitypes.ChangeBody, heads []sourceHead) string {
+	switch {
+	case b.ItemName == nil && b.Fragment != nil:
+		return "a fragment"
+	case b.ItemName == nil:
+		return "a profile"
+	}
+	what := "profile " + *b.ItemName
+	if b.Fragment != nil {
+		what = "fragment " + *b.ItemName
+		if i := slices.IndexFunc(heads, func(h sourceHead) bool { return h.Id == *b.Fragment }); i >= 0 {
+			what = fragmentWords(heads[i].Cluster == nil, *b.ItemName)
+		}
+	}
+	if b.ItemRevisionNumber != nil {
+		what += sf(", version %d", *b.ItemRevisionNumber)
+	}
+	return what
+}
+
+// changeWords is what happens to the setting, on one line, as the page Changes says it. A row of a fragment or profile
+// names it, with heads from itemHeads.
+func changeWords(b apitypes.ChangeBody, atMachine bool, heads ...sourceHead) string {
 	switch b.Act {
 	case "set":
 		if b.Card != nil && b.Addresses != nil && b.Dhcp != nil {
@@ -351,9 +427,9 @@ func changeWords(b apitypes.ChangeBody, atMachine bool) string {
 	case "leave-out":
 		return "Left out here"
 	case "attach":
-		return "Attaches " + taken
+		return "Attaches " + itemWords(b, heads)
 	case "detach":
-		return "Detaches " + taken
+		return "Detaches " + itemWords(b, heads)
 	}
 	return string(b.Act)
 }
@@ -373,18 +449,25 @@ func cardSets(b apitypes.ChangeBody) []string {
 	return append(sets, "DHCP off")
 }
 
-// rowSetting names what a row changes: a setting of a document, or a network card, which types no one setting.
+// rowSetting names what a row changes: a setting of a document, or a network card, which types no one setting. A row
+// of a fragment or profile changes it whole, and its words name it.
 func rowSetting(b apitypes.ChangeBody) (document, setting string) {
-	if b.Card != nil {
+	switch {
+	case b.Card != nil:
 		return "Network card", *b.Card
+	case isItem(b):
+		return "-", "-"
 	}
 	return configDocument(deref(b.Document)), orDash(deref(b.Pointer))
 }
 
-// rowWords is rowSetting on one line.
+// rowWords is what a row changes on one line; rows of one place are listed in its order.
 func rowWords(b apitypes.ChangeBody) string {
-	if b.Card != nil {
+	switch {
+	case b.Card != nil:
 		return "Network card " + *b.Card
+	case isItem(b):
+		return deref(b.ItemName)
 	}
 	return settingWords(deref(b.Document), deref(b.Pointer))
 }
@@ -449,7 +532,7 @@ func (e *env) changesCmd(args []string) error {
 }
 
 // changesTable prints the changes that wait, the wider places first.
-func (e *env) changesTable(c *client.Client, cluster string, rows []apitypes.ChangeBody, names map[string]string) error {
+func (e *env) changesTable(c *client.Client, cluster string, rows []apitypes.ChangeBody, names map[string]string, heads []sourceHead) error {
 	if len(rows) == 0 {
 		return tf(e.out, "No change waits in this cluster.\nWhat you change in a draft is not listed here.\n")
 	}
@@ -476,7 +559,7 @@ func (e *env) changesTable(c *client.Client, cluster string, rows []apitypes.Cha
 	for _, r := range rows {
 		document, setting := rowSetting(r)
 		tf(w, "%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\n", r.Id, r.Revision, placeTitle(r, name(r.Machine)),
-			document, setting, changeWords(r, r.Machine != nil), e.who(r.Author), r.At.Format(time.RFC3339))
+			document, setting, changeWords(r, r.Machine != nil, heads...), e.who(r.Author), r.At.Format(time.RFC3339))
 	}
 	if err := flush(); err != nil {
 		return err
@@ -563,7 +646,7 @@ func (e *env) changesUndo(args []string) (err error) {
 		}
 		return withLines(err, []string{
 			sf("Nothing was undone: %s changed %s at %s.", e.who(row.Author), namedLabel(c, cluster, *row), row.At.Format(time.RFC3339)),
-			sf("It is now: %s.", changeWords(*row, row.Machine != nil)),
+			sf("It is now: %s.", changeWords(*row, row.Machine != nil, itemHeads(c, *row)...)),
 			"To undo it as it is now: " + undoLine(c, cluster, row.Id, row.Revision)})
 	}
 	return err
@@ -594,18 +677,19 @@ func machineNames(c *client.Client, cluster string) (map[string]string, error) {
 
 // namedLabel is rowLabel with a machine by its name, or by its identifier where the read fails or it has none.
 func namedLabel(c *client.Client, cluster string, b apitypes.ChangeBody) string {
+	heads := itemHeads(c, b)
 	if b.Machine == nil {
-		return rowLabel(b, "")
+		return rowLabel(b, "", heads...)
 	}
 	names, _ := machineNames(c, cluster) // it only words a message
-	return rowLabel(b, cmp.Or(names[*b.Machine], *b.Machine))
+	return rowLabel(b, cmp.Or(names[*b.Machine], *b.Machine), heads...)
 }
 
 // rowLabel names a row: its setting, then its place. machine is what a row at a machine calls it.
-func rowLabel(b apitypes.ChangeBody, machine string) string {
+func rowLabel(b apitypes.ChangeBody, machine string, heads ...sourceHead) string {
 	what := rowWords(b)
 	if b.Pointer == nil && b.Card == nil {
-		what = "the change " + strconv.Quote(changeWords(b, b.Machine != nil))
+		what = "the change " + strconv.Quote(changeWords(b, b.Machine != nil, heads...))
 	}
 	return what + ", " + placeTitle(b, machine)
 }

@@ -81,6 +81,9 @@ func (e *env) changesShow(args []string) error {
 			return unread
 		}
 		show := changesView{e: e, c: c, cluster: cl.Id, rows: rows, names: map[string]string{}}
+		if e.output == "table" {
+			show.heads = itemHeads(c, rows...)
+		}
 		for _, m := range machines {
 			show.names[m.Id] = m.Id
 			if m.Name != nil && *m.Name != "" {
@@ -96,7 +99,7 @@ func (e *env) changesShow(args []string) error {
 			return show.structured(items, reach, one != "", srv.ApiRevision)
 		}
 		if unread != nil && compares {
-			if err := e.changesTable(c, cl.Id, rows, show.names); err != nil {
+			if err := e.changesTable(c, cl.Id, rows, show.names, show.heads); err != nil {
 				return err
 			}
 			if err := tf(e.out, "\nThe machines could not be read, so none is compared.\n"); err != nil {
@@ -114,6 +117,7 @@ type changesView struct {
 	cluster string
 	rows    []apitypes.ChangeBody
 	names   map[string]string // by machine
+	heads   []sourceHead      // that word the rows of fragments
 }
 
 func (v changesView) name(machine string) string { return cmp.Or(v.names[machine], machine) }
@@ -206,7 +210,7 @@ func (v changesView) structured(items []json.RawMessage, reach []string, one boo
 
 func (v changesView) table(reach []string, one bool, revision int) error {
 	out := v.e.out
-	if err := v.e.changesTable(v.c, v.cluster, v.rows, v.names); err != nil {
+	if err := v.e.changesTable(v.c, v.cluster, v.rows, v.names, v.heads); err != nil {
 		return err
 	}
 	if revision < comparisonRevision {
@@ -382,7 +386,7 @@ func (v changesView) detail(a apitypes.Comparison) error {
 			at = append(at, settingWords(s.Document, s.Pointer))
 		}
 		if b.Kind == "does-not-fit" && named != nil {
-			label := rowLabel(*named, v.name(deref(named.Machine)))
+			label := rowLabel(*named, v.name(deref(named.Machine)), v.heads...)
 			t.say("Cannot be saved: %s: %s.", blockedWords(b.Kind), label)
 			if !strings.HasSuffix(b.Message, noReason) {
 				t.say("%s", b.Message)

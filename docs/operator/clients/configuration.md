@@ -237,6 +237,46 @@ Undone: v1alpha1 /machine/nodeLabels/rack, Workers.
   configuration of that place says nothing at the setting, also where the change that waits there
   sets it. To take that change away, use `changes undo`.
 
+## Attach or detach a fragment on the command line
+
+You need the role `author`. A fragment is a piece of configuration with a name: one of the shared
+library, or one of the cluster's own. This writes a change that waits: at the workers, the library
+fragment `base`.
+
+```bash
+bronzewardctl config attach <cluster> base --place worker
+```
+
+```text
+Attaches library fragment base, version 3, at the workers.
+Every other version of base goes from each of these machines, wherever it stood.
+It waits; no machine gets it yet.
+Undo it: bronzewardctl --context <context> changes undo <cluster ID> <change> --base <revision>
+See what one machine would get: bronzewardctl --context <context> changes show <cluster ID> --machine <machine>
+```
+
+This takes it away again from the workers:
+
+```bash
+bronzewardctl config detach <cluster> base --place worker --base <revision>
+```
+
+```text
+Detaches library fragment base at the workers.
+A version that a profile brings stays.
+It waits; no machine gets it yet.
+Undo it: bronzewardctl --context <context> changes undo <cluster ID> <change> --base <revision>
+See what one machine would get: bronzewardctl --context <context> changes show <cluster ID> --machine <machine>
+```
+
+- The place is `--place all`, `--place controlplane`, `--place worker` or `--machine <machine>`.
+- Where the cluster and the library both have the name, say which one you mean: `--from cluster` or
+  `--from library`.
+- `config attach` takes the version that the fragment holds now. `--version <n>` takes an older
+  version of a library fragment, by the number that `fragment history` lists.
+- Where a change waits for the fragment at the place already, the command is refused unless
+  `--base` names that change's revision. The refusal says how to go on.
+
 ## Add a setting
 
 Use this for a setting that the page does not show yet.

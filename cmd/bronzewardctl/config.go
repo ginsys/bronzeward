@@ -36,8 +36,11 @@ func (e *env) configCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	if v == "show" {
+	switch v {
+	case "show":
 		return e.configShow(rest)
+	case "attach", "detach":
+		return e.configItem(v, rest)
 	}
 	return e.configWrite(v, rest)
 }
