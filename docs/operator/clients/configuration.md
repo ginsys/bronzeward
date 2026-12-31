@@ -390,8 +390,14 @@ On the page:
   stops nothing. The machine's line counts the warnings, and `changes show --machine <machine>`
   prints them. You get a warning where:
   - two default gateways have the same priority, so that only one is used;
-  - a list of hard eviction limits switches other limits off.
-- A warning can also be so today already; compare it with the machine's settings.
+  - a list of hard eviction limits switches other limits off;
+  - the changes take an address from the machine: no network card that leads out gets one of its
+    own from the settings, or Talos asks for one only on cards that the settings do not name.
+- A warning about gateways or eviction limits can also be so today already; compare it with the
+  machine's settings.
+- The address warning reads the settings only: not router advertisements, kernel arguments or the
+  platform. It can also miss a case, and it stays silent where the settings name no card and Talos
+  asks for an address itself, so no warning is no proof that the machine stays reachable.
 - "Not compared for you" means that you may not read the machine's own settings. The page names the
   settings that the changes touch, without values.
 - "No waiting change reaches it." means that the changes are for other places. A change at the

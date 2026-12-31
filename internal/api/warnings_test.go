@@ -12,6 +12,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/validation"
 	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 
+	"github.com/ginsys/bronzeward/internal/compile"
 	"github.com/ginsys/bronzeward/internal/ingest"
 	"github.com/ginsys/bronzeward/internal/places"
 	"github.com/ginsys/bronzeward/internal/provider"
@@ -128,6 +129,131 @@ func TestComparisonWarnsOfAChange(t *testing.T) {
 	_, b := comparedUnit(t, storedShape{extra: stored}, row)
 	if got := warned(b); !slices.Equal(got, []string{twoGatewaysSaid}) {
 		t.Fatalf("%q %v", got, b.Blocked)
+	}
+}
+
+const (
+	noAddressSaid = "no-address: No card that leads out of the machine gets an address of its own from these settings. " +
+		"If the machine gets none in another way, it leaves the network."
+	namedOnlySaid = "no-address: No card that leads out of the machine gets an address of its own from these settings. " +
+		"Talos asks for one by itself only on cards that the settings do not name."
+)
+
+// warnedBetween is the warnings where today's texts give today and the changed ones would.
+func warnedBetween(t *testing.T, today, would string) []string {
+	t.Helper()
+	base := shapeBase(t, "v1.14", machine.TypeWorker)
+	composed := func(extra string) compile.Composed {
+		var p compile.Preview
+		c, err := p.Compose([]compile.Part{{Text: storedAs(t, base)}, {Text: storedAs(t, extra)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	after := composed(would)
+	decided, err := places.Decide(places.Machine{Name: "m", Role: "worker"}, nil, []places.Text{{Body: after.Text, Keys: after.Keys}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b comparisonBody
+	b.warn(composed(today), decided.Lift())
+	return warned(b)
+}
+
+// Each step down between the three levels of an address warns, and nothing else does.
+func TestComparisonWarnsOfNoAddress(t *testing.T) {
+	const (
+		asks    = "version: v1alpha1\nmachine: {}\n" // level 2: Talos asks on every card
+		written = "addresses: [{address: 192.0.2.10/24}]\n"
+	)
+	addressed, bare := link("eth0", written), link("eth0", "mtu: 1400\n") // levels 2 and 0
+	named := cards("{interface: eth0, mtu: 1400}")                        // level 1
+	for name, c := range map[string]struct {
+		today, would string
+		want         []string
+	}{
+		"2 to 0":                           {addressed, bare, []string{noAddressSaid}},
+		"2 to 1":                           {asks, named, []string{namedOnlySaid}},
+		"1 to 0":                           {named, bare, []string{noAddressSaid}},
+		"1 to 1":                           {named, cards("{interface: eth1, mtu: 1400}"), nil},
+		"0 to 0":                           {bare, bare, nil},
+		"0 to 2":                           {bare, addressed, nil},
+		"a WireGuard address stays":        {addressed, bare + "---\n" + yamlDoc("WireguardConfig", "name: wg0\n"+written), []string{noAddressSaid}},
+		"a WireGuard entry takes no DHCP":  {asks, cards("{interface: wg0, wireguard: {listenPort: 51820}, addresses: [192.0.2.10/24]}"), nil},
+		"the address is deleted":           {addressed, addressed + "---\n" + link("eth0", "$patch: delete\n") + "---\n" + bare, []string{noAddressSaid}},
+		"ignored and listed, then no card": {cards("{interface: eth0, ignore: true}"), bare, []string{noAddressSaid}},
+	} {
+		if got := warnedBetween(t, c.today, c.would); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}
+
+// The level of each way that Talos gives a card an address or takes it away. An address from a router
+// advertisement or from the platform stands in no text.
+func TestAddressLevel(t *testing.T) {
+	const written = "addresses: [{address: 192.0.2.10/24}]\n"
+	// The entries of the old list, beside a document that stops the default DHCP.
+	listed := func(entries ...string) string { return cards(entries...) + "---\n" + link("eth9", "mtu: 1400\n") }
+	docs := func(d ...string) string { return strings.Join(d, "---\n") }
+	const ignore = "{interface: eth0, ignore: true}"
+	bare := link("eth0", "mtu: 1400\n")
+	down := link("eth0", "up: false\n"+written)
+	vip := yamlDoc("Layer2VIPConfig", "name: 192.0.2.5\nlink: eth0\n")
+	alias := yamlDoc("LinkAliasConfig", "name: net0\nselector: {match: \"true\"}\n")
+	bond := yamlDoc("BondConfig", "name: bond0\nlinks: [eth0]\nbondMode: active-backup\n")
+	vlan := yamlDoc("VLANConfig", "name: eth0.5\nvlanID: 5\nparent: eth0\n"+written)
+	dummy := yamlDoc("DummyLinkConfig", "name: dummy0\n")
+	dhcp := func(name string) string { return yamlDoc("DHCPv4Config", "name: "+name+"\n") }
+	for name, c := range map[string]struct {
+		text string
+		want int
+	}{
+		"1: no settings of cards":              {"version: v1alpha1\nmachine: {}\n", 2},
+		"2: a bare document":                   {bare, 0},
+		"2: a WireGuard document":              {yamlDoc("WireguardConfig", "name: wg0\n"+written), 0},
+		"3: an entry that names a card":        {cards("{interface: eth0, mtu: 1400}"), 1},
+		"4: an address of a document":          {link("eth0", written), 2},
+		"4: on a card that the old list skips": {cards(ignore) + "---\n" + link("eth0", written), 2},
+		"5: the card is down":                  {down, 0},
+		"5: down, with DHCP":                   {docs(link("eth0", "up: false\n"), dhcp("eth0")), 0},
+		"5: down, in the old list too":         {cards("{interface: eth0, addresses: [192.0.2.10/24]}") + "---\n" + link("eth0", "up: false\n"), 0},
+		"5: down, with a link alias":           {docs(down, alias), 2},
+		"6: an address of the old list":        {listed("{interface: eth0, addresses: [192.0.2.10/24]}"), 2},
+		"6: of a VLAN of it":                   {listed("{interface: eth0, vlans: [{vlanId: 5, addresses: [192.0.2.10/24]}]}"), 2},
+		"7: an ignored entry":                  {cards("{interface: eth0, ignore: true, addresses: [192.0.2.10/24]}"), 1},
+		"7: an ignored entry, documents":       {listed("{interface: eth0, ignore: true, addresses: [192.0.2.10/24]}"), 0},
+		"7: DHCP after it, not followed":       {listed(ignore, "{interface: eth0, dhcp: true}"), 2},
+		"8: DHCP of the old list":              {listed("{interface: eth0, dhcp: true}"), 2},
+		"8: DHCP of a VLAN":                    {listed("{interface: eth0, vlans: [{vlanId: 5, dhcp: true}]}"), 2},
+		"8: DHCP of neither family":            {listed("{interface: eth0, dhcp: true, dhcpOptions: {ipv4: false, ipv6: false}}"), 0},
+		"9: a DHCP document":                   {dhcp("eth0"), 2},
+		"9: on a card that the old list skips": {cards(ignore) + "---\n" + dhcp("eth0"), 2},
+		"10: a VLAN on a card that is down":    {docs(link("eth0", "up: false\n"), vlan), 2},
+		"11: a member of a bond":               {docs(link("eth0", written), bond), 2},
+		"12: a virtual address":                {docs(bare, vip), 0},
+		"12: one of the old list":              {cards("{interface: eth0, vip: {ip: 192.0.2.5}}"), 1},
+		"13: lo":                               {link("lo", written), 0},
+		"13: a dummy document":                 {yamlDoc("DummyLinkConfig", "name: dummy0\n"+written), 0},
+		"13: DHCP on lo":                       {dhcp("lo"), 0},
+		"13: DHCP on a dummy card":             {docs(dummy, dhcp("dummy0")), 0},
+		"13: a dummy of the old list":          {listed("{interface: dummy0, dummy: true, addresses: [192.0.2.10/24]}"), 0},
+		"13: DHCP on such a card":              {cards("{interface: dummy0, dummy: true}") + "---\n" + dhcp("dummy0"), 0},
+		"13: only a dummy in the old list":     {cards("{interface: dummy0, dummy: true}"), 2},
+		"13: only lo in the old list":          {cards("{interface: lo, addresses: [192.0.2.10/24]}"), 2},
+		"13: an ignored entry that says dummy": {cards("{interface: eth1, ignore: true, dummy: true}") + "---\n" + dhcp("eth1"), 2},
+		"14: a selector":                       {listed("{deviceSelector: {busPath: \"0*\"}, addresses: [192.0.2.10/24]}"), 2},
+		"16: a BGP instance":                   {docs(bare, yamlDoc("BGPInstanceConfig", "name: main\n")), 2},
+		"18: a kernel argument, not read":      {"version: v1alpha1\nmachine: {install: {extraKernelArgs: [ip=dhcp]}}\n---\n" + bare, 0},
+	} {
+		cfg, err := configloader.NewFromBytes([]byte(c.text))
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		if got := addressLevel(cfg); got != c.want {
+			t.Errorf("%s: level %d, not %d", name, got, c.want)
+		}
 	}
 }
 

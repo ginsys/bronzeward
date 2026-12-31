@@ -600,7 +600,7 @@ func TestChangesShowMachine(t *testing.T) {
 		`"stored":{"decidedBy":"place","value":"110","from":` + side("all", "110", "") + `},` +
 		`"would":{"decidedBy":"place","value":"120","from":` + side("worker", "120", `,"waiting":true`) + `,"beats":[` + side("all", "110", "") + `]}}],` +
 		`"blocked":[{"kind":"does-not-fit","message":"why it does not fit","change":"chg_a"}],` +
-		`"warnings":[{"kind":"eviction-limits","message":"A limit is off."}]`
+		`"warnings":[{"kind":"eviction-limits","message":"A limit is off."},{"kind":"no-address","message":"No card that leads out of the machine gets an address of its own from these settings. If the machine gets none in another way, it leaves the network."}]`
 	a := changesAnswers(setRow)
 	a["GET "+comparePath] = answered("mch_w", `"worker"`, settings, "chg_a:7:true")
 	changesServer(t, 62, a, "")
@@ -610,7 +610,8 @@ func TestChangesShowMachine(t *testing.T) {
 		"Cannot be saved: a change does not fit what the cluster holds now: v1alpha1 /machine/kubelet/maxPods, Workers.",
 		"why it does not fit", "To undo it: bronzewardctl", "Today: 110 (all machines, fragment f)",
 		"With the changes: 120 (a change that waits at Workers)", "beats 110 of all machines, fragment f",
-		"Warning: A limit is off."} {
+		"Warning: A limit is off.",
+		"Warning: No card that leads out of the machine gets an address of its own from these settings. If the machine gets none in another way, it leaves the network."} {
 		wantIn(t, out, squashed(w))
 	}
 	if strings.Contains(out, "cp-1") || strings.Contains(out, "list above") {
