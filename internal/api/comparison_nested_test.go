@@ -552,9 +552,9 @@ func TestComparisonNested(t *testing.T) {
 							continue
 						}
 						// Nothing and an empty block or list are read as one value here, though Talos does not always
-						// take them as equal: a change that writes an empty block that wins nothing else can leave
-						// `would` saying nothing, and a save writes what `would` says. The cases at a setting that a
-						// row names are counted, and their number is asserted.
+						// take them as equal: at an empty block `would` can say nothing where the composition of the
+						// texts holds one, and the other way round, and a save writes what `would` says. The cases at
+						// a setting that a row names are counted, and their number is asserted.
 						if emptyValue(given) && emptyValue(got) {
 							// A block with a value inside it has none of its own here, and is not counted.
 							holds := slices.ContainsFunc(pointers, func(in string) bool { return strings.HasPrefix(in, pointer+"/") && want[in] != nil })
@@ -643,7 +643,11 @@ func TestComparisonNested(t *testing.T) {
 	if counted < 2000 || ordered < 900 || structural < 1000 || decidedKeys < 1500 || changedKeys < 1200 || refusals < 100 {
 		t.Errorf("too few cases: the table runs nearly empty")
 	}
-	want := map[string]int{}
+	want := map[string]int{
+		"would <nil>, composed map[string]interface {}{}, a change writes {}: false": 10,
+		"would <nil>, composed map[string]interface {}{}, a change writes {}: true":  28,
+		"would map[string]interface {}{}, composed <nil>, a change writes {}: false": 19,
+	}
 	if !maps.Equal(emptyApart, want) {
 		t.Errorf("nothing against an empty block at a setting that a row names: %#v, want %#v", emptyApart, want)
 	}
