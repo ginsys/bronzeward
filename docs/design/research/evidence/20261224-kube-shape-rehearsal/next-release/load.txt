@@ -18,6 +18,11 @@ not answered 200 or 201:
   10:41:31.4 draft-read ConnectionRefusedError
   10:41:32.4 draft-read ConnectionRefusedError
   10:41:33.4 draft-read ConnectionRefusedError
+ready replicas/replicas, each change:
+  10:41:05.5 1/1
+  10:41:21.1 0/0
+  10:41:31.4 0/1
+  10:41:34.5 1/1
 
 ## A: the update
 window 10:38:42.0 to 10:41:01.1 UTC
@@ -29,6 +34,10 @@ ready replicas/replicas, one sample a second: {'1/1': 128, '1/2': 4}
 not answered 200 or 201:
   10:38:42.0 control-no-token 401
   10:39:59.0 write RemoteDisconnected
+ready replicas/replicas, each change:
+  10:38:42.0 1/1
+  10:39:45.3 1/2
+  10:39:49.5 1/1
 
 ## C: back to v0.1.0-alpha.2
 window 10:42:30.1 to 10:55:57.2 UTC
@@ -40,6 +49,10 @@ ready replicas/replicas, one sample a second: {'1/1': 748, '1/2': 3}
 not answered 200 or 201:
   10:42:30.1 control-no-token 401
   10:43:46.2 write RemoteDisconnected
+ready replicas/replicas, each change:
+  10:42:30.2 1/1
+  10:43:32.4 1/2
+  10:43:35.5 1/1
 
 ## C: forward again (its saves were all refused, 409: see the record)
 window 10:56:59.3 to 10:58:49.7 UTC
@@ -54,16 +67,14 @@ not answered 200 or 201:
   10:56:59.3 write-body {"detail":"baseRevision must name the revision the head holds now, and be absent where it holds none: read it, then write from what it holds","draft":"drf_tssk2egix72hllmkkk3h7enlra","head":"frg_pptp7oguxtwsmlkx7md7o54vky","ingestion":"ing_cqyq4hmdqugya3ttgkcgrpwo7q","instance":"req_aa7sz2hru4sw3xno
   10:57:00.3 write 409
   10:57:01.3 write 409
-  10:57:02.3 write 409
-  10:57:03.3 write 409
-  10:57:04.4 write 409
-  10:57:05.3 write 409
-  10:57:06.3 write 409
-  10:57:07.3 write 409
-  10:57:08.3 write 409
-  ... 100 more
+  10:58:15.8 draft-read RemoteDisconnected
+  and 106 more saves answered 409
+ready replicas/replicas, each change:
+  10:56:59.3 1/1
+  10:58:02.0 1/2
+  10:58:05.5 1/1
 
-## B: the check Job
+## B: both runs of the check Job
 window 11:04:15.3 to 11:05:14.4 UTC
 control-no-token: 1 requests, 1 failed {'401': 1}, longest time between two successes 0.0 s, slowest 0.0 s
 read: 296 requests, 0 failed {}, longest time between two successes 0.2 s, slowest 0.0 s
@@ -72,6 +83,8 @@ draft-read: 0 requests, 0 failed {}, longest time between two successes 0.0 s, s
 ready replicas/replicas, one sample a second: {'1/1': 57}
 not answered 200 or 201:
   11:04:15.3 control-no-token 401
+ready replicas/replicas, each change:
+  11:04:15.4 1/1
 
 ## D: the update, two database pods
 window 11:10:05.8 to 11:12:23.8 UTC
@@ -83,6 +96,10 @@ ready replicas/replicas, one sample a second: {'1/1': 129, '1/2': 3}
 not answered 200 or 201:
   11:10:05.8 control-no-token 401
   11:11:21.9 write RemoteDisconnected
+ready replicas/replicas, each change:
+  11:10:05.9 1/1
+  11:11:09.1 1/2
+  11:11:12.3 1/1
 
 ## D: a planned switchover
 window 11:12:42.0 to 11:14:08.7 UTC
@@ -105,3 +122,5 @@ not answered 200 or 201:
   11:13:06.0 draft-read 503
   11:13:07.0 draft-read 503
   11:13:08.0 draft-read 503
+ready replicas/replicas, each change:
+  11:12:42.0 1/1

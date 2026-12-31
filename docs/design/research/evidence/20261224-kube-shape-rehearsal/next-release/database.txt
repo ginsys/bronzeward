@@ -1,17 +1,41 @@
+## the synchronous setting, patched by hand after the installation
+kubectl patch cluster.postgresql.cnpg.io bronzeward-db --field-manager=lab --type merge -p '{"spec":{"postgresql":{"synchronous":{"method":"any","number":1,"dataDurability":"preferred"}}}}'
+cluster.postgresql.cnpg.io/bronzeward-db patched
+
 ## the two instances
 ready instances: 2
 replication: bronzeward-db-2 quorum
 synchronous_standby_names: ANY 1 ("bronzeward-db-2")
 
-## switchover
+## the same setting and standby, read after the last run
+{"dataDurability":"preferred","method":"any","number":1}
+bronzeward-db-2|quorum
+
+## the pods and their node
+NAME                          READY   STATUS    RESTARTS        AGE     IP            NODE               NOMINATED NODE   READINESS GATES
+bronzeward-86c5c77d56-9qtv9   2/2     Running   0               8m34s   10.244.0.48   bw-rehearsal-worker-1   <none>           <none>
+bronzeward-db-1               1/1     Running   1 (6m38s ago)   11m     10.244.0.44   bw-rehearsal-worker-1   <none>           <none>
+bronzeward-db-2               1/1     Running   0               16s     10.244.0.49   bw-rehearsal-worker-1   <none>           <none>
+bronzeward-openbao-0          1/1     Running   0               11m     10.244.0.43   bw-rehearsal-worker-1   <none>           <none>
+
+## switchover: kubectl cnpg promote bronzeward-db bronzeward-db-2
 == 11:13:02 before: primary bronzeward-db-1, server bronzeward-86c5c77d56-9qtv9 restarts 0
 == 11:13:02 switchover to bronzeward-db-2
+Node bronzeward-db-2 in cluster bronzeward-db will be promoted
 == 11:13:23 after: primary bronzeward-db-2, ready instances 2
 == 11:14:08 server bronzeward-86c5c77d56-9qtv9 restarts 0
 
 ## the server's log at the switchover, first 503
 2026/12/31 11:13:04 req_qewjefih7ugk2j7agra3pv6ham GET /api/v1/clusters: 503 dependency-unavailable: authentication could not reach the identity provider or the database; nothing was committed
 2026/12/31 11:13:04 req_bsiqaux6uidnupnf2jokr3hupm PUT /api/v1/drafts/drf_s6kqw5vczyvsjzcxymi7dm4lz4/fragments/load: 503 dependency-unavailable: authentication could not reach the identity provider or the database; nothing was committed
+
+## before the last run: one ordinary apply puts the relay's address in the worker's certificate
+fragment rehearsal-san:
+machine:
+  certSANs:
+    - 10.83.0.1
+Publication succeeded: release rel_wiwqq7m37gfrwvcc3xbkg6kvvq (the relay's address in the worker's certificate, published 2026-12-31 11:15:06 UTC) is now Desired for 2 machines. Nothing has been sent to any machine.
+29        2026-12-31 11:15:08 UTC  operation-state      operation op_bxizzg4paoslhy7hszy3d277da, from verifying, to completed, cause the observation establishes the bound postconditions, decided by bronzeward/1/FK23NTONIWHX4GF4BEKBNHRG4Z
 
 ## primary deleted during an apply
 == 11:19:03 the endpoint stays as it is
@@ -56,9 +80,12 @@ Attempt 1                                att_nazlokvyh3atehwymjunyeo6py at 2026-
 Completed: applied rel_vkfud2aq2n7ptzd2bc5m4k2hta, confirmed by observation obs_3qovljo6rrf3djtbltk3qk5ehu.
 Next  None needed.
 
-## the server's log: the answer it could not record
+## the server's log: the database refuses, the answer it could not record, the database back
+2026/12/31 11:19:10 operation op_zq2pgz6i5dqeddacnieesuryt4: response of attempt att_nazlokvyh3atehwymjunyeo6py not recorded: failed to connect to `user=bronzeward database=bronzeward`: 10.103.192.81:5432 (bronzeward-db-rw.bronzeward.svc): dial error: dial tcp 10.103.192.81:5432: connect: connection refused; retried after 15s
+2026/12/31 11:19:26 req_qdc4hx6celg7pszi3cizzqzedy GET /api/v1/server: authentication unavailable: clock: failed to connect to `user=bronzeward database=bronzeward`: 10.103.192.81:5432 (bronzeward-db-rw.bronzeward.svc): dial error: dial tcp 10.103.192.81:5432: connect: connection refused
 2026/12/31 11:19:10 operation op_zq2pgz6i5dqeddacnieesuryt4: response of attempt att_nazlokvyh3atehwymjunyeo6py not recorded: failed to connect to `user=bronzeward database=bronzeward`: 10.103.192.81:5432 (bronzeward-db-rw.bronzeward.svc): dial error: dial tcp 10.103.192.81:5432: connect: connection refused; retried after 15s
 2026/12/31 11:19:25 operation op_zq2pgz6i5dqeddacnieesuryt4: response of attempt att_nazlokvyh3atehwymjunyeo6py not recorded: failed to connect to `user=bronzeward database=bronzeward`: 10.103.192.81:5432 (bronzeward-db-rw.bronzeward.svc): dial error: dial tcp 10.103.192.81:5432: connect: connection refused; retried after 15s
+2026/12/31 11:19:27 instance registration: it had lapsed; renewed
 
 ## the machine's timeline for this apply
 72        2026-12-31 11:19:05 UTC  plan                 plan pln_wlekozvef7ysxjwedd722dviry, operation apply-config, release rel_vkfud2aq2n7ptzd2bc5m4k2hta, by h-all at https://10.83.0.101:8443 (publisher)
