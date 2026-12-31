@@ -412,7 +412,7 @@ record; it was named `v0.1.0-alpha.3` inside the lab only and is not a release.
 | The update under load, by the guide's [update without a stop](../../operator/deployment/upgrade.md#update-without-a-stop) | passed; one save lost when the old pod went |
 | Back to `v0.1.0-alpha.2` on the new database, then forward again | passed |
 | The [check of stored configurations](../../operator/deployment/upgrade.md#check-the-stored-configurations) as a Job | it named a text that the new version refuses, and passed without it |
-| [Two database pods](#two-database-pods): update, switchover, primary deleted during an apply | passed; about 6 s of refusals at the switchover |
+| [Two database pods](#two-database-pods): update, switchover, primary deleted during an apply | passed; refusals for about 4 s at the switchover |
 
 A program read the list of clusters every 0.2 s on a new connection, saved one fragment every second over a kept
 connection, and sampled the Deployment's ready replicas ([program](evidence/20261224-kube-shape-rehearsal/next-release/programs/load.py),
@@ -428,12 +428,12 @@ node's machine configuration and of the release rows was the same before and aft
 changed its digest.
 
 **One request at each replacement of the pod.** In each of the four replacements under load, one request on the
-connection held open to the old pod got no answer, about 10 s after the new pod was the only one counted, which is
-when the old pod's 10 s wait before stopping ends. In the first run the old pod was seen gone in that second. The
-old server container's log, followed to its end, has no line for the request
-([logs](evidence/20261224-kube-shape-rehearsal/next-release/old-pods.txt)); the web container's was not read. A
-person sees an error and presses again; in the first run that save was not stored. The cause was not examined, and
-no gateway was in front.
+connection held open from before it got no answer, 9.5 to 10.7 s after the sampled count went back to one replica.
+In the first run the old pod was seen gone in that second. The likely reading, not shown, is that the connection
+closes when the old pod's 10 s wait before stopping ends. The old server container's log, followed to its end, has
+no line for the request ([logs](evidence/20261224-kube-shape-rehearsal/next-release/old-pods.txt)); the web
+container's was not read. A person sees an error and presses again; in the first run that save was not stored. No
+gateway was in front.
 
 **The way back.** The version was set to `v0.1.0-alpha.2` again, with no restore. Its `migrate` applied nothing and
 admitted the schema, version 4. It listed clusters, machines, releases and drafts, reviewed a release, made a plan
@@ -463,13 +463,15 @@ set by hand on the CloudNativePG `Cluster`, and still set after the last run. Bo
 ([output](evidence/20261224-kube-shape-rehearsal/next-release/database.txt)).
 
 - **The update under load** again: 690 reads, none failed; 138 saves, one failed.
-- **A planned switchover** (`kubectl cnpg promote`): for about 6 s requests answered `503`, `nothing was committed`:
-  6 reads, 1 save and 4 reads of the draft. 6 s passed between two successful saves. The server was not restarted.
+- **A planned switchover** (`kubectl cnpg promote`): 6 reads, 1 save and 4 reads of the draft answered `503`,
+  `nothing was committed`, over about 4 s. 5.5 s passed between two successful reads and 6 s between two successful
+  saves. The server was not restarted.
 - **The primary force deleted during an apply.** A TCP relay held the node's answer
   ([program](evidence/20261224-kube-shape-rehearsal/next-release/programs/relay.py)); one ordinary apply had first
   added the relay's address to the node's certificate. The answer was let through 2 s after the deletion, while the
-  database refused connections (from 11:19:10 to 11:19:26 in the server's log, UTC). The server could not record the answer, kept it, tried again every 15 s
-  and recorded it 30 s later. The operation ended `completed` with nothing for a person to do, and the node got one
+  database refused connections: the server's log has refusals at 11:19:10 and still at 11:19:26 (UTC), and it renewed
+  its registration at 11:19:27. The server could not record the answer, kept it, tried again every 15 s and recorded
+  it 30 s later. The operation ended `completed` with nothing for a person to do, and the node got one
   apply request. The server's pod stayed; [losing it during a send](#an-apply-whose-pod-is-deleted) ends otherwise.
 
 ## Limits

@@ -74,6 +74,8 @@ bronzeward check-library: 1 refused, 0 not checked: repair them before the updat
 
 ## after the update, reviewing that release
 release review: exit 0, 247 lines
+its first line, the redacted configuration after it not kept:
+Release rel_i7twb46horonjnublrkuiqk3py (a deep setting, published 2026-12-31 11:32:00 UTC), machine mch_g4wkxhzeszibkqbbccllcnitbu, validated: container
 
 ## after the update, planning an apply of it (not run)
 == 11:32:58 plan

@@ -91,8 +91,8 @@ with one replica: 18 page requests about 5 seconds apart, all answered `200`; th
 on the migrated database with no error in its log. That run says nothing about going back.
 On a throwaway cluster, without a gateway, `v0.1.0-alpha.2` was also updated to a build of `main` and taken back
 ([record](../../design/research/20261224-kube-shape-rehearsal.md#the-update-to-the-next-release)). At each of the
-four replacements of the pod under load, one request on a connection held open to the old pod got no answer as
-that pod stopped: where it was a save, read again whether it was stored, and if not, save again.
+four replacements of the pod under load, one request on a connection held open from before it got no answer:
+where it was a save, read again whether it was stored, and if not, save again.
 
 **With the Kubernetes manifests of `v0.1.0-alpha.1`, replacing the pods can fail a few requests** with `503`:
 a gateway still sends to a pod that is stopping. Later manifests let both containers wait 10 seconds before they
