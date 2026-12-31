@@ -204,7 +204,7 @@ description = "Run all cases of the comparison's tables, when internal/places or
 run = "BW_FULL_TABLES=1 go test -count=1 -timeout 45m -run '^TestComparisonNested(Value)?$' -v ./internal/api"
 
 [tasks."go:seam"]
-description ="Vet with the tag fixtureinterrupt, and test the interruption seam and its callers with it"
+description = "Vet with the tag fixtureinterrupt, and test the interruption seam and its callers with it"
 wait_for = ["go:root"]
 run = """
 # The fixture's instance C binary: the interruption seam (internal/seam) and its callers, built with
