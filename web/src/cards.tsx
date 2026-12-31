@@ -72,10 +72,12 @@ function Read({ editing }: { editing: OnMachine }) {
     back.current = false;
     adder.current.focus();
   });
-  if (load.kind !== "ok") {
-    return <>{pending}{load.kind !== "loading" && <p><button type="button" className="outline" onClick={() => setAgain((n) => n + 1)}>Read again</button></p>}</>;
-  }
-  const answer = load.data;
+  // The last answer stays where a later read gives none, so that a form keeps its text.
+  const [had, setHad] = useState<MachineAnswer>();
+  if (load.kind === "ok" && load.data !== had) setHad(load.data);
+  const answer = load.kind === "ok" ? load.data : had;
+  const reread = <p><button type="button" className="outline" onClick={() => setAgain((n) => n + 1)}>Read again</button></p>;
+  if (answer === undefined) return <>{pending}{load.kind !== "loading" && reread}</>;
   const other = answer.otherCards;
   if (other === undefined) return <Status>The server does not give the network cards of this machine.</Status>;
   const waiting = waitingCards(editing);
@@ -86,6 +88,12 @@ function Read({ editing }: { editing: OnMachine }) {
   const role = roleWords([answer.machine.role ?? ""]);
   return (
     <>
+      {load.kind !== "ok" && load.kind !== "loading" && (
+        <>
+          <Status role="alert">The network cards could not be read again. What stands here was read before.</Status>
+          {reread}
+        </>
+      )}
       {names.length === 0 && <p>No text names a card.</p>}
       <ul>
         {names.map((name) => (
