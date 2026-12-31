@@ -84,14 +84,16 @@ func (e *env) versionShow(args []string) error {
 		}
 		return path + "/" + url.PathEscape(release), nil
 	}
+	var cx *client.Context // of the session, for the command that a line names
 	return showThenAt(e, at, func(c *client.Client, r *client.Response, v *apitypes.VersionDetailBody) (err error) {
+		cx = c.Context
 		e.preload(c, v.PublishedBy.Principal)
 		for i := range v.Machines {
 			v.Machines[i].Document = nil
 		}
 		r.Body, err = json.Marshal(v)
 		return err
-	}, e.versionTable)
+	}, func(w *tabwriter.Writer, v *apitypes.VersionDetailBody) { e.versionTable(w, v, cx) })
 }
 
 // releaseOfVersion reads the version list, newest first, until it holds the version of number.
@@ -119,7 +121,7 @@ func releaseOfVersion(c *client.Client, path string, number int) (string, error)
 	}
 }
 
-func (e *env) versionTable(w *tabwriter.Writer, v *apitypes.VersionDetailBody) {
+func (e *env) versionTable(w *tabwriter.Writer, v *apitypes.VersionDetailBody, cx *client.Context) {
 	tf(w, "Version %d\t%s\n", v.Number, v.Release)
 	tf(w, "Published\t%s by %s (%s), %s\n\n", when(v.PublishedAt), e.who(v.PublishedBy.Principal), v.PublishedBy.Role, v.MadeBy)
 	names := map[string]string{}
@@ -159,7 +161,7 @@ func (e *env) versionTable(w *tabwriter.Writer, v *apitypes.VersionDetailBody) {
 		tf(w, "  Of its own\t%s\n", cmp.Or(strings.Join(attached, ", "), "nothing"))
 		switch string(m.OwnText) {
 		case "read":
-			tf(w, "  Own text\tyou may read it: bronzewardctl import-base document %s\n", or(m.ImportBase, ""))
+			tf(w, "  Own text\tyou may read it: %s\n", cx.Command("import-base document "+client.ShellWord(or(m.ImportBase, ""))))
 		case "hidden":
 			tf(w, "  Own text\ta warden hid the stored copy\n")
 		default:
