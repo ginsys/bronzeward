@@ -203,7 +203,11 @@ describe("the network cards of one machine (#1731)", () => {
     await press(cluster, "cp-1");
     await $("main .cards").$("button=Show network cards").click();
     const cards = $("main .cards");
-    await expect(cards).toHaveText(expect.stringContaining("192.0.2.10/24 · IPv4 gateway 192.0.2.1 · no IPv6 gateway · DHCPv4 off"), { wait: 30_000 });
+    await expect(cards).toHaveText(expect.stringContaining("192.0.2.10/24"), { wait: 30_000 });
+    await expect($("main .cards").$("li.card*=eth0")).toHaveText(expect.stringContaining("192.0.2.10/24 · IPv4 gateway 192.0.2.1 · no IPv6 gateway · DHCPv4 off"));
+    await expect($("main .cards").$("li.card*=eth1")).toHaveText(expect.stringContaining("no fixed address · no IPv4 gateway · no IPv6 gateway · DHCPv4 on"));
+    await expect($("main .cards").$("li.card*=management-uplink-rack-seven")).toHaveText(expect.stringContaining("192.0.2.40/24, 192.0.2.41/24, 2001:db8::40/64 · no IPv4 gateway · no IPv6 gateway · DHCPv4 off"));
+    await expect($("main .cards").$("li.card*=eth5")).toHaveText(expect.stringContaining("192.0.2.66/26 · DHCPv4 off"));
     await expect(cards).toHaveText(expect.stringContaining("Set by: one machine, fragment links"));
     await expect(cards).toHaveText(expect.stringContaining("A fragment gives this card more than plain addresses and a plain gateway, so the card cannot be changed here yet. Change it in that fragment."));
     let seen = await measure();
@@ -238,7 +242,8 @@ describe("the network cards of one machine (#1731)", () => {
 
     await $("main").$("a*=Changes (1 waits)").click();
     await expect($("main tbody")).toHaveText(expect.stringContaining("eth1"), { wait: 30_000 });
-    await expect($("main .comparisons")).toHaveText(expect.stringContaining("Warning:"), { wait: 60_000 });
+    // eth1 was given a second default gateway, and the comparison says that one.
+    await expect($("main .comparisons")).toHaveText(expect.stringContaining("Two cards have a default gateway of the same priority (IPv4): eth0 and eth1."), { wait: 60_000 });
     await $("main tbody").$("button=Undo").click();
     await expect($("main")).toHaveText(expect.stringContaining("No change waits in this cluster."), { wait: 30_000 });
   });

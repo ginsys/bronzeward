@@ -12,7 +12,7 @@ import { Happens, staleUndo, UndoSaid, undoSpec } from "./changes.tsx";
 import { type MachineAnswer, type MachineRow, machineRows, type Said, settingName } from "./configuration-rows.ts";
 import { roleWords, shown, Source } from "./configuration.tsx";
 import { startsNew, useSend, useUnsaved, useWrites, NO_ASSIST } from "./forms.tsx";
-import { useItem, usePending } from "./list.tsx";
+import { useItem, usePending, useReads } from "./list.tsx";
 import { Who } from "./principals.tsx";
 import { CARD_KINDS } from "./setting-list.ts";
 import { focusLost, useServerRevision } from "./shell.tsx";
@@ -63,10 +63,13 @@ export function Cards() {
 // The read costs the server more, so it is asked only once a person opens the cards.
 function Read({ editing }: { editing: OnMachine }) {
   const [again, setAgain] = useState(0);
-  // Which read was answered last, so that nothing is written from an answer older than the latest write or Undo.
-  const wanted = again + editing.written;
-  const [got, setGot] = useState<{ read: number; answered: boolean }>();
-  const load = useItem<MachineAnswer>(`/clusters/${encodeURIComponent(editing.cluster)}/configuration?machine=${encodeURIComponent(editing.target.machine)}&cards=true`, undefined, wanted,
+  const n = again + editing.written;
+  const page = useReads();
+  // Which read was answered last, so that nothing is written from an answer older than the latest write, Undo, reconnect
+  // or view change. The list of changes holds a press by itself while it is read.
+  const wanted = JSON.stringify([n, page.again, page.view]);
+  const [got, setGot] = useState<{ read: string; answered: boolean }>();
+  const load = useItem<MachineAnswer>(`/clusters/${encodeURIComponent(editing.cluster)}/configuration?machine=${encodeURIComponent(editing.target.machine)}&cards=true`, undefined, n,
     (answered) => setGot({ read: wanted, answered }));
   const current = got?.read === wanted && got.answered;
   const failed = got?.read === wanted && !got.answered;
