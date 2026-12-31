@@ -285,23 +285,42 @@ func rowOfName(ctx context.Context, tx *sql.Tx, cluster, place, machine string, 
 
 // comesWithProfile refuses a version of a fragment where a profile brings another one of its name to
 // one of the machines: a stored one that no waiting row replaces or detaches, or one that waits to be
-// attached.
+// attached. A row that the write would no longer take counts as the comparison counts it: it brings
+// and replaces nothing, and a detach of its name beside it is not applied.
 func comesWithProfile(ctx context.Context, tx *sql.Tx, r *snapshotReader, machines []snapshotMachine, roles map[string]string,
 	name, revision string) error {
 	type waiting struct {
-		place, machine, act, revision, name string
-		shared                              bool
+		place, machine, act, revision, head string
+		item                                itemHead
+		fits                                bool
 	}
 	var rows []waiting
-	if err := r.query(`SELECT w.place, coalesce(w.machine, ''), w.act, coalesce(w.item_revision, ''), h.name, h.cluster IS NULL
+	// Ordered by name, so that the refusal names the same profile whichever row was written first.
+	if err := r.query(`SELECT w.place, coalesce(w.machine, ''), w.act, coalesce(w.item_revision, ''), h.id
 		FROM waiting_change w JOIN profile h ON h.id = w.profile
-		WHERE w.cluster = $1 AND (h.cluster IS NULL OR h.cluster = $1) ORDER BY w.revision`, func(row *sql.Rows) error {
+		WHERE w.cluster = $1 AND (h.cluster IS NULL OR h.cluster = $1) ORDER BY h.name, w.place, w.machine`, func(row *sql.Rows) error {
 		var w waiting
-		err := row.Scan(&w.place, &w.machine, &w.act, &w.revision, &w.name, &w.shared)
+		err := row.Scan(&w.place, &w.machine, &w.act, &w.revision, &w.head)
 		rows = append(rows, w)
 		return err
 	}, r.j.cluster); err != nil {
 		return err
+	}
+	for i, w := range rows {
+		h, err := readItemHead(ctx, tx, r.j.cluster, "profile", w.head)
+		if err != nil {
+			return err
+		}
+		rows[i].item = h
+		if w.act != "attach" {
+			continue
+		}
+		var no *refusal
+		err = h.takes(ctx, tx, w.revision)
+		if err != nil && !errors.As(err, &no) {
+			return err
+		}
+		rows[i].fits = err == nil
 	}
 	sel, _, err := r.loadSelections(machines)
 	if err != nil {
@@ -310,15 +329,23 @@ func comesWithProfile(ctx context.Context, tx *sql.Tx, r *snapshotReader, machin
 	type route struct{ profile, revision string }
 	var routes []route
 	for _, m := range machines {
+		reach := slices.DeleteFunc(slices.Clone(rows), func(w waiting) bool {
+			return !shareMachine(w.place, w.machine, "machine", m.machine, roles)
+		})
 		not := map[string]bool{} // the stored profiles that the machine would not keep
-		for _, w := range rows {
-			if !shareMachine(w.place, w.machine, "machine", m.machine, roles) {
+		attached := map[string]bool{}
+		for _, w := range reach {
+			if w.act != "attach" {
 				continue
 			}
-			if w.act == "attach" {
-				not[w.name], routes = true, append(routes, route{w.name, w.revision})
-			} else if sel.shared[r.states["profile"][w.name].revision] == w.shared {
-				not[w.name] = true
+			attached[w.item.name] = true
+			if w.fits {
+				not[w.item.name], routes = true, append(routes, route{w.item.name, w.revision})
+			}
+		}
+		for _, w := range reach {
+			if w.act == "detach" && !attached[w.item.name] && sel.shared[r.states["profile"][w.item.name].revision] == w.item.shared {
+				not[w.item.name] = true
 			}
 		}
 		for _, profile := range sel.profiles[m.assignment] {
@@ -513,10 +540,24 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 		w.composed = slices.DeleteFunc(w.composed, func(frv string) bool { return frv == "" })
 		delete(w.gone, "")
 	}
+	// The stored revisions that stay and no longer stand where they stood among those that stay: the
+	// row that took the earlier route of one changes what it gives.
+	stays := func(in []string) []string {
+		return slices.DeleteFunc(slices.Clone(in), func(frv string) bool {
+			return w.gone[frv] || !slices.Contains(m.fragments, frv) || !slices.Contains(w.composed, frv)
+		})
+	}
+	before, after := stays(m.fragments), stays(w.composed)
+	moved := map[string]bool{}
+	for i := range min(len(before), len(after)) {
+		if before[i] != after[i] {
+			moved[after[i]] = true
+		}
+	}
 	for _, row := range taking {
-		if len(w.gone) > 0 {
+		if len(w.gone)+len(moved) > 0 {
 			m.sel.walk(m.view, m.assignment, func(frv, profile, selected string) {
-				if err == nil && w.gone[frv] && cuts(row, frv, profile, selected) {
+				if err == nil && (w.gone[frv] || moved[frv]) && cuts(row, frv, profile, selected) {
 					err = row.touch(frv, m.sources[frv])
 				}
 			})
@@ -647,7 +688,11 @@ func (w waitingItems) apply(stored []placedText) (texts []placedText, kept, adde
 				texts = append(texts, t)
 				added[at] = true
 			}
-			row.in = append(row.in, at)
+			texts[at].profile = cmp.Or(texts[at].profile, t.profile)
+			// A text that stood there already is not the row's: the row is no side of what it gives.
+			if kept[at] || added[at] {
+				row.in = append(row.in, at)
+			}
 		}
 	}
 	return texts, kept, added
@@ -670,10 +715,24 @@ func keysOf(keys []places.Key) []configurationKey {
 	return out
 }
 
-// twoVersions blocks each attach that leaves the machine with two versions of one fragment, once for
-// each name: a profile brings one, or a row at another place that reaches it attaches one.
+// twoVersions blocks each attach that leaves the machine with two versions of one profile, or of one
+// fragment, once for each name: a profile brings one, or a row at another place that reaches it
+// attaches one.
 func (w waitingItems) twoVersions(texts []placedText) (out []comparisonBlocked) {
+	profiles := map[string][]string{} // by name, the revisions that rows attach
 	for _, row := range w.rows {
+		if h := w.heads[row.id]; h.kind == "profile" && len(w.attach[row.id]) > 0 {
+			profiles[h.name] = append(profiles[h.name], row.itemRevision)
+		}
+	}
+	for _, row := range w.rows {
+		h := w.heads[row.id]
+		if len(w.attach[row.id]) > 0 && h.kind == "profile" &&
+			slices.ContainsFunc(profiles[h.name], func(prv string) bool { return prv != row.itemRevision }) {
+			out = append(out, comparisonBlocked{Kind: blockedPlace, Message: "profile " + h.name + ": the machine would have two versions of it.",
+				Settings: keysOf(row.keys), Change: row.id})
+			continue
+		}
 		said := map[string]bool{}
 		for _, t := range w.attach[row.id] {
 			i := slices.IndexFunc(texts, func(o placedText) bool { return !o.Own && o.name == t.name && o.revision != t.revision })
@@ -685,7 +744,11 @@ func (w waitingItems) twoVersions(texts []placedText) (out []comparisonBlocked) 
 			if p := cmp.Or(texts[i].profile, t.profile); p != "" {
 				message += ", one of them from the profile " + p
 			}
-			out = append(out, comparisonBlocked{Kind: blockedPlace, Message: message + ".", Settings: keysOf(row.keys), Change: row.id})
+			settings := row.keys
+			if h.kind == "profile" { // the others of the profile have no part in this
+				settings = namesOf(t)
+			}
+			out = append(out, comparisonBlocked{Kind: blockedPlace, Message: message + ".", Settings: keysOf(settings), Change: row.id})
 		}
 	}
 	return out

@@ -3309,20 +3309,20 @@ taking out (§3.1.3) or a publication of the name waits for them, or they wait
 for it and judge the head it left. The library's two routes take no lock of a
 cluster or a machine, so neither order can deadlock. An `attach` of a profile
 holds the profile's head and not the heads of the fragments that it pins: a save
-of one can follow the write, and the comparison then says that the row does not
-fit.
+of a fragment of the cluster's own can follow the write, and the comparison then
+says that the row does not fit.
 
 | Answer | When | The page says |
 | --- | --- | --- |
 | `403 forbidden` | no `author` on the cluster | the roles that would do (§9.4) |
 | `404 not-found` | no such cluster or machine; a fragment or profile that is neither this cluster's nor in the library, also where another cluster has it; a `revision` that is not that item's | not found |
 | `403 forbidden`, `rule: own-text` | `set`, `unset` or `leave-out` at a machine by a caller who does not pass. One fixed answer, given before anything looks at a text | "You may not read this machine's own settings, so you cannot type here." |
-| `422 validation-failed`, `rule: revision-not-current` | `attach` of a fragment or profile of the cluster's own at another revision than the head holds, a removed head included; `attach` of a profile of the cluster's own that pins a fragment of the cluster's own at another revision than that fragment's head holds, a removed head included, and the detail names the fragment | "Save the profile with the newer version first." |
+| `422 validation-failed`, `rule: revision-not-current` | `attach` of a fragment or profile of the cluster's own at another revision than the head holds, a removed head included; `attach` of a profile of the cluster's own that pins a fragment of the cluster's own at another revision than that fragment's head holds, a removed head included, and the detail names the fragment | For a pin of a profile: "Save the profile with the newer version first." |
 | `422 validation-failed`, `rule: library-removed` or `library-reference`, or with no rule | `attach` of a shared revision that no adoption could take (§3.1.1): a removed name, a secret reference, another layer than its name | |
 | `409 conflict`, `rule: stale-base` | `baseRevision` is not the revision of the row that is there now: the row changed, went or appeared | "NAME changed this at TIME. Read it again." |
 | `409 conflict`, `rule: overlaps` | at one place, a path that holds, or is held by, the path of another row, or a card and a setting of that card | "Undo CHANGE first." |
 | `409 conflict`, `rule: overlaps` | two rows of one fragment name or of one profile name, the cluster's own and the library's counted as one, at places that share a machine. Control planes and workers share none | "Undo CHANGE first." |
-| `409 conflict`, `rule: comes-with-profile` | `attach` of another version of a fragment that a profile brings to a machine of the place, judged with the waiting changes counted in: a stored profile that a waiting change replaces or detaches does not count, and one that waits to be attached does. Two profiles that bring two versions are both taken, and the comparison blocks them. The refusal gives the profile as `profile`, with `id` and `name` | "PROFILE brings it. Attach a newer PROFILE or detach it." |
+| `409 conflict`, `rule: comes-with-profile` | `attach` of another version of a fragment that a profile brings to a machine of the place, judged with the waiting changes counted in: a stored profile that a waiting change replaces or detaches does not count, and one that waits to be attached does. A waiting change that the write would no longer take brings and replaces none, as in the comparison. Two profiles that bring two versions are both taken, and the comparison blocks them. The refusal gives the profile as `profile`, with `id` and `name` | "PROFILE brings it. Attach a newer PROFILE or detach it." |
 | `422 validation-failed`, `rule: role-not-here` | `set`, `unset` or `leave-out` of `machine.type`, or of a block that holds it | "A machine's role is not changed here." |
 | `422 validation-failed`, `rule: secret-not-here` | see [Secrets](#secrets) | "Passwords and keys cannot be typed here yet." |
 | `422 validation-failed`, `rule: text-too-large` or `text-too-deep` | a stored text that counts for the place is over a bound (§3.1.2, API revision 60), and no other of them holds a reference there. The source is not named | "A stored text that counts here is too large or too deeply nested to be read, so this change cannot be checked." |
@@ -3433,9 +3433,10 @@ all.
   typed row wrote says `waiting: true` and names
   no revision; a side of an attached item says `waiting: true` and names its
   fragment and revision.
-- The settings of a row of an item are those of the texts that it attaches and
-  takes away, never of the machine's own text; a row that changes none of them
-  is listed in `changes` only. The attached texts, those of every fragment of an
+- The settings of a row of an item are those of the texts that it attaches,
+  takes away, or moves in the order by taking one of their sources, never of the
+  machine's own text; a row that changes none of them is listed in `changes`
+  only. The attached texts, those of every fragment of an
   attached profile, count towards the 2 MiB below.
 - A row of an item that the write would no longer take stands under `blocked` as
   `does-not-fit` and is not applied. So does a `detach` that reaches the machine
@@ -3446,6 +3447,9 @@ all.
   `blocked` with `kind` `place` and that row as its `change`, once for each row
   and fragment name. The `message` names the fragment, and the profile that
   brings one of the versions where one does.
+- Where rows attach two revisions of one profile that reach one machine, which a
+  role recorded after both were written can bring about, each of them stands
+  there the same way, and the `message` names the profile.
 - Where a refusal of the place rules blocks
   ([which one does](#a-setting-that-todays-order-still-decides)), the setting
   reads `would.decidedBy: undecided` and stands under `blocked`, also where the
