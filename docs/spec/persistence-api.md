@@ -3484,12 +3484,13 @@ On an imported cluster many settings are decided by the order in which today's
 texts are put together, not by their place
 ([compilation §6.4](compilation.md#64-which-text-gives-a-setting)). The
 comparison computes a change there, save in one case. Where at one setting one
-text that reaches the machine, stored or with the changes, gives a value, a list
-included, and another a block or a setting inside one, where today's order
-decides in the stored cluster at, inside or around that setting, and where a
-waiting row stands at, inside or around it, the machine is not compared
-(`todays-order`): `settings` holds only the settings that today's order decides
-and a row meets, each with what is `stored` and the rows, with no `would` and no
+text that reaches the machine, stored or with the changes, gives a value (a
+text, number or boolean, or a list with something in it) and another a block or
+a setting inside one, where today's order decides at, inside or around that
+setting, in the stored texts or in what the changes of items leave of them, and
+where a waiting row stands at, inside or around it, the machine is not compared
+(`todays-order`): `settings` holds only the settings that this order decides and
+a row meets, each with what is `stored` and the rows, with no `would` and no
 `changed`.
 
 | Change | What the machine `would` get |

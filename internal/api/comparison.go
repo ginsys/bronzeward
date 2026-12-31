@@ -574,12 +574,19 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	if done {
 		return err
 	}
-	clash, err := clashes(at, slices.Concat(texts, edited), read.opened(), rows)
+	// Today's order can decide a setting in the stored texts, or only in what the items leave of them.
+	stoodAt, standsAt := read.opened(), base.opened()
+	open := func(k places.Key) bool {
+		_, stood := stoodAt(k)
+		_, stands := standsAt(k)
+		return stood || stands
+	}
+	clash, err := clashes(at, slices.Concat(texts, edited), open, rows)
 	if err != nil {
 		return b.unread(unreadText, unreadableChanges)
 	}
 	if clash {
-		b.ordered(read, stored, rows)
+		b.ordered(stored, rows, open, read, base)
 		return b.unread(unreadTodaysOrder, "")
 	}
 	hidden, err := places.At(texts[0].Text, a.marked[0])
@@ -710,8 +717,8 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 // clashes is whether, at one setting that today's order decides and a row meets, one of texts gives a
 // value and another a block or a setting inside one. A change there can take either, and what the other
 // gives would be lost with it, so such a machine is not compared (persistence-api.md, "A setting that
-// today's order still decides").
-func clashes(at places.Machine, texts []placedText, open func(places.Key) (int, bool), rows []waitingRow) (bool, error) {
+// today's order still decides"). Nothing, a delete and an empty list are no value: many texts hold one.
+func clashes(at places.Machine, texts []placedText, open func(places.Key) bool, rows []waitingRow) (bool, error) {
 	values, blocks := map[places.Key]bool{}, map[places.Key]bool{}
 	for _, t := range texts {
 		alone := t.Text
@@ -728,13 +735,14 @@ func clashes(at places.Machine, texts []placedText, open func(places.Key) (int, 
 			case s.Winner.Deletes():
 			case s.Winner.Node.Kind == yaml.MappingNode:
 				blocks[s.Key] = true
+			case s.Winner.Empty() || s.Winner.Node.Tag == "!!null":
 			default:
 				values[s.Key] = true
 			}
 		}
 	}
 	for k := range values {
-		if _, ok := open(k); ok && blocks[k] && len(touching(rows, k)) > 0 {
+		if blocks[k] && open(k) && len(touching(rows, k)) > 0 {
 			return true, nil
 		}
 	}
@@ -742,18 +750,23 @@ func clashes(at places.Machine, texts []placedText, open func(places.Key) (int, 
 }
 
 // ordered lists, for a machine that is not compared for today's order, the settings that this order
-// decides and a row meets, each with what is stored there and the rows that stand there.
-func (b *comparisonBody) ordered(read readPlaces, stored []configurationSetting, rows []waitingRow) {
-	before, open := map[places.Key]*comparedValue{}, maps.Clone(read.by)
-	openAt := read.opened()
+// decides and a row meets, each with what is stored there and the rows that stand there. reads are
+// the texts that open speaks of.
+func (b *comparisonBody) ordered(stored []configurationSetting, rows []waitingRow, open func(places.Key) bool, reads ...readPlaces) {
+	before, listed := map[places.Key]*comparedValue{}, map[places.Key]bool{}
+	for _, read := range reads {
+		for k := range read.by {
+			listed[k] = true
+		}
+	}
 	for _, s := range stored {
 		k := places.Key(s.configurationKey)
 		before[k] = compared(s)
-		if i, ok := openAt(k); ok {
-			open[k] = i
+		if open(k) {
+			listed[k] = true
 		}
 	}
-	for _, k := range slices.SortedFunc(maps.Keys(open), places.Key.Compare) {
+	for _, k := range slices.SortedFunc(maps.Keys(listed), places.Key.Compare) {
 		if at := touching(rows, k); len(at) > 0 {
 			b.Settings = append(b.Settings, comparisonSetting{configurationKey: configurationKey(k), Stored: before[k], Changes: at})
 		}
