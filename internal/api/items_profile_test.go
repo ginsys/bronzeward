@@ -146,7 +146,7 @@ func TestProfileRefusals(t *testing.T) {
 		}
 	}
 	// A fragment and a profile of one name are two names.
-	e.stored(attach("all", e.item(true, "base", "cluster", labels("base", "f1"))))
+	e.stored(attach("all", e.item(true, "own", "cluster", labels("own", "f1"))))
 }
 
 // §3.7: a profile of the cluster's own that pins one of the cluster's own fragments at a revision
