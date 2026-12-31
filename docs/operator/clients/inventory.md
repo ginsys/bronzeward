@@ -71,9 +71,11 @@ the State column when no state applies. The web page words a machine's state as 
 
 A read that "differs from the release applied" equals neither the applied nor the desired release. With
 no applied release it says "differs from the release desired", and with neither release "nothing to
-compare with". The command line says "differs from applied", "differs from desired" or `-`. The reason is the
-open drift record, which the machine's page and `bronzewardctl status` show. A match is never a
-health result, and a time such as "5m ago" is the age of the last read, not the age of the machine.
+compare with". The command line says "differs from applied", "differs from desired" or `-`. Where the state is
+"Changed on the machine", the open drift record holds the difference: the machine's page and `bronzewardctl
+status` show it. A read can also differ with no such record, for example while an operation holds the machine or
+where there is no release to compare with. A match is never a health result, and a time such as "5m ago" is the
+age of the last read, not the age of the machine.
 
 Read one machine and its history with `machine show`, `machine observations` and `machine
 timeline`. Every command that takes a `<machine>` accepts its name as well as its ID. The

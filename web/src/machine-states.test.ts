@@ -62,7 +62,7 @@ let served: Record<string, unknown>;
 const reads = (): Reads => ({
   client: {
     read: async (path: string) => {
-      const bare = path.split("?")[0]!;
+      const bare = path.includes("cursor=") ? "page2" : path.split("?")[0]!;
       // A path served as `undefined` never answers.
       if (bare in served && served[bare] === undefined) return new Promise(() => {});
       if (bare in served) return { kind: "ok", data: served[bare] };
@@ -145,6 +145,36 @@ describe("the Machines page says of a machine what its cluster's page says", () 
     await shown(h(Machines, { query: "", go: () => {} }));
     expect(chips()).toEqual(["2 shown, more below", "2 changed on the machine"]);
     expect(box.querySelector('[aria-label="Machines by state"]')!.textContent).toContain("Counts are of the shown rows.");
+  });
+  test("a picked count stays picked while the next page's machines are read", async () => {
+    const changed = position({}, { openDrift: drift });
+    const other = position({}, { id: "mch_c", name: "birch", desired: "rel_2", applied: applied("rel_2") });
+    served = {
+      "/clusters": { items: [cluster] }, "/machines": { items: [changed.machine, other.machine], next: "c1" },
+      page2: { items: [{ ...machine, id: "mch_d", name: "cedar" }] },
+      [`/machines/${MCH}/position`]: changed, "/machines/mch_c/position": other, "/machines/mch_d/position": undefined,
+    };
+    await shown(h(Machines, { query: "", go: () => {} }));
+    const press = async (text: string) => {
+      const button = [...box.querySelectorAll("button")].find((b) => b.textContent!.endsWith(text))!;
+      await act(async () => button.click());
+      await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+    };
+    const rows = () => [...box.querySelectorAll('[aria-label="Machines"] tbody th')].map((c) => c.textContent);
+    await press("1 changed on the machine");
+    expect(rows()).toEqual(["ash"]);
+    await press("Show more");
+    expect(rows()).toEqual(["ash"]);
+    expect(box.querySelector('[aria-label="Machines by state"] [aria-pressed="true"]')!.textContent).toContain("1 changed on the machine");
+  });
+  // The list and the position are two reads; the row says nothing beside the state that the state's own read denies.
+  test.each([
+    ["a freeze lifted between the two reads", { frozen: true }, position({}, { desired: "rel_2", applied: applied("rel_2") }), "Up to date"],
+    ["a form-only note that a later read drops", { formOnly: true }, position({}, { desired: "rel_2", applied: applied("rel_2") }), "Up to date"],
+  ])("%s", async (_, listed, p, word) => {
+    served = { "/clusters": { items: [cluster] }, "/machines": { items: [{ ...p.machine, ...listed }] }, [`/machines/${MCH}/position`]: p };
+    await shown(h(Machines, { query: "", go: () => {} }));
+    expect(box.querySelector('[aria-label="Machines"] .machine-state')!.textContent!.replace(/^\S /, "")).toBe(word);
   });
   test("an old filter address still filters, and reads only the matching machines", async () => {
     serve(position({}, { openDrift: drift }));
