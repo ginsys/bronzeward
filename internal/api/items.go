@@ -533,8 +533,27 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 		return prv != row.itemRevision && (!slices.Contains(pins[row.itemRevision], frv) ||
 			placeOf(m.sources[frv].layer, on) != placeOfRow(row.place, m.machine))
 	}
+	// A newer revision of an assigned profile composes the pins that both hold in its own order.
+	replaces := func(row *waitingRow, profile string) bool {
+		h := w.heads[row.id]
+		return h.kind == "profile" && row.act == "attach" && profile == h.name &&
+			m.view.states["profile"][profile].revision != row.itemRevision
+	}
+	sel := m.sel
+	sel.pins = maps.Clone(sel.pins)
+	for _, row := range taking {
+		for _, name := range sel.profiles[m.assignment] {
+			if !replaces(row, name) {
+				continue
+			}
+			prv := m.view.states["profile"][name].revision
+			own := pins[row.itemRevision]
+			sel.pins[prv] = slices.Clone(sel.pins[prv])
+			slices.SortStableFunc(sel.pins[prv], func(a, b string) int { return cmp.Compare(slices.Index(own, a), slices.Index(own, b)) })
+		}
+	}
 	if m.importBase != "" {
-		w.composed, w.brings, w.gone = m.sel.composeWithout(m.view, m.assignment, func(frv, profile, selected string) bool {
+		w.composed, w.brings, w.gone = sel.composeWithout(m.view, m.assignment, func(frv, profile, selected string) bool {
 			return slices.ContainsFunc(taking, func(row *waitingRow) bool { return cuts(row, frv, profile, selected) })
 		})
 		w.composed = slices.DeleteFunc(w.composed, func(frv string) bool { return frv == "" })
@@ -557,7 +576,7 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 	for _, row := range taking {
 		if len(w.gone)+len(moved) > 0 {
 			m.sel.walk(m.view, m.assignment, func(frv, profile, selected string) {
-				if err == nil && (w.gone[frv] || moved[frv]) && cuts(row, frv, profile, selected) {
+				if err == nil && ((w.gone[frv] || moved[frv]) && cuts(row, frv, profile, selected) || moved[frv] && replaces(row, profile)) {
 					err = row.touch(frv, m.sources[frv])
 				}
 			})

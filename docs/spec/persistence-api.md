@@ -3434,9 +3434,8 @@ all.
   no revision; a side of an attached item says `waiting: true` and names its
   fragment and revision.
 - The settings of a row of an item are those of the texts that it attaches,
-  takes away, or moves in the order by taking one of their sources, never of the
-  machine's own text; a row that changes none of them is listed in `changes`
-  only. The attached texts, those of every fragment of an
+  takes away or moves in the order, never of the machine's own text; a row that
+  changes none of them is listed in `changes` only. The attached texts, those of every fragment of an
   attached profile, count towards the 2 MiB below.
 - A row of an item that the write would no longer take stands under `blocked` as
   `does-not-fit` and is not applied. So does a `detach` that reaches the machine
@@ -3599,7 +3598,7 @@ configuration or the audit policy.
 
 | Change | What the machine `would` get |
 | --- | --- |
-| a newer version of an attached item, or another item of its name, at the place where the old one stands | it takes the old one's position in today's order, and the order goes on deciding |
+| a newer version of an attached item, or another item of its name, at the place where the old one stands | it takes the old one's position in today's order, and the order goes on deciding. The fragments that both versions of a profile pin stand in the newer one's order |
 | the same at another place | the old one goes, as by a detach, and the item is newly attached |
 | a detach | what the remaining texts say, in today's order |
 | a typed value, a leave-out or a newly attached item | the place rules decide. Where it wins, it is taken. Where it does not, today's value stays. So a newly attached item does not win over the text that the machine was imported with |
