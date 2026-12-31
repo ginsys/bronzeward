@@ -650,11 +650,64 @@ func CardReference(texts []ingest.Sanitized, name string) bool {
 
 // Reference is CardReference over the opened texts.
 func (t CardTexts) Reference(name string) bool {
+	every := t.asRead()
 	// Under a second name, in whichever text it stands, what any setting states can be this card's.
-	aliased := slices.ContainsFunc(t.every, func(e *editor) bool {
+	aliased := slices.ContainsFunc(every, func(e *editor) bool {
 		return slices.ContainsFunc(e.docs, func(d *yaml.Node) bool { return d != nil && word(d, "kind") == aliasConfig })
 	})
-	return slices.ContainsFunc(t.every, func(e *editor) bool { return e.reference(name, aliased) })
+	return slices.ContainsFunc(every, func(e *editor) bool { return e.reference(name, aliased) })
+}
+
+// Mentions reports whether one of the texts holds name, as a key or a value of whatever.
+func (t CardTexts) Mentions(name string) bool {
+	var holds func(n *yaml.Node) bool
+	holds = func(n *yaml.Node) bool {
+		return n != nil && (n.Kind == yaml.ScalarNode && n.Value == name || slices.ContainsFunc(n.Content, holds))
+	}
+	return slices.ContainsFunc(t.asRead(), func(e *editor) bool { return slices.ContainsFunc(e.docs, holds) })
+}
+
+// asRead is every text as Talos reads it: a scalar or a key written in base64 stands decoded. The names,
+// kinds and numbers that a card is told by are compared over this, in a waiting text as in a stored one.
+func (t CardTexts) asRead() []*editor {
+	var read func(n *yaml.Node) *yaml.Node
+	read = func(n *yaml.Node) *yaml.Node {
+		if n == nil {
+			return nil
+		}
+		out := *n
+		var s string
+		if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!binary" && n.Decode(&s) == nil {
+			out.Tag, out.Value = "!!str", s
+		}
+		out.Content = make([]*yaml.Node, len(n.Content))
+		for i, c := range n.Content {
+			out.Content[i] = read(c)
+		}
+		return &out
+	}
+	every := make([]*editor, len(t.every))
+	for i, e := range t.every {
+		every[i] = &editor{}
+		for _, d := range e.docs {
+			every[i].docs = append(every[i].docs, read(d))
+		}
+	}
+	return every
+}
+
+// stated is the member of block at name where it can state something: not left out, null or empty, and of
+// DHCP's options not DHCPv6's identifier, which is all that the form does not write.
+func stated(block *yaml.Node, name string) *yaml.Node {
+	v := value(block, name)
+	if v != nil && name == "dhcpOptions" && v.Kind == yaml.MappingNode {
+		v = &yaml.Node{Kind: v.Kind, Tag: v.Tag, Content: slices.Clone(v.Content)}
+		remove(v, "duidv6")
+	}
+	if v == nil || v.Kind != yaml.ScalarNode && len(v.Content) == 0 {
+		return nil
+	}
+	return v
 }
 
 // reference reports whether this text holds a reference in what states the addresses, routes or DHCPv4 of
@@ -664,7 +717,7 @@ func (t CardTexts) Reference(name string) bool {
 func (e *editor) reference(name string, aliased bool) bool {
 	holds := func(block *yaml.Node, members ...string) bool {
 		return slices.ContainsFunc(members, func(m string) bool {
-			v := member(block, m)
+			v := stated(block, m)
 			return v != nil && referenceIn(v)
 		})
 	}
@@ -691,7 +744,7 @@ func (e *editor) reference(name string, aliased bool) bool {
 		}
 		for _, v := range items(entry, "vlans") {
 			if holds(v, "vlanId") {
-				if slices.ContainsFunc(states, func(m string) bool { return member(v, m) != nil }) {
+				if slices.ContainsFunc(states, func(m string) bool { return stated(v, m) != nil }) {
 					return true
 				}
 				continue
@@ -720,7 +773,7 @@ func (e *editor) reference(name string, aliased bool) bool {
 		// an other end named by a reference is cannot be told.
 		peer := value(d, "peer")
 		return kind == vethConfig && peer != nil && (named(peer) && holds(peer, "addresses", "routes") ||
-			holds(peer, "name") && (member(peer, "addresses") != nil || member(peer, "routes") != nil))
+			holds(peer, "name") && (stated(peer, "addresses") != nil || stated(peer, "routes") != nil))
 	})
 }
 
