@@ -255,8 +255,9 @@ Undo it: bronzewardctl --context <context> changes undo <cluster ID> <change> --
 See what one machine would get: bronzewardctl --context <context> changes show <cluster ID> --machine <machine>
 ```
 
-To take back an attach that still waits, use `changes undo`. `config detach` takes away a fragment
-that stands at the place already: here the library fragment `ntp`, at the workers.
+To take back an attach that still waits, use `changes undo`. `config detach` takes a fragment that
+the machines have already away from the machines of the place, wherever it stands for them, also
+where it stands for all machines. Here the library fragment `ntp` goes from the workers.
 
 ```bash
 bronzewardctl config detach <cluster> ntp --place worker --from library
