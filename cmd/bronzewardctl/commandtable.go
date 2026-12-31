@@ -200,7 +200,7 @@ var cmdTable = []cmdEntry{
 	{path: "config detach", line: "take a fragment away from a place, as a change that waits", roles: "author",
 		synopsis: "config detach <cluster> <fragment> (--place all|controlplane|worker | --machine <machine>) [--from cluster|library] [--base <revision>]",
 		notes: "Nothing is sent to a machine: the change waits, and changes undo takes it away. It takes the fragment away from each machine of the\n" +
-			"place; a version that a profile brings stays. The arguments are those of config attach, with no --version. It needs API revision 65\n" +
+			"place, wherever it stood there; a version that a profile brings stays. The arguments are those of config attach, with no --version. It needs API revision 65\n" +
 			"or later."},
 	{path: "config show", line: "each setting of a machine or a place, what gives it and what that beats", roles: "any",
 		synopsis: "config show <cluster> [--place all|controlplane|worker | --machine <machine>]",

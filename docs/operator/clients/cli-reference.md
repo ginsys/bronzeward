@@ -790,7 +790,7 @@ usage: bronzewardctl config detach <cluster> <fragment> (--place all|controlplan
 take a fragment away from a place, as a change that waits.
 
 Nothing is sent to a machine: the change waits, and changes undo takes it away. It takes the fragment away from each machine of the
-place; a version that a profile brings stays. The arguments are those of config attach, with no --version. It needs API revision 65
+place, wherever it stood there; a version that a profile brings stays. The arguments are those of config attach, with no --version. It needs API revision 65
 or later.
 
 Roles: author.

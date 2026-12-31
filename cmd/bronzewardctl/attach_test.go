@@ -16,6 +16,9 @@ const (
 	ntpLib        = "frg_nnnnnnnnnnnnnnnnnnnnnnnnnn"
 	goneLib       = "frg_gggggggggggggggggggggggggg"
 	twinOwn       = "frg_tttttttttttttttttttttttttt" // of another cluster
+	oldLib        = "frg_rrrrrrrrrrrrrrrrrrrrrrrrrr" // removed, its name in the cluster too
+	oldOwn        = "frg_ssssssssssssssssssssssssss"
+	deadOwn       = "frg_dddddddddddddddddddddddddd" // removed
 )
 
 // head is one fragment head as GET /fragments lists it; cluster "" is the library, revision "" a removed one.
@@ -35,12 +38,13 @@ func headRow(id, cluster, name, revision string) string {
 	return `{"id":"` + id + `","cluster":` + q(cluster) + `,"name":"` + name + `","revision":` + q(revision) + `,"revisionNumber":` + number + `}`
 }
 
-// itemAnswers is a library with base (in the cluster too), ntp on the second page, a removed name, and another
-// cluster's fragment of the name ntp.
+// itemAnswers is a library with base (in the cluster too), ntp on the second page, a removed name, another cluster's
+// fragment of the name ntp, and names that are removed in one of the two or in the cluster.
 func itemAnswers(rows ...string) map[string]string {
 	a := changesAnswers(rows...)
 	a["GET "+fragmentsPath] = `{"items":[` + headRow(baseLib, "", "base", frv2) + "," + headRow(baseOwn, clusterA, "base", frv1) + "," +
-		headRow(goneLib, "", "gone", "") + "," + headRow(twinOwn, clusterB, "ntp", frv1) + `],"next":"p2"}`
+		headRow(goneLib, "", "gone", "") + "," + headRow(twinOwn, clusterB, "ntp", frv1) + "," + headRow(oldLib, "", "old", "") + "," +
+		headRow(oldOwn, clusterA, "old", frv1) + "," + headRow(deadOwn, clusterA, "dead", "") + `],"next":"p2"}`
 	a["GET "+fragmentsPath+"?cursor=p2"] = listOf(headRow(ntpLib, "", "ntp", frv2))
 	a["GET "+fragmentsPath+"/"+baseLib+"/revisions"] = `{"items":[{"id":"` + frv1 + `","number":2}],"next":"r2"}`
 	a["GET "+fragmentsPath+"/"+baseLib+"/revisions?cursor=r2"] = listOf(`{"id":"` + frv2 + `","number":3}`)
@@ -70,7 +74,9 @@ func TestConfigAttachDetach(t *testing.T) {
 	goes := func(name, from string) string {
 		return "Every other version of " + name + " goes from " + from + ", wherever it stood.\nIt waits; no machine gets it yet.\n"
 	}
-	const stays = "A version that a profile brings stays.\nIt waits; no machine gets it yet.\n"
+	stays := func(from string) string {
+		return "It goes from " + from + ", wherever it stood.\nA version that a profile brings stays.\nIt waits; no machine gets it yet.\n"
+	}
 	for _, x := range []struct {
 		name, args, row, body, want string
 	}{
@@ -93,11 +99,11 @@ func TestConfigAttachDetach(t *testing.T) {
 		{"detach at a role, with the revision seen", "config detach alpha base --place worker --from cluster --base 6",
 			itemRow("chg_a", "worker", "", "detach", baseOwn, "base", "", "7"),
 			`{"act":"detach","baseRevision":6,"fragment":"` + baseOwn + `","place":"worker"}`,
-			"Detaches this cluster's fragment base at the workers.\n" + stays + undo + see + "<machine>\n"},
+			"Detaches this cluster's fragment base at the workers.\n" + stays("each of these machines") + undo + see + "<machine>\n"},
 		{"detach a removed name at a machine", "config detach alpha gone --machine mch_w",
 			itemRow("chg_a", "machine", "mch_w", "detach", goneLib, "gone", "", "7"),
 			`{"act":"detach","fragment":"` + goneLib + `","machine":"mch_w"}`,
-			"Detaches library fragment gone at machine mch_w.\n" + stays + undo + see + "'mch_w'\n"},
+			"Detaches library fragment gone at machine mch_w.\n" + stays("this machine") + undo + see + "'mch_w'\n"},
 	} {
 		t.Run(x.name, func(t *testing.T) {
 			changesServer(t, 65, itemAnswers(), x.row)
@@ -129,6 +135,7 @@ func TestConfigAttachNotSent(t *testing.T) {
 		{"config attach alpha base --place worker", both, 65},
 		{"config detach alpha base --place worker", both, 65},
 		{"config attach alpha base --place worker --version 2", both, 65},
+		{"config attach alpha old --place worker", strings.Replace(both, "named base", "named old", 1), 65},
 		{"config attach alpha nope --place all", "no fragment named nope in this cluster or in the library; nothing was sent\nThe library's: bronzewardctl fragment list", 65},
 		{"config attach alpha ntp --place all --from cluster", "this cluster has no fragment of its own named ntp; nothing was sent", 65},
 		{"config detach alpha gone --place all --from cluster", "this cluster has no fragment of its own named gone; nothing was sent", 65},
@@ -171,6 +178,10 @@ func TestConfigAttachRefused(t *testing.T) {
 			[]string{"Undo a change first.\nSee what waits: bronzewardctl changes show '" + clusterA + "'"}, nil},
 		{"the own version moved", "config attach alpha base --from cluster --place worker --version 1", "422", "validation-failed", `"rule":"revision-not-current",`,
 			[]string{"To attach the version it holds now, run it again without --version: bronzewardctl"}, []string{"--version '1'"}},
+		{"the own fragment was removed", "config attach alpha dead --place worker --version 1", "422", "validation-failed", `"rule":"revision-not-current",`,
+			[]string{"See the fragment: bronzewardctl fragment show '" + deadOwn + "'"}, []string{"run it again"}},
+		{"another layer than its name", "config attach alpha ntp --place worker", "422", "validation-failed", `"revision":"` + frv2 + `",`,
+			[]string{"Its versions: bronzewardctl fragment history '" + ntpLib + "'"}, nil},
 		{"removed meanwhile", "config attach alpha ntp --place worker", "422", "validation-failed", `"rule":"library-removed",`,
 			[]string{"See the fragment: bronzewardctl fragment show '" + ntpLib + "'"}, nil},
 		{"a secret reference", "config attach alpha ntp --place worker", "422", "validation-failed", `"rule":"library-reference",`,
@@ -178,8 +189,8 @@ func TestConfigAttachRefused(t *testing.T) {
 	} {
 		t.Run(x.name, func(t *testing.T) {
 			a := itemAnswers(stands)
-			if x.name == "the own version moved" {
-				a["GET "+fragmentsPath+"/"+baseOwn+"/revisions"] = listOf(`{"id":"` + frv1 + `","number":1}`)
+			for _, head := range []string{baseOwn, deadOwn} {
+				a["GET "+fragmentsPath+"/"+head+"/revisions"] = listOf(`{"id":"` + frv1 + `","number":1}`)
 			}
 			a["POST "+changesPath] = changeRefusal(x.status, x.code, x.members)
 			changesServer(t, 65, a, "")

@@ -1,13 +1,11 @@
 package main
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"flag"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 
 	"github.com/ginsys/bronzeward/internal/client"
@@ -154,20 +152,20 @@ func (e *env) configItem(act string, args []string) (err error) {
 		if err := json.Unmarshal(r.Body, &b); err != nil {
 			return nil, err
 		}
-		item := cmp.Or(deref(b.ItemName), fragment)
-		what := fragmentWords(head.Cluster == nil, item)
+		what := fragmentWords(head.Cluster == nil, head.Name)
+		from := "each of these machines"
+		if machine.set {
+			from = "this machine"
+		}
 		var lines []string
 		if act == "attach" {
 			if b.ItemRevisionNumber != nil {
 				what += sf(", version %d,", *b.ItemRevisionNumber)
 			}
-			from := "each of these machines"
-			if machine.set {
-				from = "this machine"
-			}
-			lines = []string{sf("Attaches %s at %s.", what, where), sf("Every other version of %s goes from %s, wherever it stood.", item, from)}
+			lines = []string{sf("Attaches %s at %s.", what, where), sf("Every other version of %s goes from %s, wherever it stood.", head.Name, from)}
 		} else {
-			lines = []string{sf("Detaches %s at %s.", what, where), "A version that a profile brings stays."}
+			lines = []string{sf("Detaches %s at %s.", what, where), sf("It goes from %s, wherever it stood.", from),
+				"A version that a profile brings stays."}
 		}
 		one := "<machine>"
 		if machine.set {
@@ -178,7 +176,7 @@ func (e *env) configItem(act string, args []string) (err error) {
 			"See what one machine would get: "+c.Context.Command("changes show "+client.ShellWord(cluster)+" --machine "+one)), nil
 	})
 	err = e.writeRefused(c, err, cluster, act, given{}, machine.set)
-	return e.itemRefused(c, err, cluster, head.Id)
+	return e.itemRefused(c, err, cluster, head)
 }
 
 // refusedArgs is a command refused before it wrote anything: exit 2.
@@ -194,9 +192,8 @@ func fragmentWords(library bool, name string) string {
 	return "this cluster's fragment " + name
 }
 
-// fragmentByName is the fragment that name and --from mean in the cluster: its own, or the library's. An attach of
-// the version a fragment holds counts those that hold one; a detach also a removed one, whose stored versions can still
-// stand on machines.
+// fragmentByName is the fragment that name and --from mean in the cluster: its own, or the library's. A detach takes a
+// removed one too, whose stored versions can still stand on machines.
 func fragmentByName(c *client.Client, heads []sourceHead, act, cluster, name, from string, versioned bool) (sourceHead, error) {
 	var found []sourceHead
 	for _, h := range heads {
@@ -215,19 +212,18 @@ func fragmentByName(c *client.Client, heads []sourceHead, act, cluster, name, fr
 		return sourceHead{}, withLines(refusedArgs("no fragment named %s in this cluster or in the library", name),
 			[]string{"The library's: " + c.Context.Command("fragment list")})
 	}
-	// With a version named the server says whether it can be attached: a repeat of a write asks for one that may have
-	// been removed since.
-	if act == "attach" && !versioned {
-		first := found[0]
-		if found = slices.DeleteFunc(found, func(h sourceHead) bool { return h.Revision == nil }); len(found) == 0 {
-			return sourceHead{}, withLines(refusedArgs("%s was removed and holds no version to attach", fragmentWords(first.Cluster == nil, name)),
-				[]string{versionsLine(c, first.Id)})
-		}
-	}
+	// A removed fragment still holds its name, so it counts here: the other of the two is not taken in silence.
 	if len(found) > 1 {
 		return sourceHead{}, refusedArgs("This cluster and the library both have a fragment named %s. Add --from cluster or --from library", name)
 	}
-	return found[0], nil
+	// With a version named the server says whether it can be attached: a repeat of a write asks for one that may have
+	// been removed since.
+	h := found[0]
+	if act == "attach" && !versioned && h.Revision == nil {
+		return sourceHead{}, withLines(refusedArgs("%s was removed and holds no version to attach", fragmentWords(h.Cluster == nil, name)),
+			[]string{versionsLine(c, h.Id)})
+	}
+	return h, nil
 }
 
 // versionsLine is the command that lists a fragment's versions.
@@ -256,13 +252,18 @@ func versionOf(c *client.Client, head sourceHead, number int) (string, error) {
 
 // itemRefused adds to a refusal of an attach or detach what writeRefused does not: the contract's sentence where it
 // has one, and the command that goes on from there.
-func (e *env) itemRefused(c *client.Client, err error, cluster, head string) error {
+func (e *env) itemRefused(c *client.Client, err error, cluster string, head sourceHead) error {
 	var u *client.Unknown
 	var p *client.Problem
 	if errors.As(err, &u) || !errors.As(err, &p) {
 		return err
 	}
 	switch rule, _ := p.Doc["rule"].(string); rule {
+	case "":
+		// A version that no adoption could take, one of another layer than its name, has no rule.
+		if _, ok := p.Doc["revision"].(string); ok {
+			return withLines(err, []string{versionsLine(c, head.Id)})
+		}
 	case "comes-with-profile":
 		profile, _ := p.Doc["profile"].(map[string]any)
 		id, _ := profile["id"].(string)
@@ -273,10 +274,13 @@ func (e *env) itemRefused(c *client.Client, err error, cluster, head string) err
 	case "list-full":
 		return withLines(err, []string{"Undo a change first.", "See what waits: " + c.Context.Command("changes show "+client.ShellWord(cluster))})
 	case "revision-not-current":
-		return withLines(err, []string{"To attach the version it holds now, run it again without --version: " +
-			e.retyped(c, func(cmd *command) { cmd.drop("version") })})
+		if head.Revision != nil {
+			return withLines(err, []string{"To attach the version it holds now, run it again without --version: " +
+				e.retyped(c, func(cmd *command) { cmd.drop("version") })})
+		}
+		fallthrough // a removed fragment holds none to run it again for
 	case "library-removed", "library-reference":
-		return withLines(err, []string{"See the fragment: " + c.Context.Command("fragment show "+client.ShellWord(head))})
+		return withLines(err, []string{"See the fragment: " + c.Context.Command("fragment show "+client.ShellWord(head.Id))})
 	}
 	return err
 }
