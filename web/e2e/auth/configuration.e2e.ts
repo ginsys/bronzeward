@@ -203,7 +203,7 @@ describe("the network cards of one machine (#1731)", () => {
     await press(cluster, "cp-1");
     await $("main .cards").$("button=Show network cards").click();
     const cards = $("main .cards");
-    await expect(cards).toHaveText(expect.stringContaining("192.0.2.10/24 · IPv4 gateway 192.0.2.1 · no IPv6 gateway · DHCP off"), { wait: 30_000 });
+    await expect(cards).toHaveText(expect.stringContaining("192.0.2.10/24 · IPv4 gateway 192.0.2.1 · no IPv6 gateway · DHCPv4 off"), { wait: 30_000 });
     await expect(cards).toHaveText(expect.stringContaining("Set by: one machine, fragment links"));
     await expect(cards).toHaveText(expect.stringContaining("A fragment gives this card more than plain addresses and a plain gateway, so the card cannot be changed here yet. Change it in that fragment."));
     let seen = await measure();

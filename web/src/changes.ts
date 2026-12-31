@@ -31,7 +31,7 @@ export const words = (c: Change): string | undefined => {
 export function cardSets(c: Change): readonly string[] | undefined {
   if (c.addresses === undefined || c.dhcp === undefined) return undefined;
   const at = c.addresses.length === 0 ? ["no fixed address"] : c.addresses;
-  return [...at, ...(c.gateways ?? []).map((g) => `gateway ${g}`), `DHCP ${c.dhcp ? "on" : "off"}`];
+  return [...at, ...(c.gateways ?? []).map((g) => `gateway ${g}`), `DHCPv4 ${c.dhcp ? "on" : "off"}`];
 }
 
 // What happens to the setting; a `set` is said by the page, with its value. `owner` says whose the attached or detached

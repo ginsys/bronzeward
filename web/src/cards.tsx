@@ -1,6 +1,7 @@
 // The network cards on the Configuration page of a machine (ginsys/bronzeward#1731, persistence-api.md §3.1.2 and §3.7): what
 // each card has, which text says so, and the one form that writes a card whole. The server says what a card has and why one
-// cannot be changed; the page keeps no rule of its own about addresses. A typed value goes to the write and nowhere else.
+// cannot be changed. Of a typed value the page checks only that a gateway under IPv6 has a colon and one under IPv4 none,
+// as the write takes both in one list; the value goes to the write and nowhere else.
 
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { parse } from "yaml";
@@ -16,11 +17,15 @@ import { Who } from "./principals.tsx";
 import { CARD_KINDS } from "./setting-list.ts";
 import { focusLost, useServerRevision } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
+import { NOT_SHOWN } from "./words.ts";
 
 type Card = components["schemas"]["ConfigurationCard"];
 
 // The first server revision whose configuration read gives the cards.
 const CARDS_REVISION = 67;
+
+const HIDDEN_WAITS = "A change of this card waits whose values are not shown to you, so it cannot be changed here.";
+const UNSHOWN_NAME = "The name of this card cannot be shown here, so it cannot be changed here.";
 
 type OnMachine = Editing & { readonly target: { readonly machine: string; readonly name: string } };
 const onMachine = (e: Editing | undefined): e is OnMachine => e !== undefined && "machine" in e.target;
@@ -55,7 +60,7 @@ export function Cards() {
 // The read costs the server more, so it is asked only once a person opens the cards.
 function Read({ editing }: { editing: OnMachine }) {
   const [again, setAgain] = useState(0);
-  const load = useItem<MachineAnswer>(`/clusters/${encodeURIComponent(editing.cluster)}/configuration?machine=${encodeURIComponent(editing.target.machine)}&cards=true`, undefined, again);
+  const load = useItem<MachineAnswer>(`/clusters/${encodeURIComponent(editing.cluster)}/configuration?machine=${encodeURIComponent(editing.target.machine)}&cards=true`, undefined, again + editing.written);
   const pending = usePending(load, "the network cards");
   // A card that was acted on stays, with what it says, after its change is gone.
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
@@ -75,7 +80,8 @@ function Read({ editing }: { editing: OnMachine }) {
   if (other === undefined) return <Status>The server does not give the network cards of this machine.</Status>;
   const waiting = waitingCards(editing);
   const cards = new Map((answer.cards ?? []).map((c) => [c.name, c]));
-  const names = [...new Set([...cards.keys(), ...waiting.keys(), ...kept])];
+  const named = [...new Set([...cards.keys(), ...waiting.keys()])];
+  const names = [...new Set([...named, ...kept])];
   const rows = Object.values(machineRows(answer)).flat();
   const role = roleWords([answer.machine.role ?? ""]);
   return (
@@ -83,7 +89,7 @@ function Read({ editing }: { editing: OnMachine }) {
       {names.length === 0 && <p>No text names a card.</p>}
       <ul>
         {names.map((name) => (
-          <Item key={name} editing={editing} name={name} card={cards.get(name)} mine={waiting.get(name)} by={setBy(rows, name)} role={role}
+          <Item key={name} editing={editing} name={name} card={cards.get(name)} others={other.unchangeable} mine={waiting.get(name)} by={setBy(rows, name)} role={role}
             touched={() => setKept((k) => new Set(k).add(name))} />
         ))}
       </ul>
@@ -91,8 +97,8 @@ function Read({ editing }: { editing: OnMachine }) {
         ? <p className="note">{other.unchangeable}</p>
         : editing.may && editing.ready && (adding
           ? (
-            <Form editing={editing} name={undefined} from={{ addresses: [], gateways: [], dhcp: other.dhcp }} mine={undefined} listed={names}
-              note={other.dhcp ? "Talos runs DHCP by itself on a card that no text names." : undefined}
+            <Form editing={editing} name={undefined} from={{ addresses: [], gateways: [], dhcp: other.dhcp }} mine={undefined} listed={named}
+              note={other.dhcp ? "Talos runs DHCPv4 by itself on a card that no text names." : undefined}
               close={() => {
                 setAdding(false);
                 back.current = true;
@@ -136,13 +142,14 @@ function names(row: MachineRow, name: string): boolean | undefined {
   }
 }
 
-function has(card: Card & { addresses: string[] }): string {
+// A card that cannot be changed can have more than the answer gives, so no part of it is said to be absent.
+function has(v: { addresses: readonly string[]; gateways?: readonly string[] | undefined; dhcp?: boolean | undefined }, whole: boolean): string {
   const gateway = (six: boolean) => {
-    const g = card.gateways?.find((x) => x.includes(":") === six);
+    const of = (v.gateways ?? []).filter((x) => x.includes(":") === six);
     const family = six ? "IPv6" : "IPv4";
-    return g === undefined ? `no ${family} gateway` : `${family} gateway ${shown(g)}`;
+    return of.length > 0 ? `${family} gateway ${of.map(shown).join(", ")}` : whole && `no ${family} gateway`;
   };
-  return [card.addresses.map(shown).join(", ") || "no fixed address", gateway(false), gateway(true), `DHCP ${card.dhcp ? "on" : "off"}`].join(" · ");
+  return [v.addresses.map(shown).join(", ") || (whole && "no fixed address"), gateway(false), gateway(true), `DHCPv4 ${v.dhcp ? "on" : "off"}`].filter(Boolean).join(" · ");
 }
 
 interface Values {
@@ -151,16 +158,22 @@ interface Values {
   readonly dhcp: boolean;
 }
 
-function Item({ editing, name, card, mine, by, role, touched }: {
-  editing: OnMachine; name: string; card: Card | undefined; mine: Change | undefined; by: readonly Said[]; role: string; touched: () => void;
+// `others` is why no card that no stored text names can be changed.
+function Item({ editing, name, card, others, mine, by, role, touched }: {
+  editing: OnMachine; name: string; card: Card | undefined; others: string | undefined; mine: Change | undefined; by: readonly Said[];
+  role: string; touched: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [u, undo, undoButton, undone] = useUndo(editing, touched);
-  // What the form starts with: the change that waits, else what the texts give.
-  const from: Values | undefined = mine?.addresses !== undefined && mine.dhcp !== undefined
-    ? { addresses: mine.addresses, gateways: mine.gateways ?? [], dhcp: mine.dhcp }
-    : card?.addresses !== undefined && card.dhcp !== undefined ? { addresses: card.addresses, gateways: card.gateways ?? [], dhcp: card.dhcp } : undefined;
-  const changeable = editing.may && card?.unchangeable === undefined && from !== undefined;
+  // What the form starts with: the change that waits, else what the texts give. A waiting change whose values are not
+  // shown gives nothing, never what the texts give.
+  const source = mine ?? card;
+  const from: Values | undefined = source?.addresses !== undefined && source.dhcp !== undefined
+    ? { addresses: source.addresses, gateways: source.gateways ?? [], dhcp: source.dhcp }
+    : undefined;
+  const why = (card === undefined ? others : card.unchangeable)
+    ?? (mine !== undefined && from === undefined ? HIDDEN_WAITS : shown(name) === NOT_SHOWN ? UNSHOWN_NAME : undefined);
+  const changeable = editing.may && why === undefined && from !== undefined;
   // A form goes, with its text, once the values that it opened on are no longer the person's to type.
   if (open && !changeable) setOpen(false);
 
@@ -178,24 +191,28 @@ function Item({ editing, name, card, mine, by, role, touched }: {
   };
   // A Change at a setting of this card leads here.
   const asked = editing.cards?.card === name ? editing.cards.times : undefined;
+  const led = useRef<number>(undefined);
   useEffect(() => {
-    if (asked === undefined) return;
-    if (changeable && editing.ready) openForm();
+    if (asked === undefined || led.current === asked) return;
+    // Until the changes that wait are read, what the form would start with is not known.
+    if (!editing.ready) return void li.current!.focus();
+    led.current = asked;
+    if (changeable) openForm();
     else li.current!.focus();
-  }, [asked]);
+  }, [asked, editing.ready]);
 
   const texts = by.map((s, i) => <span key={i}>{i > 0 && "; "}<Source said={s} role={role} /></span>);
   return (
     <li className="card" ref={li} tabIndex={-1}>
       <div className="row">
         <b>{shown(name)}</b>
-        {card?.addresses !== undefined && <span className="has">{has(card as Card & { addresses: string[] })}</span>}
+        {card?.addresses !== undefined && <span className="has">{has({ ...card, addresses: card.addresses }, card.unchangeable === undefined)}</span>}
         {changeable && editing.ready && !open && (
           <button type="button" className="outline" ref={opener} aria-label={`Change ${shown(name)}`} onClick={openForm}>Change</button>
         )}
       </div>
       {by.length > 0 && <p className="by">Set by: {texts}</p>}
-      {card?.unchangeable !== undefined && <p className="note">{card.unchangeable}</p>}
+      {why !== undefined && <p className="note">{why}</p>}
       {mine !== undefined && (
         <p className="waiting"><b>Waits:</b> <Happens change={mine} />, by <Who id={mine.author} />, {when(mine.at)}. {undoButton(mine)}</p>
       )}
@@ -233,25 +250,46 @@ function useUndo(editing: OnMachine, touched: () => void) {
 
 const ADDRESS_HINT = "One address on each line, with its prefix length, as 192.0.2.10/24. Spaces around a value and empty lines are left out.";
 
+// What the form opened on: what it starts with, the change that it takes the place of, and the whole of the answer,
+// so that a later one that differs is seen.
+function opening(from: Values, mine: Change | undefined) {
+  return {
+    start: {
+      name: "", addresses: from.addresses.join("\n"), v4: from.gateways.find((g) => !g.includes(":")) ?? "",
+      v6: from.gateways.find((g) => g.includes(":")) ?? "", dhcp: from.dhcp,
+    },
+    base: mine && { id: mine.id, revision: mine.revision },
+    stamp: JSON.stringify([from.addresses, from.gateways, from.dhcp, mine?.id, mine?.revision]),
+  };
+}
+
+const OTHER_FAMILY = {
+  v4: "Type an IPv4 gateway here. An IPv6 gateway goes under Gateway IPv6.",
+  v6: "Type an IPv6 gateway here. An IPv4 gateway goes under Gateway IPv4.",
+};
+
 // `name` is undefined for a card that no text names, whose name is typed here; `listed` are the names that the page shows.
 function Form({ editing, name, from, mine, listed, note, undoButton, close }: {
   editing: OnMachine; name: string | undefined; from: Values; mine: Change | undefined; listed: readonly string[]; note: string | undefined;
   undoButton?: ((c: Change) => ReactNode) | undefined; close: () => void;
 }) {
-  const { cluster, target, changes, off, ready, reading, gone, hold } = editing;
+  const { cluster, target, changes, off, ready, reading, hold } = editing;
   const writes = useWrites()!;
-  const [start] = useState(() => ({
-    name: "", addresses: from.addresses.join("\n"), v4: from.gateways.find((g) => !g.includes(":")) ?? "",
-    v6: from.gateways.find((g) => g.includes(":")) ?? "", dhcp: from.dhcp,
-  }));
+  const [opened, setOpened] = useState(() => opening(from, mine));
+  const { start } = opened;
   const [typed, setTyped] = useState(start);
   const [w, send] = useSend();
-  const [seen, setSeen] = useState(() => mine && { id: mine.id, revision: mine.revision });
-  const [refused, setRefused] = useState<string>();
+  // The write whose answer was about the values before the person started again.
+  const [dropped, setDropped] = useState<typeof w>();
+  const answered = w === dropped ? undefined : w;
+  const [refused, setRefused] = useState<{ field?: "v4" | "v6"; words: string }>();
+  const area = useRef<HTMLTextAreaElement>(null);
   // Where each address and gateway of the last write stood, so that a refusal is said beside it.
   const [sent, setSent] = useState<{ lines: readonly number[]; gateways: readonly ("v4" | "v6")[] }>();
   const sending = w !== undefined && !startsNew(writes, w);
   const card = name ?? typed.name.trim();
+  // A newer answer differs: the form says so and writes nothing until the person starts again from it.
+  const moved = !sending && opening(from, mine).stamp !== opened.stamp;
 
   const panel = useId();
   const radios = useId();
@@ -270,34 +308,40 @@ function Form({ editing, name, from, mine, listed, note, undoButton, close }: {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (held) return;
-    if (name === undefined && card === "") return setRefused("Type the card's name.");
-    if (name === undefined && listed.includes(card)) return setRefused("This card is listed above. Change it there.");
+    if (name === undefined && card === "") return setRefused({ words: "Type the card's name." });
+    if (name === undefined && listed.includes(card)) return setRefused({ words: "This card is listed above. Change it there." });
+    const other = (["v4", "v6"] as const).find((f) => typed[f].trim() !== "" && typed[f].includes(":") !== (f === "v6"));
+    if (other !== undefined) return setRefused({ field: other, words: OTHER_FAMILY[other] });
     setRefused(undefined);
     const lines: number[] = [];
     const addresses = typed.addresses.split("\n").flatMap((line, i) => (line.trim() === "" ? [] : (lines.push(i + 1), [line.trim()])));
     const gateways = (["v4", "v6"] as const).filter((f) => typed[f].trim() !== "");
     setSent({ lines, gateways });
-    // A change that was undone here is no base any more.
-    const base = seen !== undefined && !gone.has(seen.id) ? seen : undefined;
     send({
       method: "POST", path: changesPath(cluster), resource: changesPath(cluster),
       body: {
         machine: target.machine, act: "set", card, addresses, gateways: gateways.map((f) => typed[f].trim()), dhcp: typed.dhcp,
-        ...(base !== undefined && { baseRevision: base.revision }),
+        ...(opened.base !== undefined && { baseRevision: opened.base.revision }),
       },
       settled: (o) => {
-        if (o.kind === "refused" && o.problem?.["rule"] === "stale-base") {
-          setSeen(typeof o.problem["change"] === "string" ? { id: o.problem["change"], revision: o.problem["revision"] as number } : undefined);
-        }
         if (o.kind === "done" && drawn.current) close();
         editing.reload();
       },
     });
   };
 
+  const restart = () => {
+    const next = opening(from, mine);
+    setOpened(next);
+    setTyped({ ...next.start, name: typed.name });
+    setRefused(undefined);
+    setDropped(w);
+    area.current?.focus();
+  };
+
   // The field that a refusal names by its place in what was sent.
   const at = (): { field: "addresses" | "v4" | "v6"; words: string } | undefined => {
-    const o = w?.outcome;
+    const o = answered?.outcome;
     if (o?.kind !== "refused" || sent === undefined) return undefined;
     const found = /^\/(addresses|gateways)\/(\d+)$/.exec(String(o.problem?.["path"] ?? ""));
     const detail = o.problem?.["detail"];
@@ -307,9 +351,14 @@ function Form({ editing, name, from, mine, listed, note, undoButton, close }: {
     return sent.gateways[i] === undefined ? undefined : { field: sent.gateways[i], words: detail };
   };
   const beside = refused === undefined ? at() : undefined;
-  const alert = (field: "addresses" | "v4" | "v6") => beside?.field === field && <Status role="alert">{beside.words}</Status>;
+  const alert = (field: "addresses" | "v4" | "v6") => {
+    const words = refused !== undefined ? (refused.field === field ? refused.words : undefined) : beside?.field === field ? beside.words : undefined;
+    return words !== undefined && <Status role="alert">{words}</Status>;
+  };
+  // A write refused for what waits: the notice of the newer answer says it, once it is read.
+  const stale = staleUndo(answered?.outcome);
 
-  const held = !ready || reading || sending || off !== undefined;
+  const held = !ready || reading || sending || moved || off !== undefined;
   const set = (over: Partial<typeof typed>) => {
     const next = { ...typed, ...over };
     typing(panel, JSON.stringify(next) !== JSON.stringify(start));
@@ -335,14 +384,14 @@ function Form({ editing, name, from, mine, listed, note, undoButton, close }: {
           <div className="field">
             <label>Addresses <small>{ADDRESS_HINT}</small>
               {/* A fixed height: the buttons stay where they are while a person types. */}
-              <textarea {...NO_ASSIST} autoFocus={name !== undefined} rows={4} value={typed.addresses} onChange={(e) => set({ addresses: e.target.value })} />
+              <textarea {...NO_ASSIST} ref={area} autoFocus={name !== undefined} rows={4} value={typed.addresses} onChange={(e) => set({ addresses: e.target.value })} />
             </label>
             {alert("addresses")}
           </div>
           {gateway("v4", "Gateway IPv4")}
           {gateway("v6", "Gateway IPv6")}
           <fieldset className="choice">
-            <legend>DHCP</legend>
+            <legend>DHCPv4</legend>
             {([["Off", false], ["On", true]] as const).map(([word, on]) => (
               <label key={word}><input type="radio" name={radios} checked={typed.dhcp === on} onChange={() => set({ dhcp: on })} />{word}</label>
             ))}
@@ -351,7 +400,13 @@ function Form({ editing, name, from, mine, listed, note, undoButton, close }: {
             Sets {card === "" ? "the card" : shown(card)} of {target.name} to what stands here. An address or gateway that you leave out is taken away.
             {mine !== undefined && " It takes the place of the change that waits."} It waits; no machine gets it.
           </p>
-          {refused !== undefined && <Status role="alert">{refused}</Status>}
+          {moved && (
+            <>
+              <Status role="alert">{stale && "Not changed. "}This card has changed since you opened the form. It now has: {mine !== undefined ? <Happens change={mine} /> : has(from, true)}.</Status>
+              <p><button type="button" className="outline" onClick={restart}>Start again from the new values</button></p>
+            </>
+          )}
+          {refused !== undefined && refused.field === undefined && <Status role="alert">{refused.words}</Status>}
           <p className="acts">
             <button type="submit" disabled={held}>{name === undefined ? "Add" : "Change"}</button>
             <button type="button" className="outline" onClick={close}>Cancel</button>
@@ -359,31 +414,33 @@ function Form({ editing, name, from, mine, listed, note, undoButton, close }: {
         </fieldset>
       </form>
       <div data-testid="change-answer">
-        {w !== undefined && beside === undefined && writeSaid(w, { changes, ready, reading }, mine, writes, undoButton)}
+        {answered !== undefined && beside === undefined && !(moved && stale) && writeSaid(answered, { changes, ready, reading }, mine, writes, undoButton)}
       </div>
     </div>
   );
 }
 
-// The changes of cards that wait at this machine, for Waits here.
+// The changes of cards that wait at this machine, for Waits here. A row that was acted on stays, with what became of
+// the Undo; what waits there is what the latest list says.
 export function useCardWaits(): ReactNode {
   const editing = useChanging();
-  const [kept, setKept] = useState<ReadonlyMap<string, Change>>(new Map());
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   if (!onMachine(editing)) return null;
-  const rows = new Map([...kept, ...waitingCards(editing)]);
-  if (rows.size === 0) return null;
+  const waiting = waitingCards(editing);
+  const names = [...new Set([...kept, ...waiting.keys()])];
+  if (names.length === 0) return null;
   return (
     <ul className="item-waits">
-      {[...rows].map(([name, c]) => <Waits key={name} editing={editing} change={c} waits={!editing.gone.has(c.id)} touched={() => setKept((k) => new Map(k).set(name, c))} />)}
+      {names.map((name) => <Waits key={name} editing={editing} change={waiting.get(name)} touched={() => setKept((k) => new Set(k).add(name))} />)}
     </ul>
   );
 }
 
-function Waits({ editing, change: c, waits, touched }: { editing: OnMachine; change: Change; waits: boolean; touched: () => void }) {
+function Waits({ editing, change: c, touched }: { editing: OnMachine; change: Change | undefined; touched: () => void }) {
   const [u, said, button, undone] = useUndo(editing, touched);
   return (
     <li className="waiting">
-      {waits && <>Network card {shown(c.card)}: <Happens change={c} />, by <Who id={c.author} />, {when(c.at)}. {button(c)}</>}
+      {c !== undefined && <>Network card {shown(c.card)}: <Happens change={c} />, by <Who id={c.author} />, {when(c.at)}. {button(c)}</>}
       {u !== undefined && undone !== undefined && said(u)}
     </li>
   );

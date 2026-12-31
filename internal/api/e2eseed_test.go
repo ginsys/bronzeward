@@ -272,6 +272,22 @@ func TestE2ESeedPlacesStates(t *testing.T) {
 			if len(b.WithoutRole) != 0 || b.Readable != c.readable || (len(b.Settings) > 0) != c.settled || len(b.Refused) != c.refused {
 				t.Errorf("%+v", b)
 			}
+			if c.state != "places-cards" {
+				return
+			}
+			rec := e.do(e.api, call{method: "GET", path: prefix + "/clusters/" + e.cluster + "/configuration?cards=true&machine=" + e.machine, token: e.human("h-viewer")})
+			got := map[string]bool{} // a card of the fixture, and whether it can be changed
+			for _, card := range decode[struct {
+				Cards []configurationCard `json:"cards"`
+			}](t, rec, http.StatusOK).Cards {
+				got[card.Name] = card.Unchangeable == ""
+			}
+			want := map[string]bool{"eth0": true, "eth1": true, "management-uplink-rack-seven": true, "eth5": false}
+			for name, changeable := range want {
+				if is, ok := got[name]; !ok || is != changeable {
+					t.Errorf("card %s: given %t, changeable %t, want %t; %s", name, ok, is, changeable, rec.Body)
+				}
+			}
 		})
 	}
 }

@@ -1062,10 +1062,12 @@ ginsys/bronzeward#1731), reached from the cluster's page.
   whose settings are offered one by one has no entry of its own: its name finds them. A waiting change whose
   setting has no line stands above the settings under **Waits here**, with **Undo**.
 - **Network cards** (API revision 67): on a machine's page (`web/src/cards.tsx`), read with `cards=true` only once a person
-  opens them: each card's name, addresses, default gateways and DHCP, which text says so, and what waits for it, with
+  opens them: each card's name, addresses, default gateways and DHCPv4, which text says so, and what waits for it, with
   **Undo**. **Change** at a card, or **Add a card** by name, opens one form that writes the card whole, starting from what
-  waits or from what the card has (`author`). Where the server says that a card cannot be changed, the card says why, names
-  the configuration text and offers no form. **Change** beside a setting of a `LinkConfig` or `DHCPv4Config` document
+  waits or from what the card has (`author`). The form holds that one answer: where a newer one differs for the card, it
+  says so, keeps the typed text, writes nothing and offers **Start again from the new values**. Where the server says that
+  a card cannot be changed, the card says why, names the configuration text and offers no form; neither does a card whose
+  waiting change's values are not shown to the person. **Change** beside a setting of a `LinkConfig` or `DHCPv4Config` document
   opens the card's form, and the old list's line opens the cards.
 - **Fragments** (API revision 65): **Fragments here** above the settings (`web/src/attach.tsx`) lists, from the configuration
   reads, each fragment version that stands at the page's place and then **From other places**, with its version, `library` or
