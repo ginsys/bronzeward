@@ -122,21 +122,28 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
   const still = off !== undefined || !ready || editing.hold.waits;
   // What the press leaves at the machines outside the page's place, in the words of the sentence before it.
   const elsewhere = (p: Opened): string => {
+    // An attach replaces by name, so the other owner's fragment of the name counts too; a detach takes this one alone.
     // Nothing is said of a version that could not be read: its owner and number are not known.
-    const outside = stood.filter((s) => s.name === p.name && bodyOf(s) !== undefined && ownerWords(bodyOf(s)!.cluster) === p.owner && [...s.machines].some((m) => !page.includes(m)));
-    const ids = new Set(outside.flatMap((s) => [...s.machines].filter((m) => !page.includes(m))));
-    if (ids.size === 0) return "";
-    const count = new Map<readonly [string, string], number>();
-    for (const m of ids) {
-      const kind = PEOPLE[roles.get(m) as keyof typeof PEOPLE] ?? NO_ROLE;
-      count.set(kind, (count.get(kind) ?? 0) + 1);
-    }
-    const who = and([...count].map(([[one, many], n]) => `${n} ${n === 1 ? one : many}`).sort());
-    if (p.act === "detach") return ` It stays on ${who}.`;
-    const numbers = [...new Set(outside.map((s) => bodyOf(s)!.number))].sort((a, b) => a - b);
-    return ` Version${numbers.length > 1 ? "s" : ""} ${and(numbers.map(String))} ${numbers.length > 1 ? "stay" : "stays"} on ${who}.`;
+    const outside = stood.filter((s) => s.name === p.name && bodyOf(s) !== undefined && (p.act === "attach" || ownerWords(bodyOf(s)!.cluster) === p.owner) && [...s.machines].some((m) => !page.includes(m)));
+    const who = (of: readonly Stood[]) => {
+      const count = new Map<readonly [string, string], number>();
+      for (const m of new Set(of.flatMap((s) => [...s.machines].filter((m) => !page.includes(m))))) {
+        const kind = PEOPLE[roles.get(m) as keyof typeof PEOPLE] ?? NO_ROLE;
+        count.set(kind, (count.get(kind) ?? 0) + 1);
+      }
+      return and([...count].map(([[one, many], n]) => `${n} ${n === 1 ? one : many}`).sort());
+    };
+    if (outside.length === 0) return "";
+    if (p.act === "detach") return ` It stays on ${who(outside)}.`;
+    const ownerOf = (s: Stood) => ownerWords(bodyOf(s)!.cluster);
+    return [...new Set(outside.map(ownerOf))].sort((a) => (a === p.owner ? -1 : 1)).map((owner) => {
+      const of = outside.filter((s) => ownerOf(s) === owner);
+      const numbers = [...new Set(of.map((s) => bodyOf(s)!.number))].sort((a, b) => a - b);
+      const version = owner === p.owner ? "Version" : owner === "library" ? "The library's version" : "This cluster's version";
+      return ` ${version}${numbers.length > 1 ? "s" : ""} ${and(numbers.map(String))} ${numbers.length > 1 ? "stay" : "stays"} on ${who(of)}.`;
+    }).join("");
   };
-  const panel = (p: Opened) => <Press key={`${p.at} ${p.act}`} editing={editing} opened={p} elsewhere={elsewhere(p)} names={names} close={close} />;
+  const panel = (p: Opened) => <Press key={`${p.at} ${p.act}`} editing={editing} opened={p} elsewhere={elsewhere(p)} barred={p.act === "attach" ? inTheWay(p.name, p.revision!) : undefined} names={names} close={close} />;
 
   const line = ({ stood: s, here: mine, on }: Line) => {
     const body = bodyOf(s);
@@ -227,7 +234,7 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
 }
 
 // What one press does, said before it, then the press and what became of it.
-function Press({ editing, opened: p, elsewhere, names, close }: { editing: Editing; opened: Opened; elsewhere: string; names: ReadonlyMap<string, string | undefined>; close: () => void }) {
+function Press({ editing, opened: p, elsewhere, barred, names, close }: { editing: Editing; opened: Opened; elsewhere: string; barred: string | undefined; names: ReadonlyMap<string, string | undefined>; close: () => void }) {
   const { cluster, target, changes, off, ready, reading, gone } = editing;
   const writes = useWrites()!;
   const owners = useOwners(changes);
@@ -285,7 +292,7 @@ function Press({ editing, opened: p, elsewhere, names, close }: { editing: Editi
           return other === undefined ? <Status role="alert">Not changed: a change that waits was in the way. Press again.</Status> : (
             <>
               <Status role="alert">Not changed: a change that waits is in the way: {what(other, owners(other))}, at {placeTitle(other, target, names)}. Undo it first.</Status>
-              <p><button type="button" className="outline" aria-label={`Undo ${what(other, owners(other))}, ${placeTitle(other, target, names)}`} disabled={off !== undefined || undoing} onClick={() => undo(other)}>Undo that change</button></p>
+              <p><button type="button" className="outline" aria-label={`Undo ${what(other, owners(other))}, ${placeTitle(other, target, names)}`} disabled={off !== undefined || undoing || editing.hold.waits} onClick={() => undo(other)}>Undo that change</button></p>
             </>
           );
         }
@@ -308,9 +315,10 @@ function Press({ editing, opened: p, elsewhere, names, close }: { editing: Editi
     <div className="press">
       <p>{sentences}</p>
       <p className="acts">
-        <button type="button" disabled={off !== undefined || !ready || reading || sending || undoing || editing.hold.waits} onClick={write}>{verb}</button>
+        <button type="button" disabled={off !== undefined || !ready || reading || sending || undoing || editing.hold.waits || barred !== undefined} onClick={write}>{verb}</button>
         <button type="button" className="outline" autoFocus disabled={sending} onClick={close}>Cancel</button>
       </p>
+      {barred !== undefined && <p>Version {p.number} cannot be attached here: profile {shown(barred)} brings another one.</p>}
       <div data-testid="attach-answer">
         {said()}
         {u !== undefined && undone !== undefined && <UndoSaid w={u} label={undone.label} read={ready && !reading && (!staleUndo(u.outcome) || now?.revision !== undone.change.revision)} now={now} />}
