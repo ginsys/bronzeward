@@ -518,3 +518,19 @@ func TestProfileAttachAndTakingOut(t *testing.T) {
 		t.Errorf("the taking out behind a write: %v", err)
 	}
 }
+
+// §3.7: a secret that a waiting attach of a profile brings for a card counts for the card's write.
+func TestProfileCardBehindAWaitingAttach(t *testing.T) {
+	imported := importedText(t, comparisonImport(t, "mine"), yamlDoc("LinkConfig", "name: eth0\nmtu: 9000\n"))
+	e := &itemEnv{comparisonEnv: newComparisonEnv(t, imported, comparisonFragment(), "")}
+	e.api = e.buildWith(deps{ing: &fakeIngester{latest: 1}}, options{})
+	frv := e.revision(false, "uplink", "cluster", "version: v1alpha1\nmachine:\n  network:\n    interfaces:\n"+
+		"      - interface: eth0\n        addresses: [not-a-real-secret]\n",
+		ingest.Path{Pointer: []string{"machine", "network", "interfaces", "0", "addresses", "0"}})
+	e.head(false, "uplink", "cluster", frv)
+	author := e.human("h-author")
+	e.stored(attachesProfile(e.machine, e.ownProfile("net", frv)))
+	e.refused("a card over the reference of an attached profile", author,
+		cardBody(e.machine, "eth0", list("192.0.2.10/24"), nil, false), 422, "secret-not-here")
+	e.stored(cardBody(e.machine, "eth1", list("192.0.2.11/24"), nil, false))
+}

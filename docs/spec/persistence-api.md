@@ -3089,7 +3089,7 @@ release reads it, and today's drafts work as before. Step 4 saves the list as a
 version and takes a typed secret; [§3.8](#38-versions-decided-not-built), not
 built, says what then changes here.
 
-**What is built** (API revision 67): the table, the list, Undo, the write of a
+**What is built** (API revision 69): the table, the list, Undo, the write of a
 `set`, `unset` or `leave-out` of a setting, the write of the
 [address of one network card](#the-address-of-a-network-card) at a machine,
 `attach` and `detach` of a fragment or a profile, and the
