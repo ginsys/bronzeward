@@ -435,23 +435,114 @@ describe("the form of a card", () => {
     expect(body()).toMatchObject({ baseRevision: 7 });
   });
 
-  test("keeps its text where the cards cannot be read again, and says so", async () => {
+  const gone = () => new Response(null, { status: 204, headers: { "Bronzeward-Epoch": "e1" } });
+  const lost = (status: number) => () => ({ kind: "refused", status, problem: null });
+  // A form on eth0 with typed text, and a change that waits at eth1, whose Undo makes the page read again.
+  const openBesideAWaitingCard = async () => {
     serve([card("eth0"), card("eth1", { addresses: ["192.0.2.20/24"], gateways: [] })], [], [change("chg_1", { card: "eth1" })]);
     await mount();
     await show();
     await change1("eth0");
     await type(input("Gateway IPv6"), "2001:db8::1");
-    const data = served[CARDS];
-    delete served[CARDS];
+    answers = [gone()];
+  };
+  const undoBeside = async () => {
     served[LIST] = { items: [] };
-    answers = [new Response(null, { status: 204, headers: { "Bronzeward-Epoch": "e1" } })];
     await press(button("Undo", item("eth1")));
+  };
+  const forceSubmit = async () => {
+    await act(async () => void form().dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    await settle();
+  };
+  const NOT_READ = "The network cards could not be read again. What stands here was read before.";
+
+  test("keeps its text where the cards cannot be read again, says so, and writes nothing until they are", async () => {
+    await openBesideAWaitingCard();
+    const data = served[CARDS];
+    served[CARDS] = lost(503);
+    await undoBeside();
     expect(input("Gateway IPv6").value).toBe("2001:db8::1");
-    expect(saidAt(section())).toContain("The network cards could not be read again. What stands here was read before.");
+    expect(saidAt(section())).toContain(NOT_READ);
+    expect(button("Change", form()).disabled).toBe(true);
+    await forceSubmit();
+    expect(sent.map((s) => s.method)).toEqual(["DELETE"]);
     served[CARDS] = data;
     await press(button("Read again"));
-    expect(saidAt(section())).not.toContain("The network cards could not be read again. What stands here was read before.");
+    expect(saidAt(section())).not.toContain(NOT_READ);
     expect(input("Gateway IPv6").value).toBe("2001:db8::1");
+    expect(button("Change", form()).disabled).toBe(false);
+  });
+
+  test("writes nothing while the cards are still being read again", async () => {
+    await openBesideAWaitingCard();
+    served[CARDS] = () => new Promise(() => {});
+    await undoBeside();
+    expect(button("Change", form()).disabled).toBe(true);
+    await forceSubmit();
+    expect(sent.map((s) => s.method)).toEqual(["DELETE"]);
+  });
+
+  test("shows none of what was read before where the server then refuses the cards", async () => {
+    await openBesideAWaitingCard();
+    served[CARDS] = lost(404);
+    await undoBeside();
+    expect(section().querySelector("form")).toBeNull();
+    expect(section().querySelector("li.card")).toBeNull();
+    expect(section().textContent).not.toContain("192.0.2.10");
+    expect(section().textContent).toContain("FAILED 404");
+  });
+
+  test("stays as it is where the changes that wait cannot be read again", async () => {
+    serve([card("eth0")], [], [change("chg_1", { card: "eth7" })]);
+    await mount();
+    await show();
+    await change1("eth7");
+    await type(input("Gateway IPv6"), "2001:db8::1");
+    served[LIST] = lost(503);
+    await newer();
+    expect(input("Gateway IPv6").value).toBe("2001:db8::1");
+    expect(saidAt(form())).toEqual([]);
+    expect(button("Change", form()).disabled).toBe(true);
+  });
+
+  test("keeps the card that is being added where the changes that wait cannot be read again", async () => {
+    serve([card("eth0")]);
+    await mount();
+    await show();
+    await press(button("Add a card"));
+    await type(input("Name"), "eth7");
+    served[LIST] = lost(503);
+    await newer();
+    expect(input("Name").value).toBe("eth7");
+    expect(button("Add", form()).disabled).toBe(true);
+  });
+
+  test("keeps its text where the change that it opened on is undone", async () => {
+    serve([card("eth0")], [], [change("chg_1", { card: "eth7" })]);
+    await mount();
+    await show();
+    await change1("eth7");
+    await type(input("Gateway IPv6"), "2001:db8::1");
+    served[LIST] = { items: [] };
+    answers = [gone()];
+    await press(button("Undo", item("eth7")));
+    expect(input("Gateway IPv6").value).toBe("2001:db8::1");
+    expect(saidAt(form())).toEqual([expect.stringContaining("This card has changed since you opened the form. It now has: no fixed address")]);
+    expect(button("Change", form()).disabled).toBe(true);
+  });
+
+  test("says that the texts give something else now under a change that still waits", async () => {
+    serve([card("eth0")], [], [change("chg_1")]);
+    await mount();
+    await show();
+    await change1("eth0");
+    serve([card("eth0", { addresses: ["192.0.2.10/24", "192.0.2.20/24"] })], [], [change("chg_1")]);
+    await newer();
+    expect(saidAt(form())[0]).toContain("Without the change that waits it has: 192.0.2.10/24, 192.0.2.20/24 ");
+    expect(button("Change", form()).disabled).toBe(true);
+    await press(button("Start again from the new values", form()));
+    expect(addresses().value).toBe("192.0.2.11/24");
+    expect(button("Change", form()).disabled).toBe(false);
   });
 
   test("closes once the values that it opened on are hidden", async () => {

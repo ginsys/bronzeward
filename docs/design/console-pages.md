@@ -1065,7 +1065,9 @@ ginsys/bronzeward#1731), reached from the cluster's page.
   opens them: each card's name, addresses, default gateways and DHCPv4, which text says so, and what waits for it, with
   **Undo**. **Change** at a card, or **Add a card** by name, opens one form that writes the card whole, starting from what
   waits or from what the card has (`author`). The form holds that one answer: where a newer one differs for the card, it
-  says so, keeps the typed text, writes nothing and offers **Start again from the new values**. Where the server says that
+  says so, keeps the typed text, writes nothing and offers **Start again from the new values**. It writes only from
+  cards read since the latest write or Undo on the page; a read that fails keeps what was read before and says so, and
+  one that the server refuses takes it away. Where the server says that
   a card cannot be changed, the card says why, names the configuration text and offers no form; neither does a card whose
   waiting change's values are not shown to the person. **Change** beside a setting of a `LinkConfig` or `DHCPv4Config` document
   opens the card's form, and the old list's line opens the cards.
