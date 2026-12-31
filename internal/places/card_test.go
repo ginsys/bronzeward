@@ -463,6 +463,51 @@ func TestCardReference(t *testing.T) {
 	}
 }
 
+// §3.7 "Secrets": a card can be stated under another name than its own, or as a VLAN inside another card's
+// entry. A reference in what states its addresses, routes or DHCP is found there, and one elsewhere is not.
+func TestCardReferenceByAnotherWay(t *testing.T) {
+	const list = worker + "  network:\n    interfaces:\n      - interface: eth0\n"
+	const chosen = worker + "  network:\n    interfaces:\n      - deviceSelector:\n          busPath: \"00:1f\"\n"
+	const alias = cut + "LinkAliasConfig\nname: net0\nselector:\n  match: link.permanent_addr != ''\n"
+	for _, tc := range []struct {
+		name, card, text string
+		want             bool
+	}{
+		{"a VLAN's address", "eth0.10", list + "        vlans:\n          - vlanId: 10\n            addresses: [!bwref a]\n", true},
+		{"a VLAN's address, its number as Talos reads it", "eth0.10", list + "        vlans:\n          - vlanId: 0x0a\n            addresses: [!bwref a]\n", true},
+		{"a VLAN's route", "eth0.10", list + "        vlans:\n          - vlanId: 10\n            routes: [{network: 0.0.0.0/0, gateway: !bwref a}]\n", true},
+		{"a VLAN's DHCP", "eth0.10", list + "        vlans:\n          - vlanId: 10\n            dhcp: !bwref a\n", true},
+		{"another VLAN", "eth0.11", list + "        vlans:\n          - vlanId: 10\n            addresses: [!bwref a]\n", false},
+		{"the VLAN's own card", "eth0", list + "        vlans:\n          - vlanId: 10\n            addresses: [!bwref a]\n", false},
+		{"a VLAN's shared address", "eth0.10", list + "        vlans:\n          - vlanId: 10\n            vip:\n              ip: !bwref a\n", false},
+		{"a VLAN's number", "eth7", list + "        vlans:\n          - vlanId: !bwref a\n            addresses: [192.0.2.5/24]\n", true},
+		{"a VLAN's number, no address", "eth7", list + "        vlans:\n          - vlanId: !bwref a\n            mtu: 1400\n", false},
+		{"the VLANs as a whole", "eth7", list + "        vlans: !bwref a\n", true},
+		{"one VLAN as a whole", "eth7", list + "        vlans:\n          - !bwref a\n", true},
+		{"a card chosen by hardware", "eth7", chosen + "        addresses: [!bwref a]\n", true},
+		{"a VLAN of a card chosen by hardware", "eth7", chosen + "        vlans:\n          - vlanId: 10\n            routes: [{gateway: !bwref a}]\n", true},
+		{"a key of a card chosen by hardware", "eth7", chosen + "        addresses: [192.0.2.5/24]\n        wireguard:\n          privateKey: !bwref a\n", false},
+		{"an entry of a second name", "eth7", list + "        addresses: [!bwref a]\n" + alias, true},
+		{"a document of a second name", "eth7", worker + cut + "LinkConfig\nname: net0\nroutes:\n  - gateway: !bwref a\n" + alias, true},
+		{"DHCP of a second name", "eth7", worker + cut + "DHCPv4Config\nname: net0\nrouteMetric: !bwref a\n" + alias, true},
+		{"an other end of a second name", "eth7", worker + cut + "VethConfig\nname: veth0\npeer:\n  name: net0\n  addresses:\n    - address: !bwref a\n" + alias, true},
+		{"a key beside a second name", "eth7", list + "        addresses: [192.0.2.5/24]\n      - interface: wg0\n        wireguard:\n          privateKey: !bwref a\n" + alias, false},
+		{"a key in a document beside a second name", "eth7", worker + cut + "WireguardConfig\nname: wg0\nprivateKey: !bwref a\n" + alias, false},
+		{"a shared address", "eth0", worker + cut + "HCloudVIPConfig\nname: 192.0.2.9\nlink: eth0\napiToken: !bwref a\n", false},
+		{"the second of two link documents", "eth0", worker + cut + "LinkConfig\nname: eth0\nmtu: 1400\n" + cut + "BondConfig\nname: eth0\naddresses:\n  - address: !bwref a\n", true},
+	} {
+		if got := CardReference([]ingest.Sanitized{storedOwn(t, tc.text)}, tc.card); got != tc.want {
+			t.Errorf("%s: CardReference(%s) = %v", tc.name, tc.card, got)
+		}
+	}
+	// The second name and what it states can stand in two texts.
+	stated := storedOwn(t, worker+cut+"LinkConfig\nname: net0\naddresses:\n  - address: !bwref a\n")
+	named := storedOwn(t, "apiVersion: v1alpha1\nkind: LinkAliasConfig\nname: net0\nselector:\n  match: link.permanent_addr != ''\n")
+	if !CardReference([]ingest.Sanitized{named, stated}, "eth7") {
+		t.Error("a second name of another text")
+	}
+}
+
 func TestCardKeys(t *testing.T) {
 	got := CardKeys("eth0", storedOwn(t, documents), storedOwn(t, listed))
 	want := []Key{CardList, {Document: "DHCPv4Config/eth0"}, {Document: "LinkConfig/eth0", Pointer: "/addresses"},

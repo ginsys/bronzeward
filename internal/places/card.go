@@ -650,42 +650,78 @@ func CardReference(texts []ingest.Sanitized, name string) bool {
 
 // Reference is CardReference over the opened texts.
 func (t CardTexts) Reference(name string) bool {
+	// Under a second name, in whichever text it stands, what any setting states can be this card's.
+	aliased := slices.ContainsFunc(t.every, func(e *editor) bool {
+		return slices.ContainsFunc(e.docs, func(d *yaml.Node) bool { return d != nil && word(d, "kind") == aliasConfig })
+	})
+	return slices.ContainsFunc(t.every, func(e *editor) bool { return e.reference(name, aliased) })
+}
+
+// reference reports whether this text holds a reference in what states the addresses, routes or DHCPv4 of
+// the card name: its entry of the old list, a VLAN inside another card's entry, the link documents, its
+// DHCPv4 document or the other end of a virtual pair. Where it cannot be told which card a setting states,
+// as for a card chosen by its hardware, it counts for every card.
+func (e *editor) reference(name string, aliased bool) bool {
 	holds := func(block *yaml.Node, members ...string) bool {
 		return slices.ContainsFunc(members, func(m string) bool {
 			v := member(block, m)
 			return v != nil && referenceIn(v)
 		})
 	}
-	for _, e := range t.every {
-		if _, covered := e.list(); covered {
+	named := func(block *yaml.Node) bool { return aliased || word(block, "name") == name }
+	if _, covered := e.list(); covered {
+		return true
+	}
+	states := []string{"addresses", "cidr", "routes", "dhcp", "dhcpOptions"}
+	for _, entry := range e.entries() {
+		// Which card an entry named by a reference is cannot be told.
+		if holds(entry, entryName) {
 			return true
 		}
-		for _, entry := range e.entries() {
-			// Which card an entry named by a reference is cannot be told.
-			if holds(entry, entryName) || word(entry, entryName) == name && holds(entry, "addresses", "cidr", "routes", "dhcp", "dhcpOptions", "ignore") {
+		every := aliased || value(entry, entrySelects) != nil
+		if (every || word(entry, entryName) == name) && (holds(entry, states...) || holds(entry, "ignore")) {
+			return true
+		}
+		vlans := member(entry, "vlans")
+		if vlans == nil {
+			continue
+		}
+		if ingest.HoldsReference(vlans) || slices.ContainsFunc(vlans.Content, ingest.HoldsReference) {
+			return true
+		}
+		for _, v := range items(entry, "vlans") {
+			if holds(v, "vlanId") {
+				if slices.ContainsFunc(states, func(m string) bool { return member(v, m) != nil }) {
+					return true
+				}
+				continue
+			}
+			var id uint16 // as unsupported reads it
+			if n := value(v, "vlanId"); n != nil && n.Decode(&id) != nil {
+				continue
+			}
+			if (every || nethelpers.VLANLinkName(word(entry, entryName), id) == name) && holds(v, states...) {
 				return true
 			}
 		}
-		if d := e.linkDoc(name); d != nil && holds(d, "addresses", "routes") {
+	}
+	return slices.ContainsFunc(e.docs, func(d *yaml.Node) bool {
+		if d == nil {
+			return false
+		}
+		kind := word(d, "kind")
+		if slices.Contains(linkKinds, kind) && named(d) && holds(d, "addresses", "routes") {
 			return true
 		}
-		if d := e.document(dhcp4Config, name); d != nil && referenceIn(d) {
+		if kind == dhcp4Config && named(d) && referenceIn(d) {
 			return true
 		}
 		// The other end of a virtual pair states its addresses and routes in the pair's document. Which card
 		// an other end named by a reference is cannot be told.
-		if slices.ContainsFunc(e.docs, func(d *yaml.Node) bool {
-			if d == nil || word(d, "kind") != vethConfig {
-				return false
-			}
-			peer := value(d, "peer")
-			return peer != nil && (word(peer, "name") == name && holds(peer, "addresses", "routes") ||
-				holds(peer, "name") && (member(peer, "addresses") != nil || member(peer, "routes") != nil))
-		}) {
-			return true
-		}
-	}
-	return false
+		peer := value(d, "peer")
+		return kind == vethConfig && peer != nil && (named(peer) && holds(peer, "addresses", "routes") ||
+			holds(peer, "name") && (member(peer, "addresses") != nil || member(peer, "routes") != nil))
+	})
 }
 
 func boolean(b bool) *yaml.Node {

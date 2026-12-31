@@ -51,7 +51,8 @@ func cardsOf(k *cardCheck, contract string, brought []ingest.Sanitized, over *re
 	for _, t := range k.texts[1:] {
 		around = append(around, t.Body)
 	}
-	stored, waiting := places.OpenCards(k.texts[0].Body, around), places.OpenCards(ingest.Sanitized{}, brought)
+	// The write asks for a reference over the stored texts and those of a waiting attach together.
+	stored, secrets := places.OpenCards(k.texts[0].Body, around), places.OpenCards(k.texts[0].Body, slices.Concat(around, brought))
 	decodes, rendered := compile.DecodeData[contract]
 	_, links := decodes["LinkConfig"]
 	_, dhcp := decodes["DHCPv4Config"]
@@ -65,7 +66,7 @@ func cardsOf(k *cardCheck, contract string, brought []ingest.Sanitized, over *re
 			return contractUnbuilt
 		case why != "":
 			return why
-		case stored.Reference(name) || waiting.Reference(name):
+		case secrets.Reference(name):
 			return cardHoldsSecret
 		case over != nil:
 			return over.detail

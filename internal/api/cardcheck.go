@@ -263,8 +263,15 @@ func (s cardState) stated() bool {
 
 // cardReads reads the card name in whatever form states it. An address or a gateway that does not read
 // stands as the zero value, which no row states; so does the gateway of an old list's route whose source
-// does not read, because Talos skips that route.
+// does not read, because Talos skips that route, and the gateway of a default route whose destination is of
+// the other address family, which a row would write as another route.
 func cardReads(cfg talos.Provider, name string) (out cardState) {
+	gateway := func(to netip.Prefix, g netip.Addr) {
+		if to.IsValid() && g.IsValid() && to.Addr().Is4() != g.Is4() {
+			g = netip.Addr{}
+		}
+		out.gateways = append(out.gateways, g)
+	}
 	address := func(s string) {
 		p, err := netip.ParsePrefix(s)
 		// The old list takes an address without a length as that one address (parseIPOrIPPrefix in
@@ -284,7 +291,8 @@ func cardReads(cfg talos.Provider, name string) (out cardState) {
 			}
 			for _, r := range d.Routes() {
 				// Talos skips a route whose destination it cannot read (route_config.go of Talos 1.15).
-				if to, err := netip.ParsePrefix(r.Network()); r.Network() != "" && (err != nil || to.Bits() != 0) {
+				to, err := netip.ParsePrefix(r.Network())
+				if r.Network() != "" && (err != nil || to.Bits() != 0) {
 					continue
 				}
 				g, _ := netip.ParseAddr(r.Gateway())
@@ -296,7 +304,7 @@ func cardReads(cfg talos.Provider, name string) (out cardState) {
 						out.sources = append(out.sources, source)
 					}
 				}
-				out.gateways = append(out.gateways, g)
+				gateway(to, g)
 			}
 			out.dhcp4 = out.dhcp4 || d.DHCP() && d.DHCPOptions().IPv4()
 			out.dhcp6 = out.dhcp6 || d.DHCP() && d.DHCPOptions().IPv6()
@@ -312,7 +320,7 @@ func cardReads(cfg talos.Provider, name string) (out cardState) {
 		for _, r := range l.Routes() {
 			if d, ok := r.Destination().Get(); (!ok || d.Bits() == 0) && routeTable(r) == nethelpers.TableMain {
 				g, _ := r.Gateway().Get()
-				out.gateways = append(out.gateways, g)
+				gateway(d, g)
 				if source, ok := r.Source().Get(); ok && !source.IsUnspecified() {
 					out.sources = append(out.sources, source)
 				}
