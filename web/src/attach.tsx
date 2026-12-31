@@ -111,10 +111,12 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
     const row = waiting(head.id)[0];
     setOpened({ at, act, head: head.id, name: head.name, owner: ownerWords(head.cluster), ...over, seen: row && { id: row.id, revision: row.revision } });
   };
-  const close = () => {
+  // Closes this press alone: the write of one can succeed after another press was opened.
+  const close = (p: Opened) => setOpened((now) => {
+    if (now !== p) return now;
     back.current = true;
-    setOpened(undefined);
-  };
+    return undefined;
+  });
   // While the page holds a newer answer back, what is listed here may no longer stand.
   const still = off !== undefined || !ready || editing.hold.waits;
   // What the press leaves at the machines outside the page's place, in the words of the sentence before it.
@@ -140,7 +142,7 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
       return ` ${version}${numbers.length > 1 ? "s" : ""} ${and(numbers.map(String))} ${numbers.length > 1 ? "stay" : "stays"} on ${who(of)}.`;
     }).join("");
   };
-  const panel = (p: Opened) => <Press key={`${p.at} ${p.act}`} editing={editing} opened={p} elsewhere={elsewhere(p)} names={names} close={close} />;
+  const panel = (p: Opened) => <Press key={`${p.at} ${p.act}`} editing={editing} opened={p} elsewhere={elsewhere(p)} names={names} close={() => close(p)} />;
 
   const line = ({ stood: s, here: mine, on }: Line) => {
     const body = bodyOf(s);
