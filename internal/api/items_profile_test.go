@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -632,6 +633,12 @@ func TestProfileNamedBesideDirect(t *testing.T) {
 	if got := blockedOf(b, row, blockedPlace); !strings.Contains(got, "base") {
 		t.Errorf("%q (%+v)", got, b.Blocked)
 	}
+	// Each side's message, also of the row whose text stood before the profile brought it.
+	for _, x := range b.Blocked {
+		if x.Kind == blockedPlace && strings.HasPrefix(x.Message, "fragment ntp:") && !strings.Contains(x.Message, "base") {
+			t.Errorf("%+v", x)
+		}
+	}
 }
 
 // A pin that stands already is no side of the row that attaches its profile, so no refusal is laid
@@ -661,5 +668,92 @@ func TestProfilePinOrder(t *testing.T) {
 	e.assign([]string{"base"})
 	if got := e.labelWith("k", attachesProfile("all", second)); got != "o1 n1" {
 		t.Errorf("in the newer order: %q", got)
+	}
+}
+
+// A newer revision of a profile that replaces one of its pins keeps the pins in their order.
+func TestProfilePinUpdated(t *testing.T) {
+	e := newItemEnv(t)
+	ntp := e.item(true, "ntp", "cluster", labels("k", "n1"))
+	other := e.item(true, "other", "cluster", labels("k", "o1"))
+	first := e.sharedProfile("base", ntp.revision, other.revision)
+	second := libItem{first.head, e.sharedProfileRevision("base", ntp.revision, e.revision(true, "other", "cluster", labels("k", "o2")))}
+	e.assign([]string{"base"})
+	e.moveHead("profile", first.head, second.revision)
+	if got := e.labelWith("k", attachesProfile("all", second)); got != "o1 o2" {
+		t.Errorf("with the updated pin: %q", got)
+	}
+}
+
+// A row that changes which of two versions comes first is one of the setting's changes, also where the
+// version that its route brought keeps its position.
+func TestProfileOrderLeft(t *testing.T) {
+	e := newItemEnv(t)
+	y := e.item(true, "y", "cluster", labels("y", "y1"))
+	x := e.item(true, "x", "cluster", labels("k", "x1"))
+	z := e.item(true, "z", "cluster", labels("k", "z1"))
+	base := e.sharedProfile("base", y.revision, x.revision)
+	for name, i := range map[string]libItem{"x": x, "y": y, "z": z} {
+		e.adopt("fragment", name, i.head, i.revision, 1)
+	}
+	e.assign([]string{"base"}, "cluster/z", "cluster/x", "cluster/y")
+	if got := e.labelWith("k", detachesProfile("all", base)); got != "z1 x1" {
+		t.Errorf("without the profile: %q", got)
+	}
+	e.empty()
+	row := e.stored(detachesProfile("all", base))["id"].(string)
+	b := e.waiting()
+	i := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return s.Pointer == nodeLabel("k") })
+	if i < 0 || !slices.Contains(b.Settings[i].Changes, row) {
+		t.Errorf("changes of k without %s: %+v", row, b.Settings)
+	}
+}
+
+// A detached profile is not named as the source of what another route still brings.
+func TestProfileDetachedIsNoSource(t *testing.T) {
+	e := newItemEnv(t)
+	ntp := e.item(true, "ntp", "cluster", labels("ntp", "l1"))
+	base := e.sharedProfile("base", ntp.revision)
+	e.adopt("fragment", "ntp", ntp.head, ntp.revision, 1)
+	e.assign([]string{"base"}, "cluster/ntp")
+	row := e.stored(detachesProfile("all", base))["id"].(string)
+	b := e.waiting()
+	i := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return s.Pointer == nodeLabel("ntp") })
+	if i < 0 || !slices.Contains(b.Settings[i].Changes, row) || b.Settings[i].Would.From == nil || b.Settings[i].Would.From.Profile != "" {
+		got, _ := json.Marshal(b.Settings)
+		t.Errorf("after the detach: %s", got)
+	}
+}
+
+// Two revisions of one profile that pin two versions of a fragment block for the profile and for the
+// fragment.
+func TestProfileTwoRevisionsAndVersions(t *testing.T) {
+	e := newItemEnv(t)
+	e.role("")
+	first := e.sharedProfile("base", e.item(true, "ntp", "cluster", labels("ntp", "l1")).revision)
+	second := libItem{first.head, e.sharedProfileRevision("base", e.revision(true, "ntp", "cluster", labels("ntp", "l2")))}
+	e.moveHead("profile", first.head, second.revision)
+	rows := []any{e.stored(attachesProfile(e.machine, first))["id"], e.stored(attachesProfile("worker", second))["id"]}
+	e.role("worker")
+	b := e.waiting()
+	for i, row := range rows {
+		for _, want := range []string{"profile base:", "fragment ntp:"} {
+			if !slices.ContainsFunc(b.Blocked, func(x comparisonBlocked) bool { return x.Change == row && strings.HasPrefix(x.Message, want) }) {
+				t.Errorf("row %d lacks %q: %+v", i, want, b.Blocked)
+			}
+		}
+	}
+}
+
+// §3.7: the overlap refusal names the same row whichever was written first.
+func TestProfileOverlapByPlace(t *testing.T) {
+	e := newItemEnv(t)
+	author := e.human("h-author")
+	base := e.sharedProfile("base", e.item(true, "ntp", "cluster", labels("ntp", "l1")).revision)
+	e.stored(attachesProfile("worker", base))
+	first := e.stored(attachesProfile("controlplane", base))["id"]
+	p := e.refused("beside two", author, attachesProfile("all", base), 409, "overlaps")
+	if p["change"] != first {
+		t.Errorf("names %v; want the control planes' %v", p["change"], first)
 	}
 }
