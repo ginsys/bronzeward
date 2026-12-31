@@ -5535,7 +5535,7 @@ components:
       type: object
       required: [kind, message]
       properties:
-        kind: {type: string, enum: [two-default-gateways, eviction-limits, no-address]}
+        kind: {type: string, enum: [two-default-gateways, eviction-limits]}
         message: {type: string, description: The sentences that a client shows.}
       additionalProperties: false
     ComparisonSetting:

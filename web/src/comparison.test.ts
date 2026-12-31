@@ -113,13 +113,13 @@ const one = async (a: Comparison, items = [change("chg_1")]) => {
   return entry("w1").textContent!;
 };
 
-const warning = (message: string) => ({ kind: "no-address", message });
+const warning = (message: string) => ({ kind: "eviction-limits", message });
 
 describe("warnings", () => {
   test("the server's sentence is shown, and the machine's line counts it", async () => {
-    const t = await one(answer("mch_w1", { settings: [takes], warnings: [warning("No card gets an address.")] }));
+    const t = await one(answer("mch_w1", { settings: [takes], warnings: [warning("A limit is off.")] }));
     expect(summaries()).toEqual(["w1 1 setting changes · 1 warning"]);
-    expect(t).toContain("Warning: No card gets an address.");
+    expect(t).toContain("Warning: A limit is off.");
   });
 
   test("a long sentence is shown whole, so that what to do stays", async () => {

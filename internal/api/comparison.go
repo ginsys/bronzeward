@@ -619,7 +619,7 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	if err := b.settings(read, rows, stored, next, decided, would, got, taken, refused); err != nil {
 		return err
 	}
-	b.warn(read.composed, rest)
+	b.warn(rest)
 	return nil
 }
 

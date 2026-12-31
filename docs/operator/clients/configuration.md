@@ -390,8 +390,7 @@ On the page:
   stops nothing. The machine's line counts the warnings, and `changes show --machine <machine>`
   prints them. You get a warning where:
   - two default gateways have the same priority, so that only one is used;
-  - a list of hard eviction limits switches other limits off;
-  - no card would get an address, so that the machine would leave the network.
+  - a list of hard eviction limits switches other limits off.
 - A warning can also be so today already; compare it with the machine's settings.
 - "Not compared for you" means that you may not read the machine's own settings. The page names the
   settings that the changes touch, without values.

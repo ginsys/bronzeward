@@ -12,7 +12,6 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/validation"
 	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 
-	"github.com/ginsys/bronzeward/internal/compile"
 	"github.com/ginsys/bronzeward/internal/ingest"
 	"github.com/ginsys/bronzeward/internal/places"
 	"github.com/ginsys/bronzeward/internal/provider"
@@ -23,7 +22,6 @@ import (
 const (
 	twoGatewaysSaid = "two-default-gateways: Two cards have a default gateway of the same priority (IPv4): eth0 and eth1. " +
 		"Only one is used. Take one away or give one another metric."
-	noAddressSaid = "no-address: No card gets an address from these settings: this machine would leave the network."
 )
 
 // warned is each warning of an answer: its kind and sentence.
@@ -133,35 +131,13 @@ func TestComparisonWarnsOfAChange(t *testing.T) {
 	}
 }
 
-// warnedBetween is the warnings where today's texts give today and the changed ones would.
-func warnedBetween(t *testing.T, today, would string) []string {
-	t.Helper()
-	base := shapeBase(t, "v1.14", machine.TypeWorker)
-	composed := func(extra string) compile.Composed {
-		var p compile.Preview
-		c, err := p.Compose([]compile.Part{{Text: storedAs(t, base)}, {Text: storedAs(t, extra)}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return c
-	}
-	after := composed(would)
-	decided, err := places.Decide(places.Machine{Name: "m", Role: "worker"}, nil, []places.Text{{Body: after.Text, Keys: after.Keys}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var b comparisonBody
-	b.warn(composed(today), decided.Lift())
-	return warned(b)
-}
-
 // Two priorities of the same cards are one sentence.
 func TestComparisonWarnsOncePerSentence(t *testing.T) {
 	one := func(name string) string {
 		return link(name, "addresses: [{address: 192.0.2.10/24}]\nroutes:\n  - {gateway: 192.0.2.1, metric: 100}\n  - {gateway: 192.0.2.2, metric: 200}\n")
 	}
-	both := one("eth0") + "---\n" + one("eth1")
-	if got := warnedBetween(t, both, both); !slices.Equal(got, []string{twoGatewaysSaid}) {
+	_, b := comparedUnit(t, storedShape{extra: one("eth0") + "---\n" + one("eth1")})
+	if got := warned(b); !slices.Equal(got, []string{twoGatewaysSaid}) {
 		t.Errorf("%q", got)
 	}
 }
@@ -287,106 +263,6 @@ func TestComparisonWarnsByTodaysOrder(t *testing.T) {
 		if !*b.Compared || (len(b.Warnings) == 1) != c.warns {
 			t.Errorf("%s: compared %v %q", name, *b.Compared, warned(b))
 		}
-	}
-}
-
-func TestComparisonWarnsOfNoAddress(t *testing.T) {
-	addressed := link("eth0", "addresses: [{address: 192.0.2.10/24}]\n")
-	bare := link("eth0", "mtu: 1400\n")
-	// The card eth0 with neither an address nor DHCP.
-	emptied := []waitingRow{{id: "r", place: "machine", act: "set", card: "eth0", key: places.CardList,
-		text: `{"addresses":[],"gateways":[],"dhcp":false}`}}
-	cases := map[string]struct {
-		extra string
-		rows  []waitingRow
-		want  []string
-	}{
-		"the only address goes": {addressed, emptied, []string{noAddressSaid}},
-		"it stood so before":    {bare, nil, nil},
-		"an address stays":      {addressed, nil, nil},
-		"nothing configured":    {"", nil, nil},
-	}
-	for name, c := range cases {
-		_, b := comparedUnit(t, storedShape{extra: c.extra}, c.rows...)
-		if got := warned(b); !*b.Compared || !slices.Equal(got, c.want) {
-			t.Errorf("%s: compared %v %q", name, *b.Compared, got)
-		}
-	}
-}
-
-// What counts as a card that gets an address: one that leads out.
-func TestAddressed(t *testing.T) {
-	// The entries of the old list, beside a document that stops the default DHCP.
-	listed := func(entries ...string) string { return cards(entries...) + "---\n" + link("eth1", "mtu: 1400\n") }
-	const ignore = "{interface: eth0, ignore: true}"
-	cases := map[string]struct {
-		text string
-		want bool
-	}{
-		// Talos skips the DHCP of each entry that follows an ignored one of its name, and nothing else of it.
-		"DHCP after an ignored entry":     {listed(ignore, "{interface: eth0, dhcp: true}"), false},
-		"a VLAN's DHCP after it":          {listed(ignore, "{interface: eth0, vlans: [{vlanId: 5, dhcp: true}]}"), false},
-		"DHCP before an ignored entry":    {listed("{interface: eth0, dhcp: true}", ignore), true},
-		"an address after an ignored one": {listed(ignore, "{interface: eth0, addresses: [192.0.2.10/24]}"), true},
-		"a selector after an ignored one": {listed("{deviceSelector: {busPath: \"0*\"}, ignore: true}", "{deviceSelector: {busPath: \"1*\"}, dhcp: true}"), true},
-
-		"nothing configured, DHCP by default": {cards("{interface: eth0, mtu: 1400}"), true},
-		"a document stops the default DHCP":   {link("eth0", "mtu: 1400\n"), false},
-		"a document with an address":          {link("eth0", "addresses: [{address: 192.0.2.10/24}]\n"), true},
-		"a DHCP document":                     {yamlDoc("DHCPv6Config", "name: eth0\n"), true},
-		"lo":                                  {link("lo", "addresses: [{address: 192.0.2.10/24}]\n"), false},
-		"a dummy card":                        {yamlDoc("DummyLinkConfig", "name: dummy0\naddresses: [{address: 192.0.2.10/24}]\n"), false},
-		"DHCP of the old list":                {cards("{interface: eth0, dhcp: true}") + "---\n" + link("eth1", "mtu: 1400\n"), true},
-		"a VLAN of the old list":              {cards("{interface: eth0, vlans: [{vlanId: 5, addresses: [192.0.2.10/24]}]}") + "---\n" + link("eth1", "mtu: 1400\n"), true},
-		"an ignored card":                     {cards("{interface: eth0, ignore: true, addresses: [192.0.2.10/24]}") + "---\n" + link("eth1", "mtu: 1400\n"), false},
-		"a dummy of the old list":             {cards("{interface: dummy0, dummy: true, addresses: [192.0.2.10/24]}") + "---\n" + link("eth1", "mtu: 1400\n"), false},
-		"an ignored entry that says dummy":    {cards("{interface: eth1, ignore: true, dummy: true}") + "---\n" + yamlDoc("DHCPv4Config", "name: eth1\n"), true},
-		// Talos brings the card up and runs DHCP for the document, whatever the old list ignores.
-		"DHCP on an ignored card":         {cards("{interface: eth1, ignore: true}") + "---\n" + yamlDoc("DHCPv4Config", "name: eth1\n"), true},
-		"DHCP on lo":                      {yamlDoc("DHCPv4Config", "name: lo\n"), false},
-		"DHCP on a dummy card":            {yamlDoc("DummyLinkConfig", "name: dummy0\n") + "---\n" + yamlDoc("DHCPv4Config", "name: dummy0\n"), false},
-		"DHCP on a dummy of the old list": {cards("{interface: dummy0, dummy: true}") + "---\n" + yamlDoc("DHCPv4Config", "name: dummy0\n"), false},
-	}
-	for name, c := range cases {
-		cfg, err := configloader.NewFromBytes([]byte(c.text))
-		if err != nil {
-			t.Fatal(name, err)
-		}
-		if got := addressed(cfg); got != c.want {
-			t.Errorf("%s: %v", name, got)
-		}
-	}
-}
-
-// A card listed twice: the DHCP of the entry after an ignored one is none, so the card that had it goes.
-func TestComparisonWarnsOfACardListedTwice(t *testing.T) {
-	listed := func(entries ...string) string { return cards(entries...) + "---\n" + link("eth1", "mtu: 1400\n") }
-	const ignore, asks = "{interface: eth0, ignore: true}", "{interface: eth0, dhcp: true}"
-	today := listed(asks)
-	for name, c := range map[string]struct {
-		would string
-		want  []string
-	}{
-		"ignored, then DHCP":                  {listed(ignore, asks), []string{noAddressSaid}},
-		"ignored, then a written address":     {listed(ignore, "{interface: eth0, addresses: [192.0.2.10/24]}"), nil},
-		"an ignored selector changes nothing": {listed("{deviceSelector: {busPath: \"0*\"}, ignore: true}", asks), nil},
-	} {
-		if got := warnedBetween(t, today, c.would); !slices.Equal(got, c.want) {
-			t.Errorf("%s: %q", name, got)
-		}
-	}
-}
-
-// An ignored entry is skipped whole, so a DHCP document on its card still gives an address, and the warning
-// still shows where that document goes.
-func TestComparisonWarnsBesideAnIgnoredDummy(t *testing.T) {
-	ignored := cards("{interface: eth1, ignore: true, dummy: true}") + "---\n" + link("eth0", "mtu: 1400\n")
-	asked := ignored + "---\n" + yamlDoc("DHCPv4Config", "name: eth1\n")
-	if got := warnedBetween(t, asked, asked); len(got) != 0 {
-		t.Errorf("the DHCP card stays: %q", got)
-	}
-	if got := warnedBetween(t, asked, ignored); len(got) != 1 || !strings.HasPrefix(got[0], "no-address: ") {
-		t.Errorf("the DHCP card goes: %q", got)
 	}
 }
 
