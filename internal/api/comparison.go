@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/ginsys/bronzeward/internal/compile"
 	"github.com/ginsys/bronzeward/internal/id"
 	"github.com/ginsys/bronzeward/internal/ingest"
@@ -81,6 +83,8 @@ const (
 	// as settings costs seconds and hundreds of MiB.
 	maxComparedText = 2 << 20
 	unreadLarge     = "too-large"
+
+	unreadTodaysOrder = "todays-order" // a value against a block where today's order decides: clashes
 )
 
 // waitingRow is a row of a place that a machine is in.
@@ -570,6 +574,14 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	if done {
 		return err
 	}
+	clash, err := clashes(at, slices.Concat(texts, edited), read.opened(), rows)
+	if err != nil {
+		return b.unread(unreadText, unreadableChanges)
+	}
+	if clash {
+		b.ordered(read, stored, rows)
+		return b.unread(unreadTodaysOrder, "")
+	}
 	hidden, err := places.At(texts[0].Text, a.marked[0])
 	if err != nil {
 		return b.unread(unreadText, unreadableStored)
@@ -624,6 +636,13 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 		_, ordered := openBefore(f.Key)
 		return !had[kind{f.Key, f.Rule}] && (!ordered || partaking(f, applied) != "")
 	})
+	// What the rules refuse is known whatever an unset's reading and the read-back find.
+	for _, k := range slices.SortedFunc(maps.Keys(refused), places.Key.Compare) {
+		blocked := comparisonBlocked{Kind: blockedPlace, Message: strings.TrimSpace(k.Document+" "+k.Pointer) + ": " + refusedBy[refused[k].Rule],
+			Settings: []configurationKey{configurationKey(k)}}
+		blocked.Change = partaking(refused[k], applied)
+		b.Blocked = append(b.Blocked, blocked)
+	}
 	would, openAt := base.result, base.opened()
 	// An unset takes a value out of today's order. Where that order goes on deciding there, it is read
 	// over the texts with the unsets alone, so that no other row's value gets in.
@@ -672,13 +691,6 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 		}
 	}
 	would = would.TakeAll(slices.Collect(maps.Keys(taken)), decided)
-	// What the rules refuse is known whatever the read-back finds.
-	for _, k := range slices.SortedFunc(maps.Keys(refused), places.Key.Compare) {
-		blocked := comparisonBlocked{Kind: blockedPlace, Message: strings.TrimSpace(k.Document+" "+k.Pointer) + ": " + refusedBy[refused[k].Rule],
-			Settings: []configurationKey{configurationKey(k)}}
-		blocked.Change = partaking(refused[k], applied)
-		b.Blocked = append(b.Blocked, blocked)
-	}
 	// What the rules refuse stands in no text: the rest is read back without it.
 	rest := would
 	rest.Refusals = nil
@@ -693,6 +705,59 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	}
 	b.warn(rest)
 	return nil
+}
+
+// clashes is whether, at one setting that today's order decides and a row meets, one of texts gives a
+// value and another a block or a setting inside one. A change there can take either, and what the other
+// gives would be lost with it, so such a machine is not compared (persistence-api.md, "A setting that
+// today's order still decides").
+func clashes(at places.Machine, texts []placedText, open func(places.Key) (int, bool), rows []waitingRow) (bool, error) {
+	values, blocks := map[places.Key]bool{}, map[places.Key]bool{}
+	for _, t := range texts {
+		alone := t.Text
+		alone.At = places.Place{}
+		r, err := places.Decide(at, nil, []places.Text{alone})
+		if err != nil {
+			return false, err
+		}
+		for _, s := range r.Lift().Settings {
+			for b := range s.Key.Blocks() {
+				blocks[b] = true
+			}
+			switch {
+			case s.Winner.Deletes():
+			case s.Winner.Node.Kind == yaml.MappingNode:
+				blocks[s.Key] = true
+			default:
+				values[s.Key] = true
+			}
+		}
+	}
+	for k := range values {
+		if _, ok := open(k); ok && blocks[k] && len(touching(rows, k)) > 0 {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// ordered lists, for a machine that is not compared for today's order, the settings that this order
+// decides and a row meets, each with what is stored there and the rows that stand there.
+func (b *comparisonBody) ordered(read readPlaces, stored []configurationSetting, rows []waitingRow) {
+	before, open := map[places.Key]*comparedValue{}, maps.Clone(read.by)
+	openAt := read.opened()
+	for _, s := range stored {
+		k := places.Key(s.configurationKey)
+		before[k] = compared(s)
+		if i, ok := openAt(k); ok {
+			open[k] = i
+		}
+	}
+	for _, k := range slices.SortedFunc(maps.Keys(open), places.Key.Compare) {
+		if at := touching(rows, k); len(at) > 0 {
+			b.Settings = append(b.Settings, comparisonSetting{configurationKey: configurationKey(k), Stored: before[k], Changes: at})
+		}
+	}
 }
 
 // atOrInside is whether keys has k or a block that k is inside of.

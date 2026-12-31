@@ -45,6 +45,7 @@ type nestedSetting struct {
 	rows                    []nestedChange
 	enough                  [6]int
 	emptyApart, notCompared map[string]int
+	without                 [3]int
 }
 
 // TestComparisonNested: whatever stands at a setting and inside it, in the texts, in the rows and in what
@@ -85,7 +86,13 @@ func TestComparisonNested(t *testing.T) {
 			"would <nil>, composed map[string]interface {}{}, a change writes {}: true":  43,
 			"would map[string]interface {}{}, composed <nil>, a change writes {}: false": 26,
 		},
-		notCompared: map[string]int{"not-composed changes": 3845}})
+		// Counted by which of the three compositions fails.
+		notCompared: map[string]int{
+			"not-composed changes: after the item false, with the own rows false, with all false": 3152,
+			"not-composed changes: after the item false, with the own rows true, with all false":  94,
+			"not-composed changes: after the item false, with the own rows true, with all true":   545,
+			"not-composed changes: after the item true, with the own rows false, with all false":  54,
+		}})
 }
 
 // TestComparisonNestedValue is the table over a block against a value: an own block with a child and a
@@ -132,6 +139,7 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 	base := shapeBase(t, "v1.14", setting.kind)
 	var mu sync.Mutex
 	var counted, ordered, structural, refusedByWrite, unplaced, decidedKeys, changedKeys, refusals int
+	var without [3]int // compared only for the lack of the value against the block, of the order, of the row
 	emptyApart := map[string]int{}
 	notCompared := map[string]int{}
 	faults := map[string][]string{}
@@ -139,6 +147,30 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 		mu.Lock()
 		defer mu.Unlock()
 		*n += by
+	}
+	// against is whether one of texts gives a value at pointer and another a block: a map, which is also
+	// what holds a setting inside it. A "$patch: delete" gives neither.
+	against := func(texts []places.Text, pointer string) bool {
+		var value, block bool
+		for _, x := range texts {
+			v, ok := readX(t, x.Body, doc), true
+			if pointer != at {
+				for _, name := range strings.Split(pointer[len(at)+1:], "/") {
+					m, _ := v.(map[string]any)
+					v, ok = m[name]
+					if !ok {
+						break
+					}
+				}
+			}
+			switch m, is := v.(map[string]any); {
+			case is:
+				block = block || m["$patch"] == nil
+			case ok && v != nil:
+				value = true
+			}
+		}
+		return value && block
 	}
 	// what a text, finished or one setting of a decision, holds at a pointer: nil for nothing and for a
 	// block with content, which the settings inside it tell.
@@ -387,6 +419,42 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 					}
 					if noPlace {
 						count(&unplaced, 1)
+						return
+					}
+					// A value against a block at one setting, at or inside which or around which today's order
+					// decides and a row stands, is not compared. The three are read here from the texts
+					// themselves, and alone counts the cases that only one of them keeps compared.
+					var clash bool
+					var alone [3]bool
+					for _, pointer := range pointers {
+						is := [3]bool{against(append(slices.Clone(storedPlain), plain...), pointer), byOrder(key(pointer)),
+							slices.ContainsFunc(waits, func(w waitingRow) bool {
+								if w.isItem() {
+									return slices.ContainsFunc(w.keys, key(pointer).Meets)
+								}
+								return w.key.Meets(key(pointer))
+							})}
+						clash = clash || is[0] && is[1] && is[2]
+						for i := range is {
+							alone[i] = alone[i] || !is[i] && is[(i+1)%3] && is[(i+2)%3]
+						}
+					}
+					if clash != (b.Reason == "todays-order") {
+						fault("clash", "a value against a block %v, compared %v, %q", clash, *b.Compared, b.Reason)
+						return
+					}
+					for i := range alone {
+						if !clash && alone[i] {
+							count(&without[i], 1)
+						}
+					}
+					if clash {
+						if b.Unreadable != "" || slices.ContainsFunc(b.Settings, func(s comparisonSetting) bool { return s.Would != nil || s.Changed != nil }) {
+							fault("answered", "%q, %+v", b.Unreadable, b.Settings)
+						}
+						mu.Lock()
+						defer mu.Unlock()
+						notCompared[b.Reason]++
 						return
 					}
 					touchesOrder := slices.ContainsFunc(waits, func(w waitingRow) bool {
@@ -703,6 +771,10 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 		if n < setting.enough[i] {
 			t.Errorf("too few cases, count %d: %d", i, n)
 		}
+	}
+	// Each of the three conditions of a clash keeps cases compared.
+	if without != setting.without {
+		t.Errorf("compared for the lack of one condition: %v, want %v", without, setting.without)
 	}
 	if !maps.Equal(emptyApart, setting.emptyApart) {
 		t.Errorf("nothing against an empty block at a setting that a row names: %#v, want %#v", emptyApart, setting.emptyApart)
