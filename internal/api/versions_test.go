@@ -116,7 +116,7 @@ func TestMachineVersionNumbers(t *testing.T) {
 	want("not pending: runs what it should", 1, 1, false)
 	e.second("same", nil, of(e.machine, requoted(t)))
 	want("not pending, equal in content: runs what it should", 2, 2, false)
-	e.second("other", nil, of(e.machine, moved))
+	e.second("other", nil, of(e.machine, edited(t, contentEqualHostname, "synthetic-other")))
 	want("pending with an applied release: runs its number", 3, 1, false)
 	mustExec(t, e.db, `UPDATE machine_state SET applied_source = 'adoption' WHERE machine = $1`, e.machine)
 	want("pending after an adoption: as imported", 3, 0, true)
