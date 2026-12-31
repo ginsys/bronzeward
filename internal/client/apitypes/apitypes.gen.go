@@ -5668,7 +5668,7 @@ type VersionDetailBody struct {
 	MadeBy string `json:"madeBy"`
 	Number int    `json:"number"`
 
-	// Places The places `all`, `controlplane` and `worker`. Read for one machine, the items of a place stand in that machine's composition order; an item stands twice where two machines compose two in opposite order.
+	// Places The places `all`, `controlplane` and `worker`. Read for one machine, the items of a place stand in that machine's composition order; an item stands twice only where the orders of the machines contradict each other.
 	Places      []VersionPlace `json:"places"`
 	PublishedAt time.Time      `json:"publishedAt"`
 	PublishedBy CreatedBy      `json:"publishedBy"`

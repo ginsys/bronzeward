@@ -154,34 +154,41 @@ func (a versionItem) same(b versionItem) bool {
 }
 
 // mergeOrders is one list of a place's items from own, each machine's items in composition order:
-// read for one machine, the list keeps that order. An item stands twice only where two machines order
-// two items in opposite ways.
+// read for one machine, the list keeps that order. An item stands twice only where the orders of the
+// machines contradict each other.
 func mergeOrders(machines []snapshotMachine, own [][]versionItem) []versionPlaceItem {
 	out := []versionPlaceItem{}
-	// waits is true while a machine has another item before c.
-	waits := func(c versionItem) bool {
-		return slices.ContainsFunc(own, func(s []versionItem) bool {
+	// before is the first machine that has another item before c, -1 where none has.
+	before := func(c versionItem) int {
+		return slices.IndexFunc(own, func(s []versionItem) bool {
 			return len(s) > 0 && !c.same(s[0]) && slices.ContainsFunc(s, c.same)
 		})
 	}
 	for {
-		// The next item is one that no machine waits with; where all wait, the orders disagree and
-		// the first machine's goes.
-		next := -1
+		// The next item is one that stands first for every machine that still has it.
+		first, next := -1, -1
 		for i, s := range own {
 			if len(s) == 0 {
 				continue
 			}
-			if !waits(s[0]) {
+			if first < 0 {
+				first = i
+			}
+			if before(s[0]) < 0 {
 				next = i
 				break
 			}
-			if next < 0 {
-				next = i
-			}
+		}
+		if first < 0 {
+			return out
 		}
 		if next < 0 {
-			return out
+			// Every first item has another before it somewhere. Going from one to that other ends in
+			// a circle, the contradiction: the item met twice goes.
+			met := map[int]bool{}
+			for next = first; !met[next]; next = before(own[next][0]) {
+				met[next] = true
+			}
 		}
 		item := versionPlaceItem{versionItem: own[next][0], Machines: []string{}}
 		for i, s := range own {
