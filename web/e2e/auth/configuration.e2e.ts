@@ -152,7 +152,7 @@ describe("attaching and detaching a fragment on the page Configuration (#1731)",
     await expect($("main section.fragments")).toHaveText(expect.stringContaining("A fragment that stands at one machine only is listed on that machine's page."));
 
     await $(`main button[aria-label="Detach platform (this cluster's)"]`).click();
-    await expect($("main .press")).toHaveText(expect.stringContaining("platform (this cluster's) goes from every worker, wherever it stands now. The control planes keep it."));
+    await expect($("main .press")).toHaveText(expect.stringContaining("platform (this cluster's) goes from every worker, wherever it stands now. It stays on 2 control planes."));
     const seen = await measure();
     expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
     expect(seen.small).toBe(0);
