@@ -12,6 +12,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/validation"
 	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
 
+	"github.com/ginsys/bronzeward/internal/client/apitypes"
 	"github.com/ginsys/bronzeward/internal/compile"
 	"github.com/ginsys/bronzeward/internal/ingest"
 	"github.com/ginsys/bronzeward/internal/places"
@@ -25,11 +26,16 @@ const (
 		"Only one is used. Take one away or give one another metric."
 )
 
-// warned is each warning of an answer: its kind and sentence.
+// warned is each warning of an answer: its kind and sentence. A kind that the API description does not name
+// is marked, so that no test takes it for the warning.
 func warned(b comparisonBody) []string {
 	var out []string
 	for _, w := range b.Warnings {
-		out = append(out, w.Kind+": "+w.Message)
+		said := w.Kind + ": " + w.Message
+		if !apitypes.ComparisonWarningKind(w.Kind).Valid() {
+			said = "not in the API description: " + said
+		}
+		out = append(out, said)
 	}
 	return out
 }
