@@ -37,6 +37,7 @@ func TestComparisonOrderRules(t *testing.T) {
 	// The text of the first fragment in gone, attached again where it stands: nothing goes and nothing is new.
 	const again = "again"
 	under := []fragment{{"x", "cluster", "{}"}, {"a", "role", "{child: a}"}, {"b", "role", "{child: b}"}}
+	deleted := []fragment{{"a", "cluster", "{$patch: delete}"}, {"b", "cluster", "{child: b}"}}
 	version := func(gone int, name, place, v string) *item { return &item{[]int{gone}, name, place, x(v)} }
 	detach := func(gone int, name string) *item { return &item{gone: []int{gone}, name: name, place: "all"} }
 
@@ -51,6 +52,8 @@ func TestComparisonOrderRules(t *testing.T) {
 		want      map[string]string // by pointer: what decides, what the machine gets, and whether it differs
 		blocked   string            // the row that the one refusal names, "-" where it names none, "" for no refusal
 		listed    string            // a waiting value that the setting X lists among those that do not win
+		// notCompared is why nothing is compared, "" where the machine is compared
+		notCompared string
 	}{
 		{name: "a typed value wins by place", own: "mine", fragments: one, rows: []row{mine("new")},
 			want: map[string]string{at: "place new true"}},
@@ -129,10 +132,12 @@ func TestComparisonOrderRules(t *testing.T) {
 			fragments: []fragment{{"a", "cluster", "{child: a}"}, {"b", "cluster", "{child: b}"}},
 			rows:      []row{{"mine", "machine", "unset", child, ""}, set("new", "machine", other, "new")},
 			want:      map[string]string{child: "order b false", other: "place new true"}},
-		{name: "an unset beside a set, under a delete and a block", own: "{child: mine}",
-			fragments: []fragment{{"a", "cluster", "{$patch: delete}"}, {"b", "cluster", "{child: b}"}},
-			rows:      []row{{"mine", "machine", "unset", child, ""}, set("new", "machine", other, "new")},
-			want:      map[string]string{child: "order b false", other: "place new true"}},
+		// Without the value that is unset, today's order deletes a block that nothing gives: the texts that an
+		// unset leaves there do not compose, alone or beside another row.
+		{name: "an unset beside a set, under a delete and a block", own: "{child: mine}", fragments: deleted,
+			rows: []row{{"mine", "machine", "unset", child, ""}, set("new", "machine", other, "new")}, notCompared: "not-composed"},
+		{name: "the unset alone, under a delete and a block", own: "{child: mine}", fragments: deleted,
+			rows: []row{{"mine", "machine", "unset", child, ""}}, notCompared: "not-composed"},
 
 		{name: "a leave-out at all around what the order decides takes nothing", fragments: under,
 			rows: []row{{"mine", "all", "leave-out", at, ""}}, want: map[string]string{at: "not listed", child: "order b false"}},
@@ -141,7 +146,9 @@ func TestComparisonOrderRules(t *testing.T) {
 		{name: "a leave-out at all takes what is weaker than it beside what stays",
 			fragments: append([]fragment{{"c", "cluster", "{weak: c}"}, {"d", "cluster", "{weak: d}"}}, under...),
 			rows:      []row{{"mine", "all", "leave-out", at, ""}},
-			want:      map[string]string{child: "order b false", at + "/weak": "not listed"}},
+			want:      map[string]string{child: "order b false", at + "/weak": "place (deleted) true"}},
+		{name: "an unset that leaves the order's text takes the source from it", own: "[mine]", fragments: []fragment{{"a", "cluster", "[]"}, {"b", "cluster", "[a]"}},
+			rows: []row{{"mine", "machine", "unset", at, ""}}, want: map[string]string{at: "order [a] true"}},
 		{name: "a leave-out at the role wins over what the role attaches", fragments: under,
 			rows: []row{{"mine", "worker", "leave-out", at, ""}},
 			want: map[string]string{at: "place (deleted) false", child: "not listed"}},
@@ -212,8 +219,11 @@ func TestComparisonOrderRules(t *testing.T) {
 			if err := b.compare(m, "v1.14", waits, items, noReferences); err != nil {
 				t.Fatal(err)
 			}
+			if b.Reason != c.notCompared {
+				t.Fatalf("not compared: got %q %s, want %q, blocked %+v", b.Reason, b.Unreadable, c.notCompared, b.Blocked)
+			}
 			if !*b.Compared {
-				t.Fatalf("not compared: %q %s, blocked %+v", b.Reason, b.Unreadable, b.Blocked)
+				return
 			}
 			find := func(pointer string) (comparisonSetting, bool) {
 				i := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return s.Document == "" && s.Pointer == pointer })
