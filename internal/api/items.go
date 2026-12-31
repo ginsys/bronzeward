@@ -572,10 +572,14 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 		})
 	}
 	before, after := stays(m.fragments), stays(w.composed)
+	stands := map[string]int{}
+	for i, frv := range after {
+		stands[frv] = i
+	}
 	moved := map[string]bool{}
 	for i, a := range before {
 		for _, b := range before[i+1:] {
-			if slices.Index(after, a) > slices.Index(after, b) {
+			if stands[a] > stands[b] {
 				moved[a], moved[b] = true, true
 			}
 		}
