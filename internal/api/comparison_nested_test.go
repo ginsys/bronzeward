@@ -556,7 +556,9 @@ func TestComparisonNested(t *testing.T) {
 						// `would` saying nothing, and a save writes what `would` says. The cases at a setting that a
 						// row names are counted, and their number is asserted.
 						if emptyValue(given) && emptyValue(got) {
-							if !reflect.DeepEqual(got, given) && slices.ContainsFunc(waits, func(w waitingRow) bool { return w.key.Pointer == pointer }) {
+							// A block with a value inside it has none of its own here, and is not counted.
+							holds := slices.ContainsFunc(pointers, func(in string) bool { return strings.HasPrefix(in, pointer+"/") && want[in] != nil })
+							if !holds && !reflect.DeepEqual(got, given) && slices.ContainsFunc(waits, func(w waitingRow) bool { return w.key.Pointer == pointer }) {
 								writes := item != nil && strings.Contains(item.x, "{}") ||
 									slices.ContainsFunc(waits, func(w waitingRow) bool { return strings.Contains(w.text, "{}") })
 								kind := fmt.Sprintf("would %#v, composed %#v, a change writes {}: %v", got, given, writes)
