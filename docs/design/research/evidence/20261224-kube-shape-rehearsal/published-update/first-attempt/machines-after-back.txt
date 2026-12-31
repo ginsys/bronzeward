@@ -1,0 +1,8 @@
+# sha256 of each node's machine configuration, read from the node
+10.77.0.2 6334530f5a8d56ce09caf136299503c08e1dca7fbec0bc6ca07ef460c62bbfed
+10.77.0.3 496f9fdd2e639299301ff70f0b52618717aa34c59a8dc96335fc4e0c6ede04fa
+# release tables: rows, sha256 of the rows
+release 1 b9ded7879d532fd549cec9a54b3f51593deb8f3d0c2cde526bf064bdbe35573d
+release_machine 2 4b26c39195e493c6fe9ae18b49118874e818b02d868327a638e1f198ea42bcc7
+release_own_text 0 -
+release_source 2 cf26c64719e9f3e7ee087771775bd68629b4d37dd0671f1ea629f5d565b90715

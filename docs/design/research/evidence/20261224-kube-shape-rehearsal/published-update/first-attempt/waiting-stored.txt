@@ -1,0 +1,15 @@
+Waits at machine bw-w337-worker-1: v1alpha1 /machine/nodeLabels/rack, set to rack-a.
+Nothing is sent to a machine. Saving comes later.
+See what waits: bronzewardctl --context 'lab' changes show 'cl_vjvkw7myawjvarhsxvrl2ym4aq'
+Undo it: bronzewardctl --context 'lab' changes undo 'cl_vjvkw7myawjvarhsxvrl2ym4aq' 'chg_x43pnzjh2o7b74vqpi5nlkpequ' --base 1
+CHANGE                          REVISION  PLACE             DOCUMENT  SETTING                   WHAT           WHO                                WHEN
+chg_x43pnzjh2o7b74vqpi5nlkpequ  1         bw-w337-worker-1  v1alpha1  /machine/nodeLabels/rack  Set to rack-a  h-all at https://10.77.0.100:8443  2026-12-31T19:58:11Z
+Nothing is sent to a machine. Saving comes later.
+What you change in a draft is not listed here.
+To undo one: bronzewardctl --context 'lab' changes undo 'cl_vjvkw7myawjvarhsxvrl2ym4aq' <CHANGE> --base <REVISION>
+
+What each machine would get
+“Today” is what the published texts give. A machine can still run an older release. Changes made on the machine outside Bronzeward are not in this.
+bw-w337-worker-1: Not compared: no imported configuration is in use for it yet
+Only the machines that a change above names are shown.
+waiting_change rows and their sha256: 1 a47691a83a1d576159172618b8778ccb3b28a4601a1565875ed7586d6ebfa11f

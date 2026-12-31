@@ -1,0 +1,7 @@
+window 20:25:02.3 to 20:27:27.7 UTC
+control-no-token: 1 requests, 1 refused {'401': 1}, 0 with no answer {}, longest time between two successes 0.0 s, slowest 0.0 s
+read: 727 requests, 0 refused {}, 0 with no answer {}, longest time between two successes 0.3 s, slowest 0.1 s
+save: 146 requests, 0 refused {}, 1 with no answer {'RemoteDisconnected': 1}, longest time between two successes 2.0 s, slowest 0.1 s
+draft-read: 1 requests, 0 refused {}, 0 with no answer {}, longest time between two successes 0.0 s, slowest 0.0 s
+save 95 got no answer; read afterwards: not stored
+ready/replicas of the Deployment, one sample a second: {'2/2': 124, '2/3': 12}

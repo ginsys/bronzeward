@@ -1,0 +1,7 @@
+# migrations
+1 schema
+2 restore_keeps_rights
+3 waiting_change
+4 saved_cluster
+# floor
+2
