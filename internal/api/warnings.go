@@ -24,7 +24,7 @@ type comparisonWarning struct {
 }
 
 const (
-	warnGateways  = "two-default-gateways"
+	warnGateways = "two-default-gateways"
 	warnEviction = "eviction-limits"
 )
 
