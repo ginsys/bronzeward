@@ -3627,8 +3627,9 @@ reads the value.
 - The list, the write of a `set` and Undo are API revision 55, the write of
   `unset` and `leave-out` is API revision 58, the comparison is API revision 62,
   the address of a card is API revision 64, `attach` and `detach` of a fragment
-  API revision 65, the comparison's `warnings` are API revision 66 (§9.1). The list shows a
-  machine's value under the same test as the read of its import base (§3.2.1).
+  API revision 65, the comparison's `warnings` are API revision 66, their kind `no-address`
+  API revision 68 (§9.1). The list shows a machine's value under the same test as the read of
+  its import base (§3.2.1).
 
 #### Tests the contract requires
 
@@ -5670,6 +5671,7 @@ API revisions:
 | 65 | Attach and detach of a fragment as a change that waits (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `POST /clusters/{id}/changes` takes `fragment` and, with `attach`, `revision`, with the refusals `revision-not-current` and `comes-with-profile`; a row of the list and the answer to a write carry `itemName` and, for `attach`, `itemRevisionNumber`, and the comparison compares it. A client of an earlier revision is unaffected: it writes no such row, and reads one as a change with no value. No client minimum moves |
 | 66 | Warnings of the comparison (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `GET /clusters/{id}/changes/comparison` answers `warnings` where it compares, to a caller who reads the machine's own settings. A client of an earlier revision ignores the member. No client minimum moves |
 | 67 | The network cards of a machine (§3.1.2, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `GET /clusters/{id}/configuration?machine=&cards=true` adds `cards` and `otherCards`, and a card typed after a waiting `attach` that brings a reference for it is refused `secret-not-here`. A client reads `apiRevision` before it asks: an earlier server answers `400` for the parameter. No client minimum moves |
+| 68 | The warning of the comparison that a machine loses its address (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `warnings` can hold the kind `no-address`. A client shows the `message` and needs no rule for a kind that it does not know. No client minimum moves |
 
 ### 9.2 Resources and routes
 
