@@ -755,7 +755,7 @@ func (a placedAnswer) moved(stored, edited places.Result, kept map[int]bool, blo
 	}
 	// A setting that the stored places refused, and of which the changes leave nothing, has moved too.
 	for _, f := range stored.Refusals {
-		if _, ok := is[f.Key]; !ok && !refusedNow[f.Key] && !block(f.Key) {
+		if o, ok := is[f.Key]; (!ok || o.Deletes()) && !refusedNow[f.Key] && !block(f.Key) {
 			taken[f.Key] = true
 		}
 	}
@@ -945,7 +945,7 @@ func (b *comparisonBody) settings(read readPlaces, openAt func(places.Key) (int,
 			keys[r.key] = true
 		}
 	}
-	said := decided.Sides()
+	said, stays := decided.Sides(), holding(is)
 	for _, k := range slices.SortedFunc(maps.Keys(keys), places.Key.Compare) {
 		// A block around other settings says nothing by itself, unless a row or a refusal names it, or
 		// a value that stood there goes.
@@ -977,7 +977,8 @@ func (b *comparisonBody) settings(read readPlaces, openAt func(places.Key) (int,
 			var s configurationSetting
 			var err error
 			switch {
-			case says && (gets == nil && win.Deletes() || gets != nil && win.Says(*gets)):
+			// A block in which a value stays is not said to be left out.
+			case says && (gets == nil && win.Deletes() && !stays[k] || gets != nil && win.Says(*gets)):
 				n, _ := slices.BinarySearchFunc(decided.Settings, k, func(s places.Setting, k places.Key) int { return s.Key.Compare(k) })
 				s, err = next.decided(decided, k, byPlace, win, slices.Concat(decided.Settings[n].Beats, decided.Settings[n].Same))
 			case gets != nil:

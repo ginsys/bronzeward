@@ -643,14 +643,14 @@ func TestComparisonNested(t *testing.T) {
 	}
 	want := map[string]int{
 		"would <nil>, composed map[string]interface {}{}, a change writes {}: false": 10,
-		"would <nil>, composed map[string]interface {}{}, a change writes {}: true":  28,
-		"would map[string]interface {}{}, composed <nil>, a change writes {}: false": 19,
+		"would <nil>, composed map[string]interface {}{}, a change writes {}: true":  43,
+		"would map[string]interface {}{}, composed <nil>, a change writes {}: false": 26,
 	}
 	if !maps.Equal(emptyApart, want) {
 		t.Errorf("nothing against an empty block at a setting that a row names: %#v, want %#v", emptyApart, want)
 	}
 	// Every reason that the table accepts, with how often.
-	reasons := map[string]int{"not-composed changes": 2755}
+	reasons := map[string]int{"not-composed changes": 3845}
 	if !maps.Equal(notCompared, reasons) {
 		t.Errorf("not compared: %#v, want %#v", notCompared, reasons)
 	}
