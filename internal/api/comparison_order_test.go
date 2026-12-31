@@ -122,6 +122,15 @@ func TestComparisonOrderRules(t *testing.T) {
 		{name: "a setting beside, in the block around what the order decides", fragments: []fragment{{"a", "role", "{child: a}"}, {"b", "role", "{child: b}"}},
 			rows: []row{set("mine", "machine", other, "new")}, want: map[string]string{child: "order b false", other: "place new true"}},
 
+		{name: "an unset beside a set at the machine", own: "{child: mine}",
+			fragments: []fragment{{"a", "cluster", "{child: a}"}, {"b", "cluster", "{child: b}"}},
+			rows:      []row{{"mine", "machine", "unset", child, ""}, set("new", "machine", other, "new")},
+			want:      map[string]string{child: "order b false", other: "place new true"}},
+		{name: "an unset beside a set, under a delete and a block", own: "{child: mine}",
+			fragments: []fragment{{"a", "cluster", "{$patch: delete}"}, {"b", "cluster", "{child: b}"}},
+			rows:      []row{{"mine", "machine", "unset", child, ""}, set("new", "machine", other, "new")},
+			want:      map[string]string{child: "order b false", other: "place new true"}},
+
 		{name: "a refusal names the first row of the list, an attach too", itemFirst: true, fragments: one,
 			item: version(0, "f", "all", "[i]"), rows: []row{set("role", "worker", child, "w")},
 			want: map[string]string{at: "undecided - true"}, blocked: "item"},
