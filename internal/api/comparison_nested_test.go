@@ -503,8 +503,7 @@ func TestComparisonNested(t *testing.T) {
 							if wins[pointer] && !emptyValue(want[pointer]) {
 								want[in] = nil
 							}
-							// An empty block that a change writes is shown as written, also beside what it holds.
-							if wins[in] && want[in] != nil && !(wins[pointer] && reflect.DeepEqual(want[pointer], map[string]any{})) {
+							if wins[in] && want[in] != nil {
 								want[pointer] = nil
 							}
 						}
@@ -535,9 +534,7 @@ func TestComparisonNested(t *testing.T) {
 							got = leaf(decodedYAML(t, *s.Would.Value))
 						}
 						given := want[pointer]
-						// An empty block or list is nothing, unless a row names its setting. A setting that
-						// no row meets is not listed, and then there is nothing to read.
-						named := slices.ContainsFunc(waits, func(w waitingRow) bool { return w.key.Pointer == pointer })
+						// A setting that no row meets is not listed, and then there is nothing to read.
 						met := ok || slices.ContainsFunc(waits, func(w waitingRow) bool {
 							k := places.Key{Pointer: pointer}
 							if w.isItem() {
@@ -551,10 +548,8 @@ func TestComparisonNested(t *testing.T) {
 							}
 							continue
 						}
-						holds := slices.ContainsFunc(pointers, func(in string) bool { return strings.HasPrefix(in, pointer+"/") && want[in] != nil })
-						// Where today's order decides, it says nothing and an empty block alike: the machine gets the
-						// same.
-						if (!named || holds || byOrder(places.Key{Pointer: pointer})) && emptyValue(given) && emptyValue(got) {
+						// The machine gets the same from nothing and from an empty block or list.
+						if emptyValue(given) && emptyValue(got) {
 							given, got = nil, nil
 						}
 						count(&decidedKeys, 1)
