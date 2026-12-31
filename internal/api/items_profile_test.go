@@ -307,9 +307,10 @@ func TestProfileSourceLeft(t *testing.T) {
 // today's order still decides"). The rows give one answer in every order of writing.
 func TestProfileAsAssigned(t *testing.T) {
 	e := newItemEnv(t)
-	tier := yamlDoc(comparedTier, "labels:\n  tier: profile\n")
+	const imported = "/machine/env/BW_OWN" // of newItemEnv's imported text alone: "mine"
 	base := e.sharedProfile("base", e.item(true, "ntp", "cluster", labels("ntp", "l1")).revision,
-		e.item(true, "logs", "site", labels("logs", "g1")).revision, e.item(true, "tier", "cluster", "version: v1alpha1\n---\n"+tier).revision)
+		e.item(true, "logs", "site", labels("logs", "g1")).revision,
+		e.item(true, "env", "cluster", "version: v1alpha1\nmachine:\n  env:\n    BW_OWN: profile\n").revision)
 	old := e.sharedProfile("old", e.item(true, "disks", "cluster", labels("disks", "d1")).revision)
 	names := []string{"ntp", "logs", "disks"}
 	answers := func(bodies ...string) (out []string) {
@@ -325,10 +326,8 @@ func TestProfileAsAssigned(t *testing.T) {
 	if other := answers(rows[1], rows[0]); !slices.Equal(got, other) {
 		t.Errorf("in the other order %v; want %v", other, got)
 	}
-	b := e.waiting()
-	i := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return strings.HasSuffix(s.Pointer, "/tier") })
-	if i < 0 || b.Settings[i].Would == nil || outcome(b.Settings[i].Would.configurationValue) != "mine" {
-		t.Errorf("the imported text's own setting: %d %+v", i, b.Settings)
+	if got := e.waiting().line("", imported); !strings.HasPrefix(got, "place mine") || !strings.Contains(got, "=> place mine") {
+		t.Errorf("the imported text's own setting: %q", got)
 	}
 	e.empty()
 	e.assign([]string{"base"})
