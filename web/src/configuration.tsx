@@ -187,7 +187,7 @@ function PlaceItem({ cluster, place }: { cluster: string; place: Place }) {
           <Unread answer={here} what="What stands here" view={view} />
           <Refused answer={here} view={view} />
           <AddSetting onPage={onPage} contract={c.kind === "ok" ? c.data.contract : ""} />
-          <Fragments />
+          <Fragments have={place === "all" ? [all] : [all, here]} />
           <Waiting onPage={onPage} wider={place === "all" ? [] : [{ place: "all" }]} contract={c.kind === "ok" ? c.data.contract : ""} />
           {here.readable && (
             <section className="near" aria-label={place === "all" ? "For all machines" : `Only for ${TITLES[place]}`}>

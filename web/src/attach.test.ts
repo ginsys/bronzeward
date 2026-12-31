@@ -49,8 +49,10 @@ let writes: Writes;
 let box: HTMLElement;
 let root: Root;
 
+let asked: string[];
 const read = async (path: string) => {
-  if (path.startsWith("/principals?")) {
+  asked.push(path);
+  if(path.startsWith("/principals?")) {
     const want = new URL(path, "http://x").searchParams.getAll("id");
     return { kind: "ok", data: { items: want.map((id) => ({ id, kind: "human", display: "Anna Example", subject: "s", issuer: "https://idp.example.test", service: null })) } };
   }
@@ -100,7 +102,7 @@ const mount = async (query = "place=worker", roles: Role[] = ["viewer", "author"
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  [sent, answers] = [[], []];
+  [sent, answers, asked] = [[], [], []];
   box = document.createElement("div");
   document.body.append(box);
   root = createRoot(box);
@@ -212,6 +214,17 @@ describe("what stands", () => {
     await mount("place=worker", ["viewer"]);
     expect(lines()).toHaveLength(2);
     expect(buttons(section())).toEqual([]);
+  });
+
+  // A configuration answer is heavy on a large cluster: the section takes the page's own.
+  test.each([
+    ["place=all", ["place=all", "place=controlplane", "place=worker"]],
+    ["place=worker", ["place=all", "place=controlplane", "place=worker"]],
+    ["machine=mch_2", ["machine=mch_2", "place=all", "place=controlplane", "place=worker"]],
+  ])("on %s no configuration answer is read twice", async (query, once) => {
+    serve();
+    await mount(query);
+    expect(asked.filter((p) => p.startsWith(`${AT}?`)).sort()).toEqual(once.map((q) => `${AT}?${q}`));
   });
 
   test("an older server has no section", async () => {
@@ -362,6 +375,6 @@ describe("a refusal", () => {
     await press(button("Attach", lineOf("time")));
     answers = [refusal("conflict", { rule: "comes-with-profile", profile: { id: "prf_1", name: "worker-os" } })];
     await press(button("Attach", section().querySelector(".press")!));
-    expect(said()).toContain("Not changed: worker-os brings it. Attach a newer worker-os or detach it.");
+    expect(said()).toContain("Not changed: worker-os brings it. Attach a newer worker-os or detach it. Attaching and detaching a profile is not built yet.");
   });
 });
