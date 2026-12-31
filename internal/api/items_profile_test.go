@@ -1,0 +1,421 @@
+package api
+
+import (
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/ginsys/bronzeward/internal/id"
+	"github.com/ginsys/bronzeward/internal/ingest"
+)
+
+// Attach and detach of a profile as a change that waits (persistence-api.md §3.7). A libItem stands
+// for a profile here too: its head and one revision.
+
+// sharedProfile is a published shared profile of name that pins the given revisions, adopted by the
+// cluster.
+func (e *itemEnv) sharedProfile(name string, pins ...string) libItem {
+	e.t.Helper()
+	head, prv := e.adoptedSharedProfile(name, pins...)
+	return libItem{head, prv}
+}
+
+// ownRevision is a revision of the cluster's own profile name that pins the given fragment revisions.
+func (e *itemEnv) ownRevision(name string, pins ...string) string {
+	e.t.Helper()
+	prv := id.New(id.ProfileRevision)
+	tx, err := e.db.Begin()
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	mustExec(e.t, tx, `INSERT INTO profile_revision (id, cluster, name, author, created_at) VALUES ($1, $2, $3, $4, now())`,
+		prv, e.cluster, name, e.seed)
+	for i, frv := range pins {
+		mustExec(e.t, tx, `INSERT INTO profile_revision_fragment (revision, cluster, position, fragment_revision, library)
+			SELECT $1, $2, $3, id, cluster IS NULL FROM fragment_revision WHERE id = $4`, prv, e.cluster, i, frv)
+	}
+	if err := tx.Commit(); err != nil {
+		e.t.Fatal(err)
+	}
+	return prv
+}
+
+// ownProfile is a profile of the cluster's own at a head that holds one revision.
+func (e *itemEnv) ownProfile(name string, pins ...string) libItem {
+	e.t.Helper()
+	i := libItem{head: id.New(id.Profile), revision: e.ownRevision(name, pins...)}
+	mustExec(e.t, e.db, `INSERT INTO profile (id, cluster, scope, name, head_revision_id, head_revision, etag_token, created_at)
+		VALUES ($1, $2, 'cluster', $3, $4, 1, 'm3oxmlfh6phr7aigshdydcb4ji', now())`, i.head, e.cluster, name, i.revision)
+	return i
+}
+
+// moveHead gives the head of the kind another revision, nil for a removed one.
+func (e *itemEnv) moveHead(kind, head string, revision any) {
+	e.t.Helper()
+	mustExec(e.t, e.db, `UPDATE `+kind+` SET head_revision_id = $2, head_revision = head_revision + 1 WHERE id = $1`, head, revision)
+}
+
+func attachesProfile(place string, p libItem, base ...float64) string {
+	return changeAt(place, map[string]any{"act": "attach", "profile": p.head, "revision": p.revision}, base...)
+}
+
+func detachesProfile(place string, p libItem, base ...float64) string {
+	return changeAt(place, map[string]any{"act": "detach", "profile": p.head}, base...)
+}
+
+// blockedOf is the message of the row's blocked entry of the kind, "" for none.
+func blockedOf(b comparisonBody, row any, kind string) string {
+	i := slices.IndexFunc(b.Blocked, func(x comparisonBlocked) bool { return x.Change == row && x.Kind == kind })
+	if i < 0 {
+		return ""
+	}
+	return b.Blocked[i].Message
+}
+
+// §3.7: a profile's attach and detach are stored as a fragment's are.
+func TestProfileWriteListUndo(t *testing.T) {
+	e := newItemEnv(t)
+	author := e.human("h-author")
+	base := e.sharedProfile("base", e.item(true, "ntp", "cluster", labels("ntp", "l1")).revision)
+	made := e.stored(attachesProfile("all", base))
+	want := map[string]any{"place": "all", "act": "attach", "profile": base.head, "itemRevision": base.revision,
+		"itemName": "base", "itemRevisionNumber": 1.0}
+	for k, v := range want {
+		if made[k] != v {
+			t.Errorf("row %s is %v; want %v (%v)", k, made[k], v, made)
+		}
+	}
+	if _, ok := made["fragment"]; ok {
+		t.Errorf("a profile's row names a fragment: %v", made)
+	}
+	list := func() []map[string]any {
+		return decode[listPage[map[string]any]](t, e.do(e.api, call{method: "GET",
+			path: prefix + "/clusters/" + e.cluster + "/changes", token: author}), http.StatusOK).Items
+	}
+	if got := list(); len(got) != 1 || got[0]["itemName"] != "base" || got[0]["itemRevisionNumber"] != 1.0 {
+		t.Fatalf("list %v", got)
+	}
+	code, gone, raw := e.post(author, detachesProfile("all", base, made["revision"].(float64)), "")
+	if code != http.StatusOK || gone["id"] != made["id"] || gone["act"] != "detach" || gone["profile"] != base.head {
+		t.Fatalf("%d %s", code, raw)
+	}
+	if _, ok := gone["itemRevision"]; ok {
+		t.Errorf("a detach names a revision: %v", gone)
+	}
+	rec := e.do(e.api, call{method: "DELETE", key: "k-undo-profile-00001", token: author,
+		path: prefix + "/clusters/" + e.cluster + "/changes/" + gone["id"].(string) + "?baseRevision=2"})
+	if rec.Code != http.StatusNoContent || len(list()) != 0 {
+		t.Fatalf("undo: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// §3.7 "Refusals of a write" for a profile, each beside an accepted write.
+func TestProfileRefusals(t *testing.T) {
+	e := newItemEnv(t)
+	author := e.human("h-author")
+	ntp := e.item(true, "ntp", "cluster", labels("ntp", "l1"))
+	own := e.ownProfile("own", ntp.revision)
+	older := own.revision
+	own.revision = e.ownRevision("own", ntp.revision)
+	e.moveHead("profile", own.head, own.revision)
+	dropped := e.ownProfile("dropped", ntp.revision)
+	e.moveHead("profile", dropped.head, nil)
+	removed := e.sharedProfile("removed", ntp.revision)
+	e.moveHead("profile", removed.head, nil)
+	shared := e.sharedProfile("base", ntp.revision)
+	beside := e.ownProfile("base", ntp.revision)
+
+	e.refused("a viewer", e.human("h-viewer"), attachesProfile("all", own), 403, "")
+	e.refused("another name's revision", author, attachesProfile("all", libItem{own.head, shared.revision}), 404, "")
+	e.refused("an older own revision", author, attachesProfile("all", libItem{own.head, older}), 422, "revision-not-current")
+	e.refused("a removed own head", author, attachesProfile("all", dropped), 422, "revision-not-current")
+	e.refused("a removed shared head", author, attachesProfile("all", removed), 422, "library-removed")
+	e.refused("a base where no row is", author, attachesProfile("all", shared, 7), 409, "stale-base")
+
+	// The controls: a removed item can be detached, and the current revisions attached.
+	e.stored(detachesProfile("worker", removed))
+	e.stored(attachesProfile("all", own))
+	row := e.stored(attachesProfile("all", shared))
+	e.refused("the row not seen", author, attachesProfile("all", shared), 409, "stale-base")
+	for _, place := range []string{"all", "worker", "controlplane", e.machine} {
+		if over := e.refused("own beside shared at "+place, e.human("h-importer"), attachesProfile(place, beside), 409,
+			"overlaps"); over["change"] != row["id"] {
+			t.Errorf("overlaps at %s: %v", place, over)
+		}
+	}
+	// A fragment and a profile of one name are two names.
+	e.stored(attach("all", e.item(true, "base", "cluster", labels("base", "f1"))))
+}
+
+// §3.7: a profile of the cluster's own that pins one of the cluster's own fragments at a revision
+// that the fragment's head does not hold is not attached. A library pin is not judged.
+func TestProfileOwnPins(t *testing.T) {
+	e := newItemEnv(t)
+	author := e.human("h-author")
+	refused := func(name string, p libItem, fragment string) {
+		t.Helper()
+		got := e.refused(name, author, attachesProfile("all", p), 422, "revision-not-current")
+		if detail, _ := got["detail"].(string); got["path"] != "revision" || !strings.Contains(detail, fragment) {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	ntp := e.item(false, "ntp", "cluster", labels("ntp", "o1"))
+	moved := e.ownProfile("moved", ntp.revision)
+	newer := e.revision(false, "ntp", "cluster", labels("ntp", "o2"))
+	e.moveHead("fragment", ntp.head, newer)
+	refused("a moved pin", moved, "ntp")
+
+	logs := e.item(false, "logs", "cluster", labels("logs", "g1"))
+	gone := e.ownProfile("gone", logs.revision)
+	e.moveHead("fragment", logs.head, nil)
+	refused("a removed head", gone, "logs")
+
+	// The controls: the profile saved with the newer version, and a library pin that the library has
+	// moved past and the cluster never adopted.
+	moved.revision = e.ownRevision("moved", newer)
+	e.moveHead("profile", moved.head, moved.revision)
+	row := e.stored(attachesProfile("all", moved))["id"]
+	lib := e.item(true, "time", "cluster", labels("time", "t1"))
+	held := e.ownProfile("held", lib.revision)
+	e.moveHead("fragment", lib.head, e.revision(true, "time", "cluster", labels("time", "t2")))
+	e.stored(attachesProfile("all", held))
+
+	// A pin that moves after the write: the row stands as one that does not fit, and is not applied.
+	e.moveHead("fragment", ntp.head, e.revision(false, "ntp", "cluster", labels("ntp", "o3")))
+	b := e.waiting()
+	if got := blockedOf(b, row, blockedDoesNotFit); !strings.HasPrefix(got, "profile moved: ") {
+		t.Errorf("blocked %+v", b.Blocked)
+	}
+	if got := b.line("", nodeLabel("ntp")); strings.Contains(got, "o2") {
+		t.Errorf("the refused row is applied: %q", got)
+	}
+}
+
+// §3.7 "What each act does": an attached profile brings all its fragments.
+func TestProfileComparison(t *testing.T) {
+	e := newItemEnv(t)
+	base := e.sharedProfile("base", e.item(true, "ntp", "cluster", labels("ntp", "l1")).revision,
+		e.item(true, "logs", "site", labels("logs", "g1")).revision)
+	made := e.stored(attachesProfile("all", base))
+	b := e.waiting()
+	for name, value := range map[string]string{"ntp": "l1", "logs": "g1"} {
+		want := "none => place " + value + "; from all waiting WITH A REVISION " + value + " | true 1"
+		if got := b.line("", nodeLabel(name)); got != want {
+			t.Errorf("%s: %s; want %s (%v)", name, got, want, b.changed())
+		}
+		i := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return s.Pointer == nodeLabel(name) })
+		if i < 0 || !slices.Equal(b.Settings[i].Changes, []string{made["id"].(string)}) {
+			t.Errorf("%s: %+v", name, b.Settings)
+		}
+	}
+	if b.Blocked == nil || len(b.Blocked) != 0 || b.Compared == nil || !*b.Compared {
+		t.Errorf("compared %v blocked %+v", b.Compared, b.Blocked)
+	}
+	e.empty()
+	e.stored(attachesProfile("controlplane", base))
+	if got := e.waiting().line("", nodeLabel("ntp")); got != "" {
+		t.Errorf("a control planes' row reaches a worker: %s", got)
+	}
+}
+
+// A detached profile takes all of its versions away, but one that the machine holds from another
+// source. A newer revision attached takes the place of the stored one.
+func TestProfileTakesAway(t *testing.T) {
+	e := newItemEnv(t)
+	ntp := e.item(true, "ntp", "cluster", labels("ntp", "l1"))
+	logs := e.item(true, "logs", "site", labels("logs", "g1"))
+	base := e.sharedProfile("base", ntp.revision, logs.revision)
+	extra := e.sharedProfile("extra", ntp.revision)
+	check := func(label, want string, bodies ...string) {
+		t.Helper()
+		if got := e.labelWith(label, bodies...); got != want {
+			t.Errorf("%s with %v: %q; want %q", label, bodies, got, want)
+		}
+	}
+	e.assign([]string{"base"})
+	check("ntp", "l1 -", detachesProfile("all", base))
+	check("logs", "g1 -", detachesProfile("worker", base))
+	check("ntp", "l1 l1", detachesProfile("controlplane", base))
+	// A fragment's detach leaves what the profile brings.
+	check("ntp", "l1 l1", detaches("all", ntp))
+
+	newer := libItem{base.head, e.sharedProfileRevision("base", e.revision(true, "ntp", "cluster", labels("ntp", "l2")))}
+	e.moveHead("profile", base.head, newer.revision)
+	check("ntp", "l1 l2", attachesProfile("all", newer))
+	check("logs", "g1 -", attachesProfile("all", newer))
+
+	e.assign([]string{"base", "extra"})
+	check("ntp", "l1 l1", detachesProfile("all", base))
+	check("logs", "g1 -", detachesProfile("all", base))
+	check("ntp", "l1 -", detachesProfile("all", base), detachesProfile("all", extra))
+
+	e.adopt("fragment", "ntp", ntp.head, ntp.revision, 1)
+	e.assign([]string{"base"}, "cluster/ntp")
+	check("ntp", "l1 l1", detachesProfile("all", base))
+	check("logs", "g1 -", detachesProfile("all", base))
+}
+
+// Two rows that bring two versions of a name are both taken and both blocked, each naming what
+// brings the other.
+func TestProfileTwoVersions(t *testing.T) {
+	e := newItemEnv(t)
+	ntp := e.item(true, "ntp", "cluster", labels("ntp", "l2"))
+	first := e.revision(true, "ntp", "cluster", labels("ntp", "l1"))
+	early, later := e.sharedProfile("early", first), e.sharedProfile("later", ntp.revision)
+	rows := []any{e.stored(attachesProfile("all", early))["id"], e.stored(attachesProfile("all", later))["id"]}
+	b := e.waiting()
+	for i, other := range []string{"later", "early"} {
+		if got := blockedOf(b, rows[i], blockedPlace); !strings.Contains(got, "ntp") || !strings.Contains(got, other) {
+			t.Errorf("row %d: %q (%+v)", i, got, b.Blocked)
+		}
+	}
+}
+
+// A fragment is attached or not beside the profile rows that wait, as it is beside the stored ones.
+func TestProfileRowsAndFragmentAttach(t *testing.T) {
+	e := newItemEnv(t)
+	author := e.human("h-author")
+	ntp := e.item(true, "ntp", "cluster", labels("ntp", "l2"))
+	pinned := e.revision(true, "ntp", "cluster", labels("ntp", "l1"))
+	base := e.sharedProfile("base", pinned)
+	old := libItem{ntp.head, pinned}
+	comes := func(name, body string) {
+		t.Helper()
+		p := e.refused(name, author, body, 409, "comes-with-profile")
+		if profile, _ := p["profile"].(map[string]any); profile["name"] != "base" || profile["id"] != base.head {
+			t.Errorf("%s names %v", name, p["profile"])
+		}
+	}
+
+	// A profile that only waits brings its version.
+	e.stored(attachesProfile("all", base))
+	comes("beside a waiting attach", attach("worker", ntp))
+	e.stored(attach("worker", old))
+
+	// A waiting detach of a stored profile lets another version in; its undo blocks the row.
+	e.empty()
+	e.assign([]string{"base"})
+	comes("beside the stored profile", attach("all", ntp))
+	detached := e.stored(detachesProfile("all", base))["id"].(string)
+	row := e.stored(attach("all", ntp))["id"]
+	if b := e.waiting(); len(b.Blocked) != 0 {
+		t.Errorf("blocked %+v", b.Blocked)
+	}
+	mustExec(t, e.db, `DELETE FROM waiting_change WHERE id = $1`, detached)
+	b := e.waiting()
+	if got := blockedOf(b, row, blockedPlace); !strings.Contains(got, "ntp") || !strings.Contains(got, "base") {
+		t.Errorf("after the undo: %+v", b.Blocked)
+	}
+
+	// A waiting attach of a newer revision of the stored profile takes its place.
+	e.empty()
+	newer := libItem{base.head, e.sharedProfileRevision("base", ntp.revision)}
+	e.moveHead("profile", base.head, newer.revision)
+	e.stored(attachesProfile("all", newer))
+	e.stored(attach("all", ntp))
+}
+
+// The references of a fragment that an attached profile pins count, whoever owns the revision.
+func TestProfileReferences(t *testing.T) {
+	e := newItemEnv(t)
+	author := e.human("h-author")
+	own := e.referencing("creds", "pw", "seen", "sentinel-plain")
+	shared := e.revision(true, "shared-creds", "cluster", labels("tok", "not-a-real-secret"),
+		ingest.Path{Pointer: []string{"machine", "nodeLabels", "tok"}})
+	e.head(true, "shared-creds", "cluster", shared)
+	for label, profile := range map[string]libItem{"pw": e.ownProfile("vault", own.revision), "tok": e.sharedProfile("shared-vault", shared)} {
+		e.empty()
+		typed := set("all", "", nodeLabel(label), "v")
+		e.stored(typed)
+		e.empty()
+		e.stored(attachesProfile("all", profile))
+		refusal := e.refused("a value over the reference of "+label, author, typed, 422, "secret-not-here")
+		body, _ := e.compare(e.robot)
+		for _, text := range []string{body, strings.Join([]string{refusal["detail"].(string)}, "")} {
+			if strings.Contains(text, "sentinel-plain") || strings.Contains(text, "not-a-real-secret") {
+				t.Errorf("a value of an attached text is told: %s", text)
+			}
+		}
+		e.stored(set("all", "", "/machine/env/BW_Y", "v"))
+	}
+}
+
+// The texts that a profile's row attaches are counted before one of them is read.
+func TestProfileBoundBeforeRead(t *testing.T) {
+	e := newItemEnv(t)
+	broken := e.item(false, "broken", "cluster", labels("broken", "b1"))
+	big := e.item(false, "big", "cluster", labels("big", "g1"))
+	e.stored(attachesProfile("all", e.ownProfile("base", broken.revision, big.revision)))
+	overwrite(t, e.buildEnv, "fragment_revision", broken.revision, "\t: [")
+	overwrite(t, e.buildEnv, "fragment_revision", big.revision, "# "+strings.Repeat("x", maxComparedText)+"\n")
+	raw, b := e.compare(e.human("h-importer"))
+	if b.Compared == nil || *b.Compared || b.Reason != unreadLarge || b.Unreadable != unreadableChanges ||
+		len(b.Settings) != 0 || len(b.Changes) != 1 {
+		t.Errorf("%.600s", raw)
+	}
+}
+
+// A write of a profile row and a save or a taking out of the profile wait for one another, in both
+// orders.
+func TestProfileAttachAndTakingOut(t *testing.T) {
+	e := newItemEnv(t)
+	author := e.human("h-author")
+	type answer struct {
+		code int
+		raw  string
+	}
+	write := func(body string) <-chan answer {
+		out := make(chan answer, 1)
+		go func() {
+			code, _, raw := e.post(author, body, "")
+			out <- answer{code, raw}
+		}()
+		return out
+	}
+	ntp := e.item(true, "ntp", "cluster", labels("ntp", "l1"))
+
+	gone := e.sharedProfile("gone", ntp.revision)
+	tx, err := e.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tx.Rollback() })
+	mustExec(t, tx, `UPDATE profile SET head_revision_id = NULL, head_revision = 2 WHERE id = $1`, gone.head)
+	attached := write(attachesProfile("all", gone))
+	waitForLockWaits(t, e.db, 1)
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if a := <-attached; a.code != http.StatusUnprocessableEntity || !strings.Contains(a.raw, "library-removed") {
+		t.Errorf("an attach behind a taking out: %d %s", a.code, a.raw)
+	}
+
+	// The write first: it is stopped at its row, by an uncommitted row of the same target.
+	kept := e.sharedProfile("kept", ntp.revision)
+	if tx, err = e.db.Begin(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tx.Rollback() })
+	mustExec(t, tx, `INSERT INTO waiting_change (id, cluster, act, place, profile, text, author, at, revision)
+		VALUES ($1, $2, 'detach', 'all', $3, '', $4, now(), 1000000)`,
+		id.New(id.Change), e.cluster, kept.head, e.principalOf("h-author"))
+	attached = write(attachesProfile("all", kept))
+	waitForLockWaits(t, e.db, 1)
+	taken := make(chan error, 1)
+	go func() {
+		_, err := e.db.Exec(`UPDATE profile SET head_revision_id = NULL, head_revision = 2 WHERE id = $1`, kept.head)
+		taken <- err
+	}()
+	waitForLockWaits(t, e.db, 2)
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if a := <-attached; a.code != http.StatusCreated {
+		t.Errorf("the write before a taking out: %d %s", a.code, a.raw)
+	}
+	if err := <-taken; err != nil {
+		t.Errorf("the taking out behind a write: %v", err)
+	}
+}
