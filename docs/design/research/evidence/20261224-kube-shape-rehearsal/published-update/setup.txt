@@ -26,30 +26,14 @@ bronzeward-65b7fcd49f-bkzbd   2/2     Running   0          13s   10.244.0.18   b
 bronzeward-65b7fcd49f-cd287   2/2     Running   0          13s   10.244.0.19   bw-w337-worker-1   <none>           <none>
 bronzeward-db-1               1/1     Running   0          72s   10.244.0.17   bw-w337-worker-1   <none>           <none>
 bronzeward-openbao-0          1/1     Running   0          73s   10.244.0.16   bw-w337-worker-1   <none>           <none>
-# each change of version (change.sh LABEL VERSION), in the script's order: the image before, the patch, the
-# watch for its end. E is the lab's scratch directory, L the run's label. The watch sleeps 2 s between looks,
-# and each look takes its own time on top: a time in versions-{update,back,forward}.txt is that of the first
-# look that found the rollout complete.
+# each change of version: programs/change.sh LABEL VERSION, copied whole. The image is read before the patch,
+# then the watch for the rollout's end sleeps 2 s between looks, and each look takes its own time on top: a time
+# in versions-{update,back,forward}.txt is that of the first look that found the rollout complete.
+# from env.sh, which the program sources and which is not here because it holds this host's paths; E is the
+# lab's scratch directory:
+set -euo pipefail
 k() { kubectl --kubeconfig "$E/kubeconfig" "$@"; }
 say() { echo "== $(date +%H:%M:%S) $*"; }
-server_image() { k -n bronzeward get deployment bronzeward -o json | jq -r '.spec.template.spec.containers[] | select(.name == "server") | .image'; }
-rolled() {
-	k -n bronzeward get deployment bronzeward -o json | jq -e '.metadata.generation == .status.observedGeneration
-		and .status.replicas == 2 and .status.updatedReplicas == 2 and .status.readyReplicas == 2' >/dev/null
-}
-before=$(server_image)
-echo "tag set to $V at $(date -u +%H:%M:%S) UTC" >>"$E/ev/versions-$L.txt"
-k -n bronzeward patch ocirepositories.source.toolkit.fluxcd.io bronzeward --type merge -p "{\"spec\":{\"ref\":{\"tag\":\"$V\"}}}"
-done=
-for _ in $(seq 300); do
-	if [ "$(server_image)" != "$before" ] && rolled; then
-		done=1
-		break
-	fi
-	sleep 2
-done
-[ -n "$done" ] || say "NOT rolled out after 10 minutes"
-echo "Deployment rolled out: ${done:-no}, at $(date -u +%H:%M:%S) UTC" >>"$E/ev/versions-$L.txt"
 # component versions, as pinned in the files the set-up read (the repository's, and the release's manifests):
 TALOS_IMAGE=ghcr.io/siderolabs/talos:v1.14.7@sha256:cf23135c4dc42f4031f6e68af92e312f2a1540c4071005d47ed82dbd58201cc3
 KUBERNETES_VERSION=1.36.2
