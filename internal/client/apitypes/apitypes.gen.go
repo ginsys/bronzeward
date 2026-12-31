@@ -3163,12 +3163,12 @@ type Comparison struct {
 		Role *string `json:"role"`
 	} `json:"machine"`
 
-	// Reason too-large says that the waiting texts that reach the machine pass 2 MiB, or that the text of a place with the changes in it is over 4 MiB as written out. todays-order says that a waiting row stands at, around or inside a setting that today's order of composition still decides and that one text gives a value and another a block, so what the row does there is not computed. An older server gives it at every setting that this order decides.
+	// Reason too-large says that the waiting texts that reach the machine pass 2 MiB, or that the text of a place with the changes in it is over 4 MiB as written out. todays-order says that the texts write both a value and a block at one setting, that today's order of composition still decides at, inside or around it, and that a waiting row stands at, inside or around it, so what the changes do there is not computed. The row need not touch what the order decides. An older server gives todays-order wherever a waiting row meets a setting that this order decides.
 	Reason  *ComparisonReason     `json:"reason,omitempty"`
 	Refused *[]ConfigurationFault `json:"refused,omitempty"`
 	Release *ConfigurationRelease `json:"release"`
 
-	// Settings Where the reason is todays-order, only the settings that today's order decides and a waiting row meets, each with stored and changes and neither would nor changed.
+	// Settings Where the reason is todays-order, only the setting where the value and the block stand and the settings that today's order decides and a waiting row meets, each with stored and changes and neither would nor changed. An older server leaves out the first.
 	Settings []ComparisonSetting `json:"settings"`
 
 	// Unreadable Which side cannot be read, the stored cluster or the one with the changes.
@@ -3184,7 +3184,7 @@ type Comparison struct {
 // ComparisonBlockedKind defines model for Comparison.Blocked.Kind.
 type ComparisonBlockedKind string
 
-// ComparisonReason too-large says that the waiting texts that reach the machine pass 2 MiB, or that the text of a place with the changes in it is over 4 MiB as written out. todays-order says that a waiting row stands at, around or inside a setting that today's order of composition still decides and that one text gives a value and another a block, so what the row does there is not computed. An older server gives it at every setting that this order decides.
+// ComparisonReason too-large says that the waiting texts that reach the machine pass 2 MiB, or that the text of a place with the changes in it is over 4 MiB as written out. todays-order says that the texts write both a value and a block at one setting, that today's order of composition still decides at, inside or around it, and that a waiting row stands at, inside or around it, so what the changes do there is not computed. The row need not touch what the order decides. An older server gives todays-order wherever a waiting row meets a setting that this order decides.
 type ComparisonReason string
 
 // ComparisonUnreadable Which side cannot be read, the stored cluster or the one with the changes.

@@ -27,9 +27,8 @@ func TestClashesValue(t *testing.T) {
 			texts = append(texts, text)
 		}
 		row := waitingRow{id: "r", place: "machine", act: "set", key: places.Key{Pointer: x}, text: "x"}
-		got, err := clashes(places.Machine{Name: "m", Role: "worker"}, texts,
-			func(places.Key) bool { return true }, []waitingRow{row})
-		if err != nil || got != want {
+		got, err := clashes(texts, func(places.Key) bool { return true }, []waitingRow{row})
+		if err != nil || (len(got) > 0) != want {
 			t.Errorf("%s beside a block: %v %v, want %v", value, got, err, want)
 		}
 	}

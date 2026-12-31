@@ -581,12 +581,12 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 		_, stands := standsAt(k)
 		return stood || stands
 	}
-	clash, err := clashes(at, slices.Concat(texts, edited), open, rows)
+	clash, err := clashes(slices.Concat(texts, edited), open, rows)
 	if err != nil {
 		return b.unread(unreadText, unreadableChanges)
 	}
-	if clash {
-		b.ordered(stored, rows, open, read, base)
+	if len(clash) > 0 {
+		b.ordered(stored, rows, clash, open, read, base)
 		return b.unread(unreadTodaysOrder, "")
 	}
 	hidden, err := places.At(texts[0].Text, a.marked[0])
@@ -714,12 +714,13 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	return nil
 }
 
-// clashes is whether, at one setting that today's order decides and a row meets, one of texts gives a
-// value and another a block or a setting inside one. A change there can take either, and what the other
+// clashes is each setting that today's order decides and a row meets where one of texts writes a
+// value and one a block or a setting inside one. A change there can take either, and what the other
 // gives would be lost with it, so such a machine is not compared (persistence-api.md, "A setting that
-// today's order still decides"). Nothing and an empty list are no value: many texts hold one. A delete
-// gives neither a value nor a block, so what leaves out inside a value takes nothing.
-func clashes(at places.Machine, texts []placedText, open func(places.Key) bool, rows []waitingRow) (bool, error) {
+// today's order still decides"). All that a text writes counts, also what the rules refuse in it.
+// Nothing and an empty list are no value: many texts hold one. A delete gives neither a value nor a
+// block, so what leaves out inside a value takes nothing.
+func clashes(texts []placedText, open func(places.Key) bool, rows []waitingRow) ([]places.Key, error) {
 	values, blocks := map[places.Key]bool{}, map[places.Key]bool{}
 	read := map[string]bool{} // a text that no change touches stands in both lists
 	for _, t := range texts {
@@ -728,41 +729,43 @@ func clashes(at places.Machine, texts []placedText, open func(places.Key) bool, 
 			continue
 		}
 		read[body] = true
-		alone := t.Text
-		alone.At = places.Place{}
-		r, err := places.Decide(at, nil, []places.Text{alone})
+		sides, err := places.Written(t.Text)
 		if err != nil {
-			return false, err
+			return nil, err
 		}
-		for _, s := range r.Lift().Settings {
-			if s.Winner.Deletes() {
+		for _, s := range sides {
+			if s.Deletes() {
 				continue
 			}
 			for b := range s.Key.Blocks() {
 				blocks[b] = true
 			}
 			switch {
-			case s.Winner.Node.Kind == yaml.MappingNode:
+			case s.Node.Kind == yaml.MappingNode:
 				blocks[s.Key] = true
-			case s.Winner.Empty() || s.Winner.Node.Tag == "!!null":
+			case s.Empty() || s.Node.Tag == "!!null":
 			default:
 				values[s.Key] = true
 			}
 		}
 	}
+	var out []places.Key
 	for k := range values {
 		if blocks[k] && open(k) && len(touching(rows, k)) > 0 {
-			return true, nil
+			out = append(out, k)
 		}
 	}
-	return false, nil
+	return out, nil
 }
 
-// ordered lists, for a machine that is not compared for today's order, the settings that this order
-// decides and a row meets, each with what is stored there and the rows that stand there. reads are
-// the texts that open speaks of.
-func (b *comparisonBody) ordered(stored []configurationSetting, rows []waitingRow, open func(places.Key) bool, reads ...readPlaces) {
+// ordered lists, for a machine that is not compared for today's order, the settings where the two stand
+// (clash) and those that this order decides and a row meets, each with what is stored there and the
+// rows that stand there. reads are the texts that open speaks of.
+func (b *comparisonBody) ordered(stored []configurationSetting, rows []waitingRow, clash []places.Key, open func(places.Key) bool, reads ...readPlaces) {
 	before, listed := map[places.Key]*comparedValue{}, map[places.Key]bool{}
+	for _, k := range clash {
+		listed[k] = true
+	}
 	for _, read := range reads {
 		for k := range read.by {
 			listed[k] = true
