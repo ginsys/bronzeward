@@ -318,7 +318,7 @@ machine gets it yet.
    its gateway for IPv4 and for IPv6, and DHCPv4. **Set by** names the texts that say so.
 3. Press **Change** beside a card. For a card that no text names, press **Add a card** and type its
    name.
-4. The form starts with what the card has. Type one address on each line, with its prefix length,
+4. The form starts with what the card has, or with what the change that waits gives it. Type one address on each line, with its prefix length,
    such as 192.0.2.10/24. Type the gateways, and set DHCPv4 on or off.
 5. Read the sentence above the button, then press **Change**, or **Add** for a new card. The card now
    shows what waits, with **Undo**. It also stands under **Waits here** and on **Changes**.
@@ -329,6 +329,9 @@ machine gets it yet.
 - A card has at most one gateway for IPv4 and one for IPv6, each typed in its own field.
 - The form holds what the card had when you opened it. Where the card changes meanwhile, the form
   says what it has now and writes nothing until you press **Start again from the new values**.
+- While the cards are being read again the form writes nothing. Where that read fails, the page says
+  so, keeps what it read before and offers **Read again**. Where the server refuses the read, the
+  page shows none of it.
 - Where a change of the card waits whose values you may not read, the page offers no form for it.
 - Where the server refuses an address or a gateway, its sentence stands below that field, and your
   text stays.
