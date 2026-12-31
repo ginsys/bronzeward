@@ -25,9 +25,10 @@ whose pod was deleted
 run of `v0.1.0-alpha.1` covered two pods answering behind one Service, what the route adds, a long event stream
 and a restart of the included OpenBao after removal
 ([record](../../design/research/20261224-kube-shape-rehearsal.md#two-pods-behind-one-service)). Two updates
-between published releases ran on a cluster in use with one replica; the backup options of the included
-database and OpenBao were not run. Tests still to run are listed in
-[ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612).
+between published releases ran on a cluster in use with one replica. One more, with two replicas, its way back and
+the update again ran on a throwaway cluster
+([record](../../design/research/20261224-kube-shape-rehearsal.md#the-update-between-two-published-releases)). The
+backup options of the included database and OpenBao were not run.
 
 The file `deploy/kubernetes/install/resourceset.yaml` is a template. A release fills in its version, image
 digests, OpenBao script and policies with `scripts/release/fill-resourceset.py`. Applied unfilled, it

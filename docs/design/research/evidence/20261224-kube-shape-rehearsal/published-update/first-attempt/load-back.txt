@@ -1,0 +1,6 @@
+window 19:58:54.6 to 20:01:17.3 UTC
+control-no-token: 1 requests, 1 refused {'401': 1}, 0 with no answer {}, longest time between two successes 0.0 s, slowest 0.0 s
+read: 700 requests, 0 refused {}, 0 with no answer {}, longest time between two successes 0.6 s, slowest 0.5 s
+save: 142 requests, 142 refused {'428': 142}, 0 with no answer {}, longest time between two successes 0.0 s, slowest 0.1 s
+draft-read: 142 requests, 0 refused {}, 1 with no answer {'RemoteDisconnected': 1}, longest time between two successes 2.0 s, slowest 0.1 s
+ready/replicas of the Deployment, one sample a second: {'unknown': 124}

@@ -1,6 +1,6 @@
 # Rehearsing an install from the published release
 
-24 and 25 December 2026, and [31 December](#the-update-to-the-next-release). Record for [ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612). Before
+24, 25 and 31 December 2026. Record for [ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612). Before
 Bronzeward is installed on a cluster in use, the release `v0.1.0-alpha.1` was installed from its published
 artifact on a throwaway cluster, in the same shape: a PostgreSQL and an OpenBao the deployment does not own, an
 HTTPS route through a gateway, and sign-in against Zitadel. No cluster in use was touched. In that rehearsal
@@ -27,6 +27,7 @@ one.
 | [Two pods behind one Service](#two-pods-behind-one-service): sign-in, writes, an operation's events | both pods answered; a stream on one showed the other's write |
 | [What the route adds](#what-the-route-adds), and a long event stream | no cookie, CORS header or authentication; open after 20 minutes |
 | [Included OpenBao after removal](#the-included-openbao-after-removal), restarted and unsealed by hand | same marker, secret versions and key versions |
+| [Update between two published releases](#the-update-between-two-published-releases), back and forward again | passed; no read failed, two saves lost at the replacements |
 
 One gap in Bronzeward: where the provider's tokens live longer than `maxTokenLifetime`, neither client said so
 on a first sign-in ([below](#sign-in-against-a-provider-as-it-ships)); `main` has since gained that. Three things were missing from the operator pages: what a
@@ -474,6 +475,65 @@ set by hand on the CloudNativePG `Cluster`, and still set after the last run. Bo
   it 30 s later. The operation ended `completed` with nothing for a person to do, and the node got one
   apply request. The server's pod stayed; [losing it during a send](#an-apply-whose-pod-is-deleted) ends otherwise.
 
+## The update between two published releases
+
+31 December 2026. `v0.1.0-alpha.2`, installed from its published package, was updated to the published
+`v0.1.0-alpha.3` by the guide's [update without a stop](../../operator/deployment/upgrade.md#update-without-a-stop),
+taken back, and updated again. One throwaway cluster (Talos v1.14.7 in Docker, Kubernetes v1.36.2, a control plane
+and a worker that Bronzeward also managed), with Flux 2.10.2, Flux Operator 0.65.0, CloudNativePG 1.31.0
+(PostgreSQL 17.11), the included OpenBao 2.6.6 and two server pods, both on the worker. No gateway: a NodePort to
+the pods. The identity provider was the repository's test provider.
+
+The `OCIRepository` had the guide's [`verify` block](../../operator/deployment/kubernetes.md#the-three-objects-you-write),
+and each change of version was its `spec.ref.tag` alone. The cluster accepted the signature of both packages, and
+refused both under a block that names another workflow
+([output](evidence/20261224-kube-shape-rehearsal/published-update/signature.txt)). Before the update, the database
+dump of the guide's step 1 was read whole by `pg_restore`, where a cut dump failed, and an OpenBao snapshot was
+taken ([output](evidence/20261224-kube-shape-rehearsal/published-update/backup.txt)).
+
+A program read the list of clusters every 0.2 s on a new connection, saved one fragment of a draft every second
+over a kept connection, and sampled the Deployment about once a second
+([program](evidence/20261224-kube-shape-rehearsal/published-update/programs/load.py)). Here a request with no
+answer counts as failed. The `.tsv` files beside each result keep the pod samples and every request that did not
+succeed, with their times. The last column is the time from the tag's change to both new pods ready.
+
+| Change of version | Reads, failed | Saves, failed | Samples with fewer than two pods ready | Time |
+| :--- | :--- | :--- | :--- | ---: |
+| [`v0.1.0-alpha.2` to `v0.1.0-alpha.3`](evidence/20261224-kube-shape-rehearsal/published-update/load-update.txt) | 727, none | 146, one | none of 136 | 54 s |
+| [Back to `v0.1.0-alpha.2`](evidence/20261224-kube-shape-rehearsal/published-update/load-back.txt) | 699, none | 142, none | none of 120 | 50 s |
+| [To `v0.1.0-alpha.3` again](evidence/20261224-kube-shape-rehearsal/published-update/load-forward.txt) | 701, none | 141, one | none of 122 | 48 s |
+
+As controls, a read without a token was counted as refused in each, and with no pod for 10 s the program counted two
+reads of the list, one save and one read of the draft without an answer, and 12 samples with no ready pod
+([output](evidence/20261224-kube-shape-rehearsal/published-update/load-control.txt)).
+
+**The two failed saves** got no answer on the held connection, and a read of the draft showed that neither was
+stored. They came 7 to 13 s after an old pod began to stop. The likely reading, not shown, is that the connection
+closes when that pod's 10 s wait before stopping ends.
+
+**What stayed.** The SHA-256 of each node's machine configuration, read from the node, and of the rows of the
+release tables was the same [before](evidence/20261224-kube-shape-rehearsal/published-update/machines-before.txt),
+[after the update](evidence/20261224-kube-shape-rehearsal/published-update/machines-after-update.txt),
+[after the way back](evidence/20261224-kube-shape-rehearsal/published-update/machines-after-back.txt) and
+[after the update again](evidence/20261224-kube-shape-rehearsal/published-update/machines-after-forward.txt); one
+setting changed on the worker [changed its digest](evidence/20261224-kube-shape-rehearsal/published-update/machines-control.txt).
+The update [ran migrations](evidence/20261224-kube-shape-rehearsal/published-update/migrate-update.txt) 3
+(`waiting_change`) and 4 (`saved_cluster`). On the way back the `migrate` of `v0.1.0-alpha.2`
+[applied nothing](evidence/20261224-kube-shape-rehearsal/published-update/migrate-back.txt) and admitted the schema at
+version 4, with no restore.
+
+**A change that waits**, a node label stored with `v0.1.0-alpha.3` by `config set`
+([output](evidence/20261224-kube-shape-rehearsal/published-update/waiting-stored.txt)), was
+[the same row](evidence/20261224-kube-shape-rehearsal/published-update/waiting-back.txt) while `v0.1.0-alpha.2`
+served, whose client cannot show it, and was
+[listed again](evidence/20261224-kube-shape-rehearsal/published-update/waiting-forward.txt) after the update again.
+
+**The first attempt** ran the update and the way back with a load program that sent no `Idempotency-Key`, so every
+save was refused, and that sampled no pods. Its 730 and 700 reads all succeeded, the configurations were unchanged and
+the waiting change stayed ([output](evidence/20261224-kube-shape-rehearsal/published-update/first-attempt/)). The
+set-up and all three changes were then run again from nothing: the table is that second attempt. The node refused
+the first setting tried for the digest control, which then ran with another.
+
 ## Limits
 
 - Throwaway clusters only, and mostly one run of each result. The install, OpenBao's set-up and the HTTPS route ran
@@ -487,10 +547,12 @@ set by hand on the CloudNativePG `Cluster`, and still set after the last run. Bo
 - [The later run](#two-pods-behind-one-service) does not show pods on two nodes answering.
 - **Not run:** the backup options of the included database and OpenBao; a graceful stop during a send; an apply
   over a slow or cut network; Bronzeward over a Talos cluster in use.
-- **Not in this record:** an update between two published releases.
 - [The update to the next release](#the-update-to-the-next-release): one run of each, two machines of synthetic
   data, one database pod except where two are named, and both of those on one node. No gateway, no node loss or
   network cut, and no update from one signed artifact to another.
+- [The update between two published releases](#the-update-between-two-published-releases): one run in each
+  direction and forward again, two machines of synthetic data, one database pod, both server pods on one node, no
+  gateway. Going back to `v0.1.0-alpha.2` with a Talos v1.15 cluster stored by `v0.1.0-alpha.3` was not run.
 
 The files in [`evidence/20261224-kube-shape-rehearsal/`](evidence/20261224-kube-shape-rehearsal/) are the runs'
 own, with `SHA256SUMS`. Paths on the machine read `WORK`, `LAB`, `REPO` or `OUT`, `/ctl` is the client's directory

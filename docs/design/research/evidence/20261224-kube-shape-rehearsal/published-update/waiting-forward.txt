@@ -1,0 +1,11 @@
+CHANGE                          REVISION  PLACE             DOCUMENT  SETTING                   WHAT           WHO                                WHEN
+chg_pajzqrgolhnvjmzx7no5o2mm7m  1         bw-w337-worker-1  v1alpha1  /machine/nodeLabels/rack  Set to rack-a  h-all at https://10.77.0.100:8443  2026-12-31T20:27:32Z
+Nothing is sent to a machine. Saving comes later.
+What you change in a draft is not listed here.
+To undo one: bronzewardctl --context 'lab' changes undo 'cl_lxpzurbm2ozzg6lkzi6sgrftfq' <CHANGE> --base <REVISION>
+
+What each machine would get
+“Today” is what the published texts give. A machine can still run an older release. Changes made on the machine outside Bronzeward are not in this.
+bw-w337-worker-1: Not compared: no imported configuration is in use for it yet
+Only the machines that a change above names are shown.
+waiting_change rows and their sha256: 1 53dbca2da1afe1625395a9f8281f202a959d2ae43c974bf1ff54fdc97e8c0385

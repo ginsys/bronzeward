@@ -1,0 +1,3 @@
+database dump: 460878 bytes, read whole by pg_restore
+control: a cut dump fails: pg_restore: error: could not read from input file: end of file
+OpenBao snapshot: 124961 bytes, gzip -t passes

@@ -2,8 +2,8 @@
 
 **Upgrade the server first, then the clients.** From the first published release on, an
 [update without a stop](#update-without-a-stop) is the normal way, one release at a time, and going
-back one release needs no restore. It is tested in CI, and ran on throwaway clusters, to locally built releases
-and back ([How far this is tested](#update-without-a-stop)). Before that release, and in the cases listed
+back one release needs no restore. It is tested in CI, and ran on throwaway clusters, between published releases
+and to locally built ones, and back ([How far this is tested](#update-without-a-stop)). Before that release, and in the cases listed
 there, [stop every server](#upgrade-the-server).
 
 ## Why this order
@@ -96,6 +96,11 @@ On a throwaway cluster, without a gateway, `v0.1.0-alpha.2` was also updated to 
 ([record](../../design/research/20261224-kube-shape-rehearsal.md#the-update-to-the-next-release)). At each of the
 four replacements of the pod under load, one request on a connection held open from before it got no answer:
 where it was a save, read again whether it was stored, and if not, save again.
+On another throwaway cluster, with two server pods, the published `v0.1.0-alpha.2` was updated to the published
+`v0.1.0-alpha.3`, taken back and updated again, each time by the tag of a package whose signature the cluster
+checked. No read failed, one save got no answer at the update and one at the update again, and two pods were ready
+in every sample
+([record](../../design/research/20261224-kube-shape-rehearsal.md#the-update-between-two-published-releases)).
 
 **With the Kubernetes manifests of `v0.1.0-alpha.1`, replacing the pods can fail a few requests** with `503`:
 a gateway still sends to a pod that is stopping. Later manifests let both containers wait 10 seconds before they

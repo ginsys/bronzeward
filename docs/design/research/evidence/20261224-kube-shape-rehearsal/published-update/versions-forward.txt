@@ -1,0 +1,13 @@
+# before, 20:30:04 UTC
+OCIRepository bronzeward tag=v0.1.0-alpha.2 revision=v0.1.0-alpha.2@sha256:48107a876301d685bedebd76d9212a6db640a85faa7891ebc0715dadb626d5b6 Ready=True stored artifact for digest 'v0.1.0-alpha.2@sha256:48107a876301d685bedebd76d9212a6db640a85faa7891ebc0715dadb626d5b6' | SourceVerified=True verified signature of revision v0.1.0-alpha.2@sha256:48107a876301d685bedebd76d9212a6db640a85faa7891ebc0715dadb626d5b6
+OCIRepository bronzeward-v0.1.0-alpha.2 tag=v0.1.0-alpha.2 revision=v0.1.0-alpha.2@sha256:48107a876301d685bedebd76d9212a6db640a85faa7891ebc0715dadb626d5b6 Ready=True stored artifact for digest 'v0.1.0-alpha.2@sha256:48107a876301d685bedebd76d9212a6db640a85faa7891ebc0715dadb626d5b6' | SourceVerified=True verified signature of revision v0.1.0-alpha.2@sha256:48107a876301d685bedebd76d9212a6db640a85faa7891ebc0715dadb626d5b6
+pod bronzeward-65b7fcd49f-48248 restarts=0 ghcr.io/ginsys/bronzeward@sha256:890234b90fd82ba332d616d1fa37dccfac1e3899cf8b8e3424bed5eaf53c0de0
+pod bronzeward-65b7fcd49f-bck2c restarts=0 ghcr.io/ginsys/bronzeward@sha256:890234b90fd82ba332d616d1fa37dccfac1e3899cf8b8e3424bed5eaf53c0de0
+tag set to v0.1.0-alpha.3 at 20:30:37 UTC
+Deployment rolled out: 1, at 20:31:25 UTC
+# after, 20:32:25 UTC
+OCIRepository bronzeward tag=v0.1.0-alpha.3 revision=v0.1.0-alpha.3@sha256:eb6d659fe9cda597ec1fb306b5e4637e34a42d471077ec9f18c208f9fc425006 Ready=True stored artifact for digest 'v0.1.0-alpha.3@sha256:eb6d659fe9cda597ec1fb306b5e4637e34a42d471077ec9f18c208f9fc425006' | SourceVerified=True verified signature of revision v0.1.0-alpha.3@sha256:eb6d659fe9cda597ec1fb306b5e4637e34a42d471077ec9f18c208f9fc425006
+OCIRepository bronzeward-v0.1.0-alpha.3 tag=v0.1.0-alpha.3 revision=v0.1.0-alpha.3@sha256:eb6d659fe9cda597ec1fb306b5e4637e34a42d471077ec9f18c208f9fc425006 Ready=True stored artifact for digest 'v0.1.0-alpha.3@sha256:eb6d659fe9cda597ec1fb306b5e4637e34a42d471077ec9f18c208f9fc425006' | SourceVerified=True verified signature of revision v0.1.0-alpha.3@sha256:eb6d659fe9cda597ec1fb306b5e4637e34a42d471077ec9f18c208f9fc425006
+pod bronzeward-75b694f985-2jmsf restarts=0 ghcr.io/ginsys/bronzeward@sha256:49b6f6693d35888f0ed0c38eebb92b184f9d86d1f4a6597f91b3ea51e2d4fd46
+pod bronzeward-75b694f985-dz26w restarts=0 ghcr.io/ginsys/bronzeward@sha256:49b6f6693d35888f0ed0c38eebb92b184f9d86d1f4a6597f91b3ea51e2d4fd46
+# server image of the Deployment: ghcr.io/ginsys/bronzeward@sha256:49b6f6693d35888f0ed0c38eebb92b184f9d86d1f4a6597f91b3ea51e2d4fd46

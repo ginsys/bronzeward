@@ -1,0 +1,6 @@
+# pod/bronzeward-75b694f985-2jmsf, container migrate
+applied []
+the schema is at version 4 and admits this binary, at 4
+# pod/bronzeward-75b694f985-dz26w, container migrate
+applied []
+the schema is at version 4 and admits this binary, at 4
