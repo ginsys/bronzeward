@@ -116,6 +116,9 @@ func TestComparisonOrderRules(t *testing.T) {
 			rows: []row{mine("{}")}, want: map[string]string{child: "order b false"}},
 		{name: "an empty block over what the order leaves out is written", fragments: []fragment{{"a", "role", "{child: a}"}, {"b", "role", "{$patch: delete}"}},
 			rows: []row{mine("{}")}, want: map[string]string{at: "place map[] false"}},
+		{name: "a refusal of another kind than the stored one blocks",
+			fragments: []fragment{{"a", "cluster", "{child: old}"}, {"b", "role", "{}"}, {"c", "role", "{$patch: delete}"}},
+			item:      detach(2, "c"), rows: []row{mine("[new]")}, want: map[string]string{at: "undecided - true"}, blocked: "mine"},
 		{name: "a setting beside, in the block around what the order decides", fragments: []fragment{{"a", "role", "{child: a}"}, {"b", "role", "{child: b}"}},
 			rows: []row{set("mine", "machine", other, "new")}, want: map[string]string{child: "order b false", other: "place new true"}},
 

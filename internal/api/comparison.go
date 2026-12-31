@@ -600,12 +600,16 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	}
 	slices.SortFunc(applied, func(x, y waitingRow) int { return cmp.Compare(nth[x.id], nth[y.id]) })
 
-	// A refusal that the stored places did not have blocks where a row takes part in it, and where
-	// today's order did not decide the setting before. The rest goes on in that order.
-	refusedBefore, openBefore := refusedAt(read.decided.Lift()), read.opened()
+	// A refusal that the stored places did not have, of its kind at its setting, blocks where a row
+	// takes part in it, and where today's order did not decide the setting before. The rest goes on in
+	// that order.
+	had, openBefore := map[places.Key]places.Rule{}, read.opened()
+	for _, f := range read.decided.Lift().Refusals {
+		had[f.Key] = f.Rule
+	}
 	taken, refused, held := next.moved(base.decided.Lift(), decided, base.result, kept, func(f places.Refusal) bool {
 		_, ordered := openBefore(f.Key)
-		return !refusedBefore[f.Key] && (!ordered || partaking(f, applied) != "")
+		return had[f.Key] != f.Rule && (!ordered || partaking(f, applied) != "")
 	})
 	would := base.result
 	// An unset takes a value out of today's order. Where that order goes on deciding there, it is read
