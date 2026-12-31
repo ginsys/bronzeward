@@ -287,7 +287,7 @@ func writeCard(ctx context.Context, tx *sql.Tx, q *request, in *changeInput, clu
 	}
 	// A reference that is known for the card is said before a text that cannot be read. What a waiting attach
 	// brings counts too: the comparison would block the row for its secret.
-	if places.CardReference(append([]ingest.Sanitized{own}, around...), name) || places.OpenCards(ingest.Sanitized{}, brought).Reference(name) {
+	if places.CardReference(slices.Concat([]ingest.Sanitized{own}, around, brought), name) {
 		return result{}, cardSecret()
 	}
 	if over != nil {

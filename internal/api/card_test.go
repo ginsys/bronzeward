@@ -286,6 +286,84 @@ func TestChangeCardOverLibraryRoutes(t *testing.T) {
 	}
 }
 
+// §3.7: a default route whose destination is of one address family and whose gateway is of the other cannot
+// be stated in a card's row, which would write it back as another route. The read and the write refuse it.
+func TestChangeCardOverMixedRoute(t *testing.T) {
+	const worker = "version: v1alpha1\nmachine:\n  type: worker\n"
+	const addresses = "[192.0.2.10/24, \"2001:db8::10/64\"]"
+	for _, route := range []struct{ destination, gateway string }{{"::/0", "192.0.2.1"}, {"0.0.0.0/0", "2001:db8::1"}} {
+		for form, own := range map[string]string{
+			"old list": worker + "  network:\n    interfaces:\n      - interface: eth0\n        addresses: " + addresses +
+				"\n        routes:\n          - network: \"" + route.destination + "\"\n            gateway: \"" + route.gateway +
+				"\"\n            metric: 42\n",
+			"documents": worker + "---\napiVersion: v1alpha1\nkind: LinkConfig\nname: eth0\naddresses:\n  - address: 192.0.2.10/24\n" +
+				"  - address: \"2001:db8::10/64\"\nroutes:\n  - destination: \"" + route.destination + "\"\n    gateway: \"" +
+				route.gateway + "\"\n    metric: 42\n",
+		} {
+			t.Run(form+" "+route.destination, func(t *testing.T) {
+				c := newChangeEnv(t, &seededBase{document: own, embedded: "[]", references: []string{}})
+				c.imported("document", "h-importer")
+				importer := c.human("h-importer")
+				if cards, _ := c.cardsRead(importer); !strings.Contains(cards, `"unchangeable":"`+cardNotKept+`"`) {
+					t.Errorf("cards %s", cards)
+				}
+				rec := c.post(importer, cardBody(c.machine, "eth0", list("192.0.2.10/24", "2001:db8::10/64"), list(route.gateway), false))
+				if rec.Code != http.StatusUnprocessableEntity {
+					t.Fatalf("%d %s", rec.Code, rec.Body)
+				}
+				if p := wantProblem(t, rec, http.StatusUnprocessableEntity, "validation-failed"); p["detail"] != cardNotKept || c.rows() != 0 {
+					t.Errorf("%v, %d rows", p, c.rows())
+				}
+			})
+		}
+	}
+}
+
+// §3.7 "Secrets": what a waiting attach brings for a card counts also where it states the card as a VLAN
+// inside another card's entry, and where a second name of it stands in another text than the reference.
+func TestChangeCardReferenceByAnotherWay(t *testing.T) {
+	const head = "version: v1alpha1\nmachine:\n  env:\n    BW_PASS: !bwref frag\n"
+	c := newChangeEnv(t, &seededBase{document: "version: v1alpha1\nmachine:\n  type: worker\n", embedded: "[]", references: []string{}})
+	c.imported("document", "h-importer")
+	importer := c.human("h-importer")
+	c.attach("named", head+"---\napiVersion: v1alpha1\nkind: LinkConfig\nname: net0\naddresses:\n  - address: !bwref frag\n", "frag")
+	// waiting attaches, as a change that waits, a fragment that holds text and the reference uplink, if any.
+	waiting := func(name, text string, reference bool) {
+		t.Helper()
+		frv := id.New(id.FragmentRevision)
+		tx, err := c.db.Begin() // a revision takes its references only before it commits
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustExec(t, tx, `INSERT INTO fragment_revision (id, cluster, name, layer, document, author, embedded, created_at)
+			VALUES ($1, $2, $3, 'site', $4, $5, '[]', now())`, frv, c.cluster, name, text, c.seed)
+		if reference {
+			mustExec(t, tx, `INSERT INTO fragment_reference (revision, name, kind, version, generation) VALUES ($1, 'uplink', 'string', 1, $2)`,
+				frv, "gen/"+c.cluster+"/"+id.New(id.Ingestion)+"/v")
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		decode[map[string]any](t, c.post(importer, attach(c.machine, libItem{c.fragmentHead(name, "site", frv, 1), frv})), http.StatusCreated)
+	}
+	refused := func(card string) {
+		t.Helper()
+		rec := c.post(importer, cardBody(c.machine, card, list("192.0.2.10/24"), nil, false))
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("%s: %d %s", card, rec.Code, rec.Body)
+		}
+		if p := wantProblem(t, rec, http.StatusUnprocessableEntity, "validation-failed"); p["rule"] != "secret-not-here" {
+			t.Errorf("%s: %v", card, p)
+		}
+	}
+	waiting("vlan", "version: v1alpha1\nmachine:\n  network:\n    interfaces:\n      - interface: eth0\n        vlans:\n"+
+		"          - vlanId: 10\n            addresses: [!bwref uplink]\n", true)
+	refused("eth0.10")
+	waiting("second", "version: v1alpha1\nmachine:\n  env:\n    BW_KEY: !bwref uplink\n"+
+		"---\napiVersion: v1alpha1\nkind: LinkAliasConfig\nname: net0\nselector:\n  match: link.permanent_addr != ''\n", true)
+	refused("eth7")
+}
+
 // §3.7 "Secrets" comes before a stored text that cannot be read.
 func TestChangeCardOverDeepText(t *testing.T) {
 	c := newChangeEnv(t, cardOwn())

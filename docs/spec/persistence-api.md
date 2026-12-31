@@ -3259,8 +3259,9 @@ does. The refusal says which of these it is:
 When the typed values are checked, the write is also refused, `422`
 `not-built`, where the stored texts give the card a default route without a
 gateway or with the unspecified one, an address or gateway that cannot be read,
-or a default route whose source is not an address of the card: a row cannot
-state it, so the write would drop it. It is refused in the same way where the machine's
+a default route whose source is not an address of the card, or one whose
+destination is of one address family and whose gateway is of the other: a row
+cannot state it, so the write would drop or change it. It is refused in the same way where the machine's
 stored texts with this row alone, read by the
 places rules of compilation §6.4 and composed, would not give the card exactly
 what is typed or would change anything else of what the machine gets, or where
@@ -3355,7 +3356,7 @@ reference.
 | Case | Result |
 | --- | --- |
 | extraction would make a reference, or refuses what it found as one (of a value of several documents it reads the first 16); the value holds `!bwref`, as a tag or in a text, however it is written and in whichever of its documents; or a text that counts for a machine of the place holds a reference at, under or around the setting. The texts looked at are the attached fragments, the cluster's own and shared ones, those that a waiting `attach` brings to a machine of the place included, where its revision is still the one that its head holds (one with no reference is not read, so its size refuses nothing), and the import bases for which the caller passes, never another | `422` `secret-not-here` for `set`, `unset` and `leave-out`. The answer holds the rule and nothing of what was found. No generation is committed: nothing goes to OpenBao, there is no claim and no row, and no log holds the value |
-| for a card: what states its addresses, routes or DHCP, in a text that counts for the machine, those that a waiting `attach` brings included, holds a reference | `422` `secret-not-here`. A key elsewhere in the card stays as it is, and neither the row nor an answer holds anything of it |
+| for a card: what states its addresses, routes or DHCP, in a text that counts for the machine, those that a waiting `attach` brings included (read as for a setting: only a revision that holds a reference), holds a reference. A setting whose card cannot be told (chosen by hardware, any setting where a text gives a second name, or a VLAN whose number is a reference) counts for every card | `422` `secret-not-here`. A key elsewhere in the card stays as it is, and neither the row nor an answer holds anything of it |
 | a secret typed where nothing marks it | stored as text, as in any source today ([compilation §2.4](compilation.md#24-what-identification-does-not-promise)) |
 
 `attach` looks at no text. So a value typed first and a fragment with a
