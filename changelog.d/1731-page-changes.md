@@ -1,4 +1,4 @@
 Added
 - A cluster's page has a button **Changes**: the web client lists the changes that wait and undoes
-  one. No page makes or saves a change yet, and nothing is sent to a machine.
+  one. A change that waits cannot be saved or sent to a machine yet.
   Refs ginsys/bronzeward#1731.
