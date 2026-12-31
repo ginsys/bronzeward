@@ -292,21 +292,30 @@ func observedCell(m apitypes.MachineBody) string {
 		return "=applied, " + ago(o.At)
 	case o.Release != nil && m.Desired != nil && *o.Release == *m.Desired:
 		return "=desired, " + ago(o.At)
+	case m.Applied != nil:
+		return "differs from applied, " + ago(o.At)
+	case m.Desired != nil:
+		return "differs from desired, " + ago(o.At)
 	default:
-		return "no match, " + ago(o.At)
+		return "-, " + ago(o.At)
 	}
 }
 
 func stateCell(m apitypes.MachineBody) string {
 	var s []string
+	// An adopted machine's release does not wait to be applied (web/src/adoption.ts), and a changed
+	// machine says neither: the change is decided first.
 	pending := "release not applied yet"
+	if m.Applied != nil && m.Applied.Source == "adoption" && m.Desired != nil && m.Applied.Release == *m.Desired {
+		pending = "adopted"
+	}
 	if m.FormOnly {
-		pending = "release not applied yet (differs in form only)"
+		pending += " (differs in form only)"
 	}
 	for _, x := range []struct {
 		on   bool
 		text string
-	}{{m.OpenDrift != nil, "changed on the machine"}, {m.PendingConvergence, pending}, {m.Frozen, "frozen"}, {m.ScopeState != "normal", "scope " + m.ScopeState}} {
+	}{{m.OpenDrift != nil, "changed on the machine"}, {m.PendingConvergence && m.OpenDrift == nil, pending}, {m.Frozen, "frozen"}, {m.ScopeState != "normal", "scope " + m.ScopeState}} {
 		if x.on {
 			s = append(s, x.text)
 		}

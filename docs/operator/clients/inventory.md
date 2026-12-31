@@ -37,11 +37,11 @@ the output, read from the source. This page does not claim that a run printed th
 ```text
 MACHINE        ENDPOINT         DESIRED       APPLIED (SOURCE)          OBSERVED           STATE
 mch_k2p…7xqa   10.55.0.2:50000  rel_fgqv…j6m  rel_fgqv…j6m (operation)  =applied, 2m0s ago  last read matched what was applied
-mch_w4ze…n3fa  10.55.0.3:50000  rel_fgqv…j6m  rel_fgqv…j6m (operation)  no match, 5m0s ago  changed on the machine, frozen
+mch_w4ze…n3fa  10.55.0.3:50000  rel_fgqv…j6m  rel_fgqv…j6m (operation)  differs from applied, 5m0s ago  changed on the machine, frozen
 ```
 
 The command line prints the age as a duration with seconds, such as `2m0s ago`, and prints `-` in
-the State column when no state applies. The web page uses its own badges, listed below.
+the State column when no state applies. The web page words a machine's state as described below.
 
 **Web.** Steps:
 
@@ -51,7 +51,8 @@ the State column when no state applies. The web page uses its own badges, listed
    one row for each machine: machine, endpoint, node, desired, applied (source), observed and state.
 2. Narrow the list with the **Cluster:** and **State:** menus. The state menu offers "Changed on the
    machine", "Frozen", "Release not applied yet", "Last read matched what was applied" and "Not
-   adopted yet".
+   adopted yet". The counts above the list, such as "1 changed on the machine", narrow it too. On a
+   changed row, press **Decide on the change**.
 3. Press a machine's name to open it, and **Clusters** in the navigation to see the clusters: name,
    state (the worst state of its machines), machine count, next step and Kubernetes endpoint. A
    cluster's page shows its machines and its open drafts, then **About this cluster** with its
@@ -65,10 +66,12 @@ the State column when no state applies. The web page uses its own badges, listed
 |---|---|---|
 | Desired | the release the installation wants this machine to run | that anything was sent to the machine |
 | Applied (source) | the release the installation recorded as applied, and how it got there (an operation, or an adoption) | that the machine still runs it |
-| Observed | how the last configuration read compares: "= applied", "= desired" or "no match", and how long ago | that the machine is healthy. It compares configuration only. |
-| State | the badges: "Changed on the machine" (an open drift record), "Frozen", "Release not applied yet", "Differs in form only (comments and encoding)", "Adopted" (the selected release is the adopted one: adopting sent nothing, and the machine is outside the "Release not applied yet" filter), "Last read matched what was applied", "Not adopted yet" | one state for the machine: a machine can carry several badges |
+| Observed | how the last configuration read compares: "= applied", "= desired" or "differs from the release applied", and how long ago | that the machine is healthy. It compares configuration only. |
+| State | the state that the cluster's page shows for the machine, such as "Changed on the machine" (an open drift record), "Release not applied yet", "Adopted" (the selected release is the adopted one: adopting sent nothing) or "Up to date". "Frozen" also stands beside another state, and "Differs in form only (comments and encoding)" under it | that the machine is healthy. The **State:** menu filters on recorded facts, so a row that it finds can show another state |
 
-"no match" means the read equals neither the applied nor the desired release. The reason is the
+A read that "differs from the release applied" equals neither the applied nor the desired release. With
+no applied release it says "differs from the release desired", and with neither release "nothing to
+compare with". The command line says "differs from applied", "differs from desired" or `-`. The reason is the
 open drift record, which the machine's page and `bronzewardctl status` show. A match is never a
 health result, and a time such as "5m ago" is the age of the last read, not the age of the machine.
 
@@ -112,7 +115,7 @@ The endpoint is an IP address, with the port 50000 unless you give one.
    not open the machine's page. Press the link to open it. A refusal shows in the same place.
 
 A recorded machine is not yet managed: it has no desired or applied release. The web list shows "Not
-adopted yet" for it; the command line shows `-` in the State column. Recording does not read or
+imported" for it; the command line shows `-` in the State column. Recording does not read or
 change the node.
 
 ## Refusals you can meet
