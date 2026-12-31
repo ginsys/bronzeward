@@ -3825,7 +3825,7 @@ The read of one version answers, beside the members of the list:
 
 | Member | Content |
 | --- | --- |
-| `places` | `all`, `controlplane` and `worker`, each with its fragment revisions and the machines that get each one. Read for one machine, a place lists them in its composition order; one stands twice where two machines compose two in opposite order. A revision that only a profile's pin reaches, on no machine's assignment, is not shown |
+| `places` | `all`, `controlplane` and `worker`, each with its fragment revisions and the machines that get each one. Read for one machine, a place lists them in its composition order; one stands twice only where the orders of the machines contradict each other. A revision that only a profile's pin reaches, on no machine's assignment, is not shown |
 | `machines` | each machine of the release: its name, its role (as the release records it, else as its import base does), `attached` (the revisions that stand at this machine alone: a workload's and an override's, and a role's where no role is recorded), `importBase` (the revision its own text comes from, `null` unless `ownText` is `read`), `ownText` and `document` |
 | `ownText` | `read`, `hidden` or `not-read`: what the configuration read (§3.1.2) says of the same revision, its other answers that give no text being `not-read`. `document` is the stored text only with `read`, and is not selected otherwise |
 

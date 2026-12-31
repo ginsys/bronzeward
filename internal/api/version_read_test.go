@@ -119,11 +119,8 @@ func TestVersionPlaces(t *testing.T) {
 	}
 }
 
-// A version never says less than the release composes: where a selected name's revision is not stored
-// with the release, the read fails and the log names the release and the machine. The store's triggers
-// refuse such a release, so the test takes a row away.
 // A place is one list for all its machines. Read for one machine, it keeps that machine's order, and
-// an item stands twice only where two machines order two items in opposite ways.
+// an item stands twice only where the orders of the machines contradict each other.
 func TestVersionMergeOrders(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
@@ -137,6 +134,8 @@ func TestVersionMergeOrders(t *testing.T) {
 		"nothing":             {[]string{"", ""}, ""},
 		"opposite":            {[]string{"ab", "ba"}, "aba"},
 		"opposite, and after": {[]string{"abc", "bac"}, "abac"},
+		"a bystander first":   {[]string{"c", "abc", "bac"}, "abac"},
+		"a circle":            {[]string{"ab", "bc", "ca"}, "abca"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -169,6 +168,9 @@ func TestVersionMergeOrders(t *testing.T) {
 	}
 }
 
+// A version never says less than the release composes: where a selected name's revision is not stored
+// with the release, the read fails and the log names the release and the machine. The store's triggers
+// refuse such a release, so the test takes a row away.
 func TestVersionLostRevision(t *testing.T) {
 	t.Parallel()
 	for kind, name := range map[string]string{"fragment": "one", "profile": "standard"} {

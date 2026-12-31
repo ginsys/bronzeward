@@ -4257,8 +4257,8 @@ components:
         places:
           type: array
           description: 'The places `all`, `controlplane` and `worker`. Read for one machine, the items of a place
-            stand in that machine''s composition order; an item stands twice where two machines compose two in
-            opposite order.'
+            stand in that machine''s composition order; an item stands twice only where the orders of the
+            machines contradict each other.'
           items: {$ref: '#/components/schemas/VersionPlace'}
         machines:
           type: array
