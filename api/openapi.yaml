@@ -519,6 +519,36 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/VersionPage'}
         default: {$ref: '#/components/responses/Problem'}
+  /clusters/{id}/versions/{release}:
+    get:
+      operationId: getClustersIdVersionsRelease
+      tags: [clusters]
+      description: >-
+        One version of the cluster: the fragments at each place, and each machine with what it attaches itself
+        (persistence and API §3.8). A machine's own text is in the answer only for a person who may read it
+        (§3.2.1). API revision 69.
+      x-bronzeward-roles: [viewer, author, publisher, warden, admin]
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      - name: release
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VersionDetailBody'}
+        default: {$ref: '#/components/responses/Problem'}
   /clusters/{id}/changes:
     get:
       operationId: getClustersIdChanges
@@ -4214,6 +4244,76 @@ components:
         publishedAt: {type: string, format: date-time}
         madeBy: {type: string, description: 'What made the version: `publication` in this revision. A save and going back are
             not built.'}
+      additionalProperties: false
+    VersionDetailBody:
+      type: object
+      required: [release, number, publishedBy, publishedAt, madeBy, places, machines]
+      properties:
+        release: {type: string}
+        number: {type: integer, minimum: 1}
+        publishedBy: {$ref: '#/components/schemas/CreatedBy'}
+        publishedAt: {type: string, format: date-time}
+        madeBy: {type: string, description: 'As in the list.'}
+        places:
+          type: array
+          description: 'The places `all`, `controlplane` and `worker`, each with its items in composition order.'
+          items: {$ref: '#/components/schemas/VersionPlace'}
+        machines:
+          type: array
+          description: 'The machines that the version covers.'
+          items: {$ref: '#/components/schemas/VersionMachine'}
+      additionalProperties: false
+    VersionPlace:
+      type: object
+      required: [place, items]
+      properties:
+        place: {type: string, enum: [all, controlplane, worker]}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/VersionPlaceItem'}
+      additionalProperties: false
+    VersionPlaceItem:
+      type: object
+      required: [fragment, revision, revisionNumber, profile, machines]
+      properties:
+        fragment: {type: string}
+        revision: {type: string}
+        revisionNumber: {type: integer, minimum: 1}
+        profile: {type: [string, 'null'], description: 'The profile that brings it, null where a name selects it.'}
+        machines:
+          type: array
+          description: 'The machines of the version that get this revision from this place.'
+          items: {type: string}
+      additionalProperties: false
+    VersionItem:
+      type: object
+      required: [fragment, revision, revisionNumber, profile]
+      properties:
+        fragment: {type: string}
+        revision: {type: string}
+        revisionNumber: {type: integer, minimum: 1}
+        profile: {type: [string, 'null'], description: 'The profile that brings it, null where a name selects it.'}
+      additionalProperties: false
+    VersionMachine:
+      type: object
+      required: [machine, name, role, importBase, ownText, document, attached]
+      properties:
+        machine: {type: string}
+        name: {type: [string, 'null']}
+        role: {type: [string, 'null']}
+        importBase:
+          type: [string, 'null']
+          description: 'The import base revision the own text comes from, null unless `ownText` is `read`.'
+        ownText:
+          type: string
+          enum: [read, not-read, hidden]
+          description: 'Whether `document` holds the machine''s own text, as the configuration read says for the same
+            revision; `not-read` stands for each of its answers that gives no text and is not `hidden`.'
+        document: {type: [string, 'null'], description: 'The stored text of the machine, null unless `ownText` is `read`.'}
+        attached:
+          type: array
+          description: 'What stands at this machine alone, in composition order.'
+          items: {$ref: '#/components/schemas/VersionItem'}
       additionalProperties: false
     AdoptResult:
       type: object

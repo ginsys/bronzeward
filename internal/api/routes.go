@@ -247,6 +247,7 @@ func routes() []*route {
 		read(inventory(readOnlyPost(m(post, "/discoveries", warden), func() input { return &discoveryInput{} })), postDiscovery),
 		draftCreation().on(scopedTo(fromBodyCluster, m(post, "/drafts", author))),
 		scopedTo(fromCluster, list("/clusters/{id}/versions", listVersions)),
+		scopedTo(fromCluster, read(g("/clusters/{id}/versions/{release}"), getVersion)),
 		scopedTo(fromCluster, list("/clusters/{id}/changes", listChanges)),
 		scopedTo(fromCluster, batch("/clusters/{id}/changes/comparison", getComparison, "machine")),
 		changeWrite().on(scopedTo(fromCluster, m(post, "/clusters/{id}/changes", author))),

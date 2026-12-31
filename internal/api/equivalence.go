@@ -225,7 +225,22 @@ func releaseFragments(ctx context.Context, tx *sql.Tx, r releaseRecord, machine 
 // releaseComposition is releaseFragments, and for each layer where the assignment's own fragments of it
 // begin in that list (§3.2.4).
 func releaseComposition(ctx context.Context, tx *sql.Tx, r releaseRecord, machine string) ([]string, map[string]int, error) {
+	reader, sel, err := releaseSelections(ctx, tx, r.release, []snapshotMachine{{machine: machine, assignment: r.assignment}})
+	if err != nil {
+		return nil, nil, err
+	}
+	out, starts := sel.composeRuns(reader, r.assignment)
+	return out, starts, nil
+}
+
+// releaseSelections is what the assignment revisions of machines select, under the names that release
+// gives, and the reader that holds those names. It reads all the machines together.
+func releaseSelections(ctx context.Context, tx *sql.Tx, release string, machines []snapshotMachine) (*snapshotReader, selections, error) {
 	reader := &snapshotReader{ctx: ctx, tx: tx, states: map[string]map[string]sourceState{"fragment": {}, "profile": {}}}
+	var assignments []string
+	for _, m := range machines {
+		assignments = append(assignments, m.assignment)
+	}
 	// A release also names revisions only a pin reaches, under a name the assignment may select: the
 	// selected fragment is the row composedSQL takes.
 	err := reader.query(`SELECT 'profile', name, profile_revision FROM release_source
@@ -234,22 +249,18 @@ func releaseComposition(ctx context.Context, tx *sql.Tx, r releaseRecord, machin
 			JOIN release_source s ON s.release = $1 AND s.kind = 'fragment' AND s.name = af.fragment
 				AND (s.scope = 'cluster' OR s.adoption_revision IS NOT NULL)
 			JOIN fragment_revision r ON r.id = s.fragment_revision AND r.layer = af.layer
-			WHERE af.revision = $2`,
+			WHERE af.revision = ANY ($2)`,
 		func(row *sql.Rows) error {
 			var kind, name, revision string
 			err := row.Scan(&kind, &name, &revision)
 			reader.states[kind][name] = sourceState{revision: revision}
 			return err
-		}, r.release, r.assignment)
+		}, release, assignments)
 	if err != nil {
-		return nil, nil, err
+		return nil, selections{}, err
 	}
-	sel, _, err := reader.loadSelections([]snapshotMachine{{machine: machine, assignment: r.assignment}})
-	if err != nil {
-		return nil, nil, err
-	}
-	out, starts := sel.composeRuns(reader, r.assignment)
-	return out, starts, nil
+	sel, _, err := reader.loadSelections(machines)
+	return reader, sel, err
 }
 
 // equivalenceSide is r's composition of machine, and the dependency each of the base's references

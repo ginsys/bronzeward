@@ -2165,6 +2165,48 @@ func (e TokenRenewalBodyPermissions) Valid() bool {
 	}
 }
 
+// Defines values for VersionMachineOwnText.
+const (
+	VersionMachineOwnTextHidden  VersionMachineOwnText = "hidden"
+	VersionMachineOwnTextNotRead VersionMachineOwnText = "not-read"
+	VersionMachineOwnTextRead    VersionMachineOwnText = "read"
+)
+
+// Valid indicates whether the value is a known member of the VersionMachineOwnText enum.
+func (e VersionMachineOwnText) Valid() bool {
+	switch e {
+	case VersionMachineOwnTextHidden:
+		return true
+	case VersionMachineOwnTextNotRead:
+		return true
+	case VersionMachineOwnTextRead:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for VersionPlacePlace.
+const (
+	VersionPlacePlaceAll          VersionPlacePlace = "all"
+	VersionPlacePlaceControlplane VersionPlacePlace = "controlplane"
+	VersionPlacePlaceWorker       VersionPlacePlace = "worker"
+)
+
+// Valid indicates whether the value is a known member of the VersionPlacePlace enum.
+func (e VersionPlacePlace) Valid() bool {
+	switch e {
+	case VersionPlacePlaceAll:
+		return true
+	case VersionPlacePlaceControlplane:
+		return true
+	case VersionPlacePlaceWorker:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetApprovalRulesParamsState.
 const (
 	GetApprovalRulesParamsStateActive       GetApprovalRulesParamsState = "active"
@@ -5617,10 +5659,79 @@ type VersionBody struct {
 	Release     string    `json:"release"`
 }
 
+// VersionDetailBody defines model for VersionDetailBody.
+type VersionDetailBody struct {
+	// Machines The machines that the version covers.
+	Machines []VersionMachine `json:"machines"`
+
+	// MadeBy As in the list.
+	MadeBy string `json:"madeBy"`
+	Number int    `json:"number"`
+
+	// Places The places `all`, `controlplane` and `worker`, each with its items in composition order.
+	Places      []VersionPlace `json:"places"`
+	PublishedAt time.Time      `json:"publishedAt"`
+	PublishedBy CreatedBy      `json:"publishedBy"`
+	Release     string         `json:"release"`
+}
+
+// VersionItem defines model for VersionItem.
+type VersionItem struct {
+	Fragment string `json:"fragment"`
+
+	// Profile The profile that brings it, null where a name selects it.
+	Profile        *string `json:"profile"`
+	Revision       string  `json:"revision"`
+	RevisionNumber int     `json:"revisionNumber"`
+}
+
+// VersionMachine defines model for VersionMachine.
+type VersionMachine struct {
+	// Attached What stands at this machine alone, in composition order.
+	Attached []VersionItem `json:"attached"`
+
+	// Document The stored text of the machine, null unless `ownText` is `read`.
+	Document *string `json:"document"`
+
+	// ImportBase The import base revision the own text comes from, null unless `ownText` is `read`.
+	ImportBase *string `json:"importBase"`
+	Machine    string  `json:"machine"`
+	Name       *string `json:"name"`
+
+	// OwnText Whether `document` holds the machine's own text, as the configuration read says for the same revision; `not-read` stands for each of its answers that gives no text and is not `hidden`.
+	OwnText VersionMachineOwnText `json:"ownText"`
+	Role    *string               `json:"role"`
+}
+
+// VersionMachineOwnText Whether `document` holds the machine's own text, as the configuration read says for the same revision; `not-read` stands for each of its answers that gives no text and is not `hidden`.
+type VersionMachineOwnText string
+
 // VersionPage defines model for VersionPage.
 type VersionPage struct {
 	Items []VersionBody `json:"items"`
 	Next  *string       `json:"next,omitempty"`
+}
+
+// VersionPlace defines model for VersionPlace.
+type VersionPlace struct {
+	Items []VersionPlaceItem `json:"items"`
+	Place VersionPlacePlace  `json:"place"`
+}
+
+// VersionPlacePlace defines model for VersionPlace.Place.
+type VersionPlacePlace string
+
+// VersionPlaceItem defines model for VersionPlaceItem.
+type VersionPlaceItem struct {
+	Fragment string `json:"fragment"`
+
+	// Machines The machines of the version that get this revision from this place.
+	Machines []string `json:"machines"`
+
+	// Profile The profile that brings it, null where a name selects it.
+	Profile        *string `json:"profile"`
+	Revision       string  `json:"revision"`
+	RevisionNumber int     `json:"revisionNumber"`
 }
 
 // AdoptedRevision defines model for AdoptedRevision.
