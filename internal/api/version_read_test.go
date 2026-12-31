@@ -122,6 +122,53 @@ func TestVersionPlaces(t *testing.T) {
 // A version never says less than the release composes: where a selected name's revision is not stored
 // with the release, the read fails and the log names the release and the machine. The store's triggers
 // refuse such a release, so the test takes a row away.
+// A place is one list for all its machines. Read for one machine, it keeps that machine's order, and
+// an item stands twice only where two machines order two items in opposite ways.
+func TestVersionMergeOrders(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		own  []string // one machine each, its items in order, a letter each
+		want string   // the list, a letter each
+	}{
+		"same":                {[]string{"ab", "ab"}, "ab"},
+		"an earlier item":     {[]string{"b", "ab"}, "ab"},
+		"one between":         {[]string{"ac", "abc"}, "abc"},
+		"joined by a third":   {[]string{"a", "b", "ba"}, "ba"},
+		"nothing":             {[]string{"", ""}, ""},
+		"opposite":            {[]string{"ab", "ba"}, "aba"},
+		"opposite, and after": {[]string{"abc", "bac"}, "abac"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var machines []snapshotMachine
+			own := make([][]versionItem, len(c.own))
+			for i, items := range c.own {
+				machines = append(machines, snapshotMachine{machine: fmt.Sprint(i)})
+				for _, r := range items {
+					own[i] = append(own[i], versionItem{Revision: string(r)})
+				}
+			}
+			list := mergeOrders(machines, own)
+			got := ""
+			read := make([]string, len(machines))
+			for _, item := range list {
+				got += item.Revision
+				for i, m := range machines {
+					if slices.Contains(item.Machines, m.machine) {
+						read[i] += item.Revision
+					}
+				}
+			}
+			if got != c.want {
+				t.Errorf("list %q, want %q", got, c.want)
+			}
+			if !slices.Equal(read, c.own) {
+				t.Errorf("read by machine %q, want %q", read, c.own)
+			}
+		})
+	}
+}
+
 func TestVersionLostRevision(t *testing.T) {
 	t.Parallel()
 	for kind, name := range map[string]string{"fragment": "one", "profile": "standard"} {
