@@ -65,10 +65,6 @@ type Composed struct {
 // references of Text would not load. No text that it holds is given out where Hides says so.
 func (c Composed) Config() (config.Provider, error) { return configloader.NewFromBytes(c.text.bytes()) }
 
-// Preview is what made this composition: a second one that it composes holds the same made-up text for the
-// same secret, so the two can be compared.
-func (c Composed) Preview() *Preview { return c.by }
-
 // Hides reports whether s holds a made-up text.
 func (c Composed) Hides(s string) bool { return c.by.holds(s) }
 
