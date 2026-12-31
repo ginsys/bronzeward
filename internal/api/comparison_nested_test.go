@@ -371,7 +371,9 @@ func TestComparisonNested(t *testing.T) {
 					// The rows that take part in a refusal, in the order of the list.
 					sideOf := func(f places.Refusal) string {
 						for _, deletes := range []bool{false, true} {
-							for _, w := range waits {
+							// The list is by place.
+							listOrder := slices.SortedStableFunc(slices.Values(waits), func(a, b waitingRow) int { return strings.Compare(a.place, b.place) })
+							for _, w := range listOrder {
 								n, holds := in[w.id]
 								if holds && w.act != string(places.ActUnset) && slices.ContainsFunc(f.Sides, func(s places.Side) bool {
 									return s.Text == n && s.Deletes() == deletes && (w.isItem() || within(s.Key, w.key))

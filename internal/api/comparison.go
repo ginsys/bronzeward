@@ -598,7 +598,9 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	for i, r := range rows {
 		nth[r.id] = i
 	}
-	slices.SortFunc(applied, func(x, y waitingRow) int { return cmp.Compare(nth[x.id], nth[y.id]) })
+	slices.SortFunc(applied, func(x, y waitingRow) int {
+		return cmp.Or(strings.Compare(x.place, y.place), cmp.Compare(nth[x.id], nth[y.id]))
+	})
 
 	// A refusal that the stored places did not have, of its kind at its setting, blocks where a row
 	// takes part in it, and where today's order did not decide the setting before. The rest goes on in

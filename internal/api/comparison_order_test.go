@@ -123,7 +123,7 @@ func TestComparisonOrderRules(t *testing.T) {
 			rows: []row{set("mine", "machine", other, "new")}, want: map[string]string{child: "order b false", other: "place new true"}},
 
 		{name: "a refusal names the first row of the list, an attach too", itemFirst: true, fragments: one,
-			item: version(0, "f", "machine", "[i]"), rows: []row{set("all", "all", child, "w")},
+			item: version(0, "f", "all", "[i]"), rows: []row{set("role", "worker", child, "w")},
 			want: map[string]string{at: "undecided - true"}, blocked: "item"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
