@@ -89,6 +89,9 @@ API reads failed during the update and is not explained; none of 156 did during 
 The update between two published releases, from `v0.1.0-alpha.1` to `v0.1.0-alpha.2`, ran once, on a cluster in use
 with one replica: 18 page requests about 5 seconds apart, all answered `200`; the older server served for two minutes
 on the migrated database with no error in its log. That run says nothing about going back.
+The update from `v0.1.0-alpha.2` to `v0.1.0-alpha.3` ran once too, on a cluster in use with one server pod
+(31 December 2026): 30 page requests during the change, all answered `200`; the check of the stored configurations,
+run as a Job before it, checked 20 and refused none; the older server served for 13 minutes on the migrated database.
 On a throwaway cluster, without a gateway, `v0.1.0-alpha.2` was also updated to a build of `main` and taken back
 ([record](../../design/research/20261224-kube-shape-rehearsal.md#the-update-to-the-next-release)). At each of the
 four replacements of the pod under load, one request on a connection held open from before it got no answer:
@@ -265,7 +268,8 @@ text that only the new version refuses
 
 `v0.1.0-alpha.2` brings the Talos library v1.15.0, which Bronzeward reads and checks configurations with. Your
 machines stay on Talos v1.14, and in `v0.1.0-alpha.2` v1.14 stays the only Talos version a cluster can have. The update itself
-changes nothing on a machine.
+changes nothing on a machine. In `v0.1.0-alpha.3` a cluster can have Talos v1.14 or v1.15, and an existing cluster
+cannot be changed from v1.14 to v1.15.
 
 Run the [library check](#check-the-stored-configurations) first. It names each stored configuration that the
 new release refuses. Repair them with your present servers, and run the check again after each repair.
