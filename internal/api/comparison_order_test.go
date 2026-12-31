@@ -276,7 +276,7 @@ func TestComparisonOrderRules(t *testing.T) {
 			for _, r := range c.rows {
 				waits = append(waits, waitingRow{id: r.id, place: r.place, act: r.act, key: places.Key{Pointer: r.pointer}, text: r.text})
 			}
-			items := waitingItems{heads: map[string]itemHead{}, attach: map[string]placedText{}, gone: map[string]bool{}}
+			items := waitingItems{heads: map[string]itemHead{}, attach: map[string][]placedText{}, gone: map[string]bool{}, composed: m.fragments}
 			if c.item != nil {
 				_, texts, err := storedTexts(m)
 				if err != nil {
@@ -290,7 +290,7 @@ func TestComparisonOrderRules(t *testing.T) {
 				if c.item.set == again {
 					n := texts[c.item.gone[0]+1]
 					r.act, r.itemRevision = "attach", n.revision
-					items.attach[r.id] = n
+					items.attach[r.id] = []placedText{n}
 				} else if c.item.set != "" {
 					n, err := revisionText("new", storedSource{name: c.item.name, layer: "cluster", document: c.item.set})
 					if err != nil {
@@ -299,7 +299,7 @@ func TestComparisonOrderRules(t *testing.T) {
 					n.At = placeOfRow(c.item.place, "m")
 					r.act, r.itemRevision = "attach", "new"
 					r.keys = append(r.keys, namesOf(n)...)
-					items.attach[r.id] = n
+					items.attach[r.id] = []placedText{n}
 				}
 				r.index()
 				n := len(waits)

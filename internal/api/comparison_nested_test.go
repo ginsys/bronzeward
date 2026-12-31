@@ -470,7 +470,10 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 					for _, f := range texts[1:] {
 						list = append(list, f.Text)
 					}
-					items := waitingItems{heads: map[string]itemHead{}, attach: map[string]placedText{}, gone: map[string]bool{}}
+					items := waitingItems{heads: map[string]itemHead{}, attach: map[string][]placedText{}, gone: map[string]bool{}}
+					for _, f := range texts[1:] {
+						items.composed = append(items.composed, f.revision)
+					}
 					var newText *places.Text // what the item attaches, where it stands
 					if item != nil {
 						old := texts[item.old]
@@ -485,7 +488,7 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 							n.At = placeOfRow(item.place, "m")
 							r.act, r.itemRevision = "attach", "new"
 							r.keys = append(r.keys, namesOf(n)...)
-							items.attach[r.id] = n
+							items.attach[r.id] = []placedText{n}
 							newText = &n.Text
 						}
 						switch {

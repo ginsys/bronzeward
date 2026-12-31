@@ -248,7 +248,7 @@ func releaseComposition(ctx context.Context, tx *sql.Tx, r releaseRecord, machin
 	if err != nil {
 		return nil, nil, err
 	}
-	out, starts := sel.composeRuns(reader, r.assignment)
+	out, starts := sel.composeRuns(reader, r.assignment, nil)
 	return out, starts, nil
 }
 

@@ -187,8 +187,11 @@ type standingMachine struct {
 	snapshotMachine
 	sources  map[string]storedSource
 	profiles map[string]string // by fragment revision, the profile that brings it, none where a name selects it
-	direct   map[string]bool   // the fragment revisions that a name selects, one that a profile brings too included
 	faults   []selectionFault  // what a publication refuses in its selections
+
+	// What fragments was composed from, to compose it again without what a waiting row takes away.
+	sel  selections
+	view *snapshotReader
 }
 
 // standing reads a machine of the cluster, sql.ErrNoRows for one that is not there. It stops at no fault, so
@@ -221,7 +224,7 @@ func standings(ctx context.Context, tx *sql.Tx, cluster string, own bool, wanted
 	for _, m := range machines {
 		if wanted(m) {
 			m.assignment = r.states["assignment"][m.machine].revision
-			out = append(out, standingMachine{snapshotMachine: m, profiles: map[string]string{}, direct: map[string]bool{}})
+			out = append(out, standingMachine{snapshotMachine: m, profiles: map[string]string{}, view: r})
 			if m.importBase != "" {
 				based = append(based, m)
 			}
@@ -234,14 +237,12 @@ func standings(ctx context.Context, tx *sql.Tx, cluster string, own bool, wanted
 	var revisions []string
 	for i := range out {
 		s := &out[i]
+		s.sel = sel
 		if s.importBase == "" {
 			continue
 		}
 		s.faults = r.faults(sel, s.snapshotMachine)
-		sel.walk(r, s.assignment, func(frv, profile, selected string) {
-			if selected != "" && frv != "" {
-				s.direct[frv] = true
-			}
+		sel.walk(r, s.assignment, func(frv, profile, _ string) {
 			if _, ok := s.profiles[frv]; !ok && profile != "" {
 				s.profiles[frv] = profile
 			}

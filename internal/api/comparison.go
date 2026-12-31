@@ -94,8 +94,8 @@ type waitingRow struct {
 	card                 string       // the network card that the row types an address for, "" for a setting
 	keys                 []places.Key // the settings that state the card in the texts, or that an item touches
 	revision             int64
-	size                 int // bytes of the stored text, which is read only where it is compared
-	in                   int // the position of the text that holds it, once it is in the texts
+	size                 int   // bytes of the stored text, which is read only where it is compared
+	in                   []int // the positions of the texts that hold it, once it is in them
 
 	fragment, profile, itemRevision string      // what a row about an item of the library names
 	set                             *places.Set // of an item's row, over its keys: they are many
@@ -224,7 +224,9 @@ func comparisonOf(ctx context.Context, tx *sql.Tx, q *request, cluster string, m
 func waitingRows(ctx context.Context, tx *sql.Tx, cluster, machine string) ([]waitingRow, error) {
 	// By place and setting, not by time: the answer is the same in whatever order the rows were written.
 	rows, err := tx.QueryContext(ctx, `SELECT id, place, act, coalesce(document, ''), coalesce(pointer, ''), coalesce(card, ''),
-			octet_length(text) + coalesce((SELECT octet_length(document) FROM fragment_revision WHERE id = item_revision), 0),
+			octet_length(text) + coalesce((SELECT octet_length(document) FROM fragment_revision WHERE id = item_revision), 0)
+				+ coalesce((SELECT sum(octet_length(f.document)) FROM profile_revision_fragment p
+					JOIN fragment_revision f ON f.id = p.fragment_revision WHERE p.revision = item_revision), 0),
 			revision, coalesce(fragment, ''), coalesce(profile, ''), coalesce(item_revision, '')
 		FROM waiting_change WHERE cluster = $1 AND (place <> 'machine' OR machine = $2)
 		ORDER BY place, document, pointer, card, fragment, profile, id`, cluster, machine)
@@ -490,7 +492,7 @@ func (b *comparisonBody) withChanges(at places.Machine, stored []placedText, con
 				b.doesNotFit(*r, unfit[n].Reason)
 				continue
 			}
-			r.in = i
+			r.in = []int{i}
 			r.stateCard(stored, body)
 			applied = append(applied, *r)
 			if r.act != string(places.ActUnset) {
@@ -549,7 +551,8 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	// the old one's position and what a detach leaves go on in today's order (persistence-api.md, "A
 	// setting that today's order still decides").
 	list := with[:len(with)-len(added)]
-	base, reordered := read, len(kept) > 0 || len(list) < len(texts)
+	// A version that loses one of its sources can stand further down, with none gone.
+	base, reordered := read, len(kept) > 0 || !slices.EqualFunc(list, texts, func(a, b placedText) bool { return a.revision == b.revision })
 	if reordered {
 		if base, err = readAsPlaces(at, list); err != nil {
 			return err
@@ -615,7 +618,7 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	b.Blocked = append(b.Blocked, items.twoVersions(edited)...)
 	for _, r := range items.rows {
 		// Only a text that did not stand there: an attach of what stands changes none.
-		if _, ok := items.attach[r.id]; ok && (kept[r.in] || added[r.in]) {
+		if _, ok := items.attach[r.id]; ok && slices.ContainsFunc(r.in, func(i int) bool { return kept[i] || added[i] }) {
 			applied = append(applied, *r)
 		}
 	}
@@ -802,7 +805,7 @@ func partaking(f places.Refusal, rows []waitingRow) string {
 	for _, deletes := range []bool{false, true} {
 		for _, r := range rows {
 			if r.act != string(places.ActUnset) && slices.ContainsFunc(f.Sides, func(s places.Side) bool {
-				return s.Deletes() == deletes && s.Text == r.in && (r.isItem() || r.covers(s.Key))
+				return s.Deletes() == deletes && slices.Contains(r.in, s.Text) && (r.isItem() || r.covers(s.Key))
 			}) {
 				return r.id
 			}
