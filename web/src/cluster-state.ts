@@ -86,11 +86,12 @@ function key({ position: p, recovery }: NonNullable<Seen>): Key {
 export const badgeOf = (seen: Seen): Badge => badge(seen === undefined ? "unread" : key(seen));
 
 export interface Chip extends Badge { count: number; text: string }
-export function chips(f: Pick<Facts, "positions">): Chip[] {
+// `keep` is a picked count that stands, also with 0, while rows are still being read.
+export function chips(f: Pick<Facts, "positions">, keep?: string): Chip[] {
   const keys = f.positions.map((s) => badgeOf(s).key);
   return KINDS.flatMap((k) => {
     const count = keys.filter((x) => x === k.key).length;
-    return count === 0 ? [] : [{ ...badge(k.key), count, text: `${count} ${count === 1 ? k.one : k.many}` }];
+    return count === 0 && k.key !== keep ? [] : [{ ...badge(k.key), count, text: `${count} ${count === 1 ? k.one : k.many}` }];
   });
 }
 

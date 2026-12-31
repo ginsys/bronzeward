@@ -236,10 +236,13 @@ export function Machines({ query, go }: { query: string; go: (to: string) => voi
   if (list.kind === "ok" && matching !== undefined) {
     const now = Date.now();
     const shared = sharedAddresses(list.data.items);
-    // Counted once every row has its answer; a picked count stands, over the answered rows, while Show more's are read.
+    // Counted once every row has its answer. A picked count stands, over the answered rows, while rows are read (a
+    // refresh, another cluster, Show more), and ends when every row is read and none has its state.
     const read = matching.filter((m) => m.id in positions);
-    const counted = read.length === matching.length || picked !== undefined ? chips({ positions: read.map((m) => positions[m.id]) }) : [];
+    const whole = read.length === matching.length;
+    const counted = whole || picked !== undefined ? chips({ positions: read.map((m) => positions[m.id]) }, whole ? undefined : picked) : [];
     const on = counted.some((c) => c.key === picked) ? picked : undefined;
+    if (picked !== undefined && on === undefined) setPicked(undefined);
     const shown = on === undefined ? matching : read.filter((m) => badgeOf(positions[m.id]).key === on);
     body = matching.length === 0 && more === undefined
       ? <EmptyList list={list.data} text={cluster === "" && state === undefined ? "No machines recorded yet." : "No machine matches this filter."} />
@@ -250,6 +253,7 @@ export function Machines({ query, go }: { query: string; go: (to: string) => voi
           <Scroll label="Machines">
             <Head cols={["Machine", "Endpoint", "Node", "Desired", "Applied (source)", "Observed", "State"]} />
             <tbody>
+              {on !== undefined && shown.length === 0 && <tr><td colSpan={7}>Reading state</td></tr>}
               {shown.map((m) => (
                 <tr key={m.id}>
                   <th scope="row"><MachineRef machine={m} shared={shared} /></th>
