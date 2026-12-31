@@ -3521,19 +3521,26 @@ says no card's name.
   - **1**: Talos asks for an address by itself, on the cards that the settings do
     not name, and the old list has such an entry, an ignored one too.
   - **0**: neither.
+- "Name", here and in the sentence of level 1, means an entry of the old interface
+  list or a link document. Another document that names a card, as an
+  `EthernetConfig`, does not stop Talos from asking there.
 - Talos asks by itself where no link document and no DHCP document is configured.
   A card gets an address from an address of a link document, from an address or
   `dhcp` of an entry of the old list and of its VLANs, and from a DHCP document. It
   does not count where it is `lo`, a dummy or a WireGuard card, or where its link
-  document says `up: false` and no link alias is configured. A virtual address is no
-  card's own. An entry of the old list that is ignored adds nothing.
+  document says `up: false` and no link alias is configured. Talos sets the card of
+  a `VLANConfig` up whatever its `up` says, so that one counts, also where the old
+  list calls its name a dummy. A VLAN of the old list is down where a link document
+  of its name says `up: false`. A virtual address is no card's own. An entry of the
+  old list that is ignored adds nothing.
 - `no-address` reads the settings alone. It does not know an address from an IPv6
   router advertisement, from the kernel's arguments or from the platform, so the
   warned machine can stay reachable.
 - A card is counted as addressed, and the warning can be missing, where the
   settings cannot say: a selector of the old list or a link alias that matches no
   card, DHCP of the old list after an ignored entry of the same name, a VLAN on a
-  card that is down, and a member of a bond or bridge with an address of its own.
+  card that is down, a member of a bond or bridge with an address of its own, and a
+  veth pair with an address that leads nowhere.
   Where Talos still asks by itself and the old list has no entry, nothing says which
   cards there are, and as long as that stays so there is no warning.
 - `warnings` is `[]` where there is none. It is absent where nothing is compared,
