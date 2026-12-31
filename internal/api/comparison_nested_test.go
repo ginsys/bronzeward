@@ -823,6 +823,10 @@ func comparisonNested(t *testing.T, setting nestedSetting) {
 		if counted == 0 || ordered == 0 || structural == 0 {
 			t.Errorf("the part compares nothing of a kind: %d, %d at today's order, %d with an item row", counted, ordered, structural)
 		}
+		// A change of the shapes or rows moves the part: it can then miss a condition of a clash.
+		if slices.Contains(without[:], 0) {
+			t.Errorf("the part compares nothing for the lack of one condition: %v", without)
+		}
 		return
 	}
 
