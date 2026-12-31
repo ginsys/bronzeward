@@ -30,7 +30,7 @@ describe("the fragments that stand", () => {
       { from: side("time", "frv_t", "all", { profile: "os" }), machines: ["m1"], overriddenBy: [] },
       { from: side("time", "frv_t", "all"), machines: ["m2"], overriddenBy: [] },
     ])]);
-    expect([[...s!.machines].sort(), [...s!.direct], [...s!.profiles]]).toEqual([["m1", "m2"], ["m2"], ["os"]]);
+    expect([[...s!.machines].sort(), [...s!.direct], [...s!.profiles].map(([p, at]) => [p, [...at]])]).toEqual([["m1", "m2"], ["m2"], [["os", ["m1"]]]]);
   });
 
   test("what an unreadable place names is listed, its place taken from its layer", () => {

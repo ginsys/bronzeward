@@ -93,8 +93,8 @@ const serve = (waiting: Change[] = [], over: Partial<Record<"all" | "controlplan
     [LIST]: { items: waiting },
   };
 };
-const mount = async (query = "place=worker", roles: Role[] = ["viewer", "author"], revision = 65) => {
-  await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles, offline: false, revision } as never }, h(ReadsProvider, { value: reads }, view(AT, query, () => {}))))));
+const mount = async (query = "place=worker", roles: Role[] = ["viewer", "author"], revision = 65, from: Reads = reads) => {
+  await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles, offline: false, revision } as never }, h(ReadsProvider, { value: from }, view(AT, query, () => {}))))));
   await until(() => box.querySelector(".configuration") !== null, box);
   await settle();
   if (revision >= 65) await until(() => box.querySelector("section.fragments li") !== null || box.querySelector("section.fragments .none") !== null, box);
@@ -182,6 +182,7 @@ describe("what stands", () => {
     await mount();
     expect(section().textContent).toContain("Other fragments cannot be listed now.");
     expect(buttons(lineOf("disks"))).toEqual(["Detach"]);
+    expect(lineOf("disks").textContent).toContain("Whether a profile brings it cannot be read. Detach takes away only a copy attached by itself.");
   });
 
   test("an unreadable text of one machine names that machine and offers Detach alone", async () => {
@@ -234,12 +235,84 @@ describe("what stands", () => {
   });
 });
 
+// time version 3 from the profile worker-os on `brought`, and by itself on the other machines.
+const fromProfile = (brought: typeof machines, direct: typeof machines) => ({
+  all: answer("all", [line(side("time", "frv_t3", "all", { profile: "worker-os" }), brought), line(side("time", "frv_t3", "all"), direct)]),
+  worker: answer("worker", []),
+});
+
+describe("what a profile brings", () => {
+  test("is said only of the page's own machines", async () => {
+    serve([], fromProfile([ALDER], [BIRCH, CEDAR]));
+    await mount();
+    expect(lineOf("time").textContent).not.toContain("Profile");
+    expect(buttons(lineOf("time"))).toEqual(["Attach", "Detach"]);
+  });
+
+  test("keeps another version from being offered, on the line and in the search", async () => {
+    serve([], fromProfile([CEDAR], [ALDER, BIRCH]));
+    await mount();
+    expect(buttons(lineOf("time"))).toEqual(["Detach"]);
+    expect(lineOf("time").textContent).toContain("Version 4 cannot be attached here: profile worker-os brings another one.");
+    await press(button("Attach a fragment", section()));
+    expect([...section().querySelectorAll("button.hit")].map((b) => b.textContent)).toEqual(["disks · this cluster's · version 1"]);
+    expect(section().querySelector(".hits")!.textContent).toContain("time · library · version 4 cannot be attached here: profile worker-os brings another one.");
+  });
+});
+
+describe("a newer version beside a waiting attach", () => {
+  test("is offered on the line and in the search, and takes the waiting row's place", async () => {
+    serve([change("chg_1", { itemRevision: "frv_t3", itemRevisionNumber: 3 })]);
+    await mount();
+    expect(lineOf("time").textContent).toContain("Newer: version 4");
+    expect(buttons(lineOf("time"))).toEqual(["Attach", "Detach"]);
+    await press(button("Attach a fragment", section()));
+    expect([...section().querySelectorAll("button.hit")].map((b) => b.textContent)).toContain("time · library · version 4");
+    await press(button("Attach", lineOf("time")));
+    expect(said()).toContain("time version 4 (library) comes to every worker.");
+    expect(said()).toContain("It takes the place of the change that waits.");
+  });
+});
+
+describe("what stays elsewhere", () => {
+  test("says nothing of a version that could not be read", async () => {
+    serve([], { controlplane: answer("controlplane", [line(side("time", "frv_unread", "role"), [ALDER])]), all: answer("all", [line(side("time", "frv_t3", "all"), [BIRCH, CEDAR])]) });
+    served["/fragment-revisions/frv_unread"] = undefined;
+    delete served["/fragment-revisions/frv_unread"];
+    await mount();
+    await press(button("Attach", lineOf("time")));
+    expect(said()).toContain("comes to every worker.");
+    expect(said()).not.toMatch(/stays? on/);
+  });
+});
+
+describe("a page that holds a newer answer back", () => {
+  test("offers no press in the section until it is read again", async () => {
+    serve();
+    await mount("place=all");
+    await press(button("Change", box.querySelector("section.near")!));
+    const field = box.querySelector<HTMLInputElement | HTMLTextAreaElement>("section.near form input, section.near form textarea")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, "typed");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    serve([], { all: answer("all", [line(side("time", "frv_t3", "all"), machines), line(side("more", "frv_d1", "all", { value: "x" }), machines)]) });
+    await mount("place=all", ["viewer", "author"], 65, { ...reads, again: 1 });
+    expect(text()).toContain("holds it back");
+    const presses = () => [...section().querySelectorAll("button")];
+    expect(presses().length).toBeGreaterThan(1);
+    expect(presses().map((b) => b.disabled)).toEqual(presses().map(() => true));
+    await press(button("Read again"));
+    expect(presses().map((b) => b.disabled)).toEqual(presses().map(() => false));
+  });
+});
+
 describe("the presses", () => {
   test("Detach on Workers of an all-machines fragment says what stays, writes only on the second press", async () => {
     serve();
     await mount();
     await press(button("Detach", lineOf("time")));
-    expect(said()).toContain("time (library) goes from every worker, wherever it stands now. The control planes keep it. A version that a profile brings stays. It waits; no machine gets it yet.");
+    expect(said()).toContain("time (library) goes from every worker, wherever it stands now. It stays on 1 control plane. A version that a profile brings stays. It waits; no machine gets it yet.");
     expect(sent).toEqual([]);
     answers = [made({ act: "detach", itemRevision: undefined, itemRevisionNumber: undefined })];
     await press(button("Detach", section().querySelector(".press")!));
@@ -251,7 +324,7 @@ describe("the presses", () => {
     serve();
     await mount();
     await press(button("Attach", lineOf("time")));
-    expect(said()).toContain("time version 4 (library) comes to every worker. Every other version of time goes from these machines, wherever it stands now. The control planes stay on version 3. It waits; no machine gets it yet.");
+    expect(said()).toContain("time version 4 (library) comes to every worker. Every other version of time goes from these machines, wherever it stands now. Version 3 stays on 1 control plane. It waits; no machine gets it yet.");
     answers = [made({})];
     await press(button("Attach", section().querySelector(".press")!));
     expect(sent).toEqual([{ method: "POST", path: LIST, body: { place: "worker", act: "attach", fragment: "frg_time", revision: "frv_t4" } }]);
@@ -367,6 +440,18 @@ describe("a refusal", () => {
     served[LIST] = { items: [] };
     await press(button("Undo that change", section().querySelector(".press")!));
     expect(sent.at(-1)).toMatchObject({ method: "DELETE", path: `${LIST}/chg_9?baseRevision=7` });
+  });
+
+  test("a machine's change in the way is named with that machine", async () => {
+    serve();
+    await mount();
+    await press(button("Attach", lineOf("time")));
+    answers = [() => {
+      served[LIST] = { items: [change("chg_9", { place: "machine", machine: "mch_2", itemRevisionNumber: 3 })] };
+      return refusal("conflict", { rule: "overlaps", change: "chg_9" });
+    }];
+    await press(button("Attach", section().querySelector(".press")!));
+    expect(said()).toContain("Attaches fragment time version 3 (library), at birch. Undo it first.");
   });
 
   test("a version that a profile brings is refused in the contract's words", async () => {
