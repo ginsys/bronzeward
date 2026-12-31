@@ -245,8 +245,8 @@ export function Machines({ query, go }: { query: string; go: (to: string) => voi
       ? <EmptyList list={list.data} text={cluster === "" && state === undefined ? "No machines recorded yet." : "No machine matches this filter."} />
       : (
         <>
-          <StateChips all={more === undefined ? `All ${matching.length}` : `${matching.length} shown, more below`} counted={counted} on={on} pick={setPicked}
-            {...(more !== undefined && { note: "Counts are of the shown rows." })} />
+          <StateChips all={more === undefined ? `All ${matching.length}` : `First ${matching.length}`} counted={counted} on={on} pick={setPicked}
+            {...(more !== undefined && { note: "More machines below; counts are of these." })} />
           <Scroll label="Machines">
             <Head cols={["Machine", "Endpoint", "Node", "Desired", "Applied (source)", "Observed", "State"]} />
             <tbody>

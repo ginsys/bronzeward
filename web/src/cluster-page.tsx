@@ -6,7 +6,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { DeleteCluster } from "./cluster-delete.tsx";
-import { badgeOf, type Chip, chips, clusterBar, draftTitle,failedRead, lacking, listsNotRead, READING_STEP, type Bar, type BarAction, type Facts, releaseName, rowStep, type Seen, showsStrip, STEPS, titleBadge, type Tone } from "./cluster-state.ts";
+import { badgeOf, type Chip, chips, clusterBar, draftTitle, failedRead, lacking, listsNotRead, READING_STEP, type Bar, type BarAction, type Facts, releaseName, rowStep, type Seen, showsStrip, STEPS, titleBadge, type Tone } from "./cluster-state.ts";
 import { RecordMachineAction } from "./forms.tsx";
 import { Head, Ref, Scroll, useItem, useList, usePending, useReads, type Load } from "./list.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";

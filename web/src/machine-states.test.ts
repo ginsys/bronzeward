@@ -143,8 +143,8 @@ describe("the Machines page says of a machine what its cluster's page says", () 
   test("with more pages to read, the first count says so and the row says what is counted", async () => {
     two("c1");
     await shown(h(Machines, { query: "", go: () => {} }));
-    expect(chips()).toEqual(["2 shown, more below", "2 changed on the machine"]);
-    expect(box.querySelector('[aria-label="Machines by state"]')!.textContent).toContain("Counts are of the shown rows.");
+    expect(chips()).toEqual(["First 2", "2 changed on the machine"]);
+    expect(box.querySelector('[aria-label="Machines by state"]')!.textContent).toContain("More machines below; counts are of these.");
   });
   test("a picked count stays picked while the next page's machines are read", async () => {
     const changed = position({}, { openDrift: drift });
