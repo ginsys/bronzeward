@@ -115,9 +115,6 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
     back.current = true;
     setOpened(undefined);
   };
-  // A profile that brings another version of the name to a machine of the page: the server would refuse this one.
-  const inTheWay = (name: string, revision: string): string | undefined => stood.filter((o) => o.name === name && o.revision !== revision)
-    .flatMap((o) => [...o.profiles]).find(([, at]) => page.some((m) => at.has(m)))?.[0];
   // While the page holds a newer answer back, what is listed here may no longer stand.
   const still = off !== undefined || !ready || editing.hold.waits;
   // What the press leaves at the machines outside the page's place, in the words of the sentence before it.
@@ -143,7 +140,7 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
       return ` ${version}${numbers.length > 1 ? "s" : ""} ${and(numbers.map(String))} ${numbers.length > 1 ? "stay" : "stays"} on ${who(of)}.`;
     }).join("");
   };
-  const panel = (p: Opened) => <Press key={`${p.at} ${p.act}`} editing={editing} opened={p} elsewhere={elsewhere(p)} barred={p.act === "attach" ? inTheWay(p.name, p.revision!) : undefined} names={names} close={close} />;
+  const panel = (p: Opened) => <Press key={`${p.at} ${p.act}`} editing={editing} opened={p} elsewhere={elsewhere(p)} names={names} close={close} />;
 
   const line = ({ stood: s, here: mine, on }: Line) => {
     const body = bodyOf(s);
@@ -155,11 +152,9 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
     const newer = head?.revision != null && body !== undefined && head.revisionNumber! > body.number;
     // A library's older version can be attached while its name stands; the cluster's own only where it is the newest.
     // Beside a waiting attach only another version than it brings is offered.
-    const wanted = !direct || s.unread || head?.revision == null ? undefined
+    const to = !direct || s.unread || head?.revision == null ? undefined
       : newer ? (coming?.itemRevision === head.revision ? undefined : { revision: head.revision, number: head.revisionNumber! })
         : coming === undefined && on < page.length && body !== undefined && (head.cluster == null || head.revision === s.revision) ? { revision: s.revision, number: body.number } : undefined;
-    const barred = wanted && inTheWay(s.name, wanted.revision);
-    const to = barred === undefined ? wanted : undefined;
     const brings = [...s.profiles].filter(([, at]) => page.some((m) => at.has(m))).map(([p]) => p);
     const takes = direct && head !== undefined && !going;
     // A fragment of one machine is on a place's page only where its text cannot be read: it is named by its machines.
@@ -180,7 +175,6 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
         {brings.length > 0 && <p>{brings.map((p) => `Profile ${shown(p)}`).join(", ")} brings it{direct ? " to some of them" : ""}.</p>}
         {s.unread && brings.length === 0 && <p>Whether a profile brings it cannot be read. Detach takes away only a copy attached by itself.</p>}
         {newer && direct && coming?.itemRevision !== head.revision &&<p>Newer: version {head.revisionNumber}</p>}
-        {barred !== undefined && <p>Version {wanted!.number} cannot be attached here: profile {shown(barred)} brings another one.</p>}
         {coming !== undefined && <p>A change waits: version {coming.itemRevisionNumber} comes to {placeWords(target)}.</p>}
         {going && <p>A change waits: it goes from {placeWords(target)}.</p>}
         {opened?.at === s.revision && panel(opened)}
@@ -215,12 +209,10 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
               {found.map((f) => {
                 const at = `hit ${f.id}`;
                 const coming = waiting(f.id).find((c) => c.act === "attach" && c.itemRevision === f.revision);
-                const barred = inTheWay(f.name, f.revision!);
                 const words = `${shown(f.name)} · ${ownerWords(f.cluster)} · version ${f.revisionNumber}`;
                 return (
                   <li key={f.id}>
                     {opened?.at === at ? panel(opened) : coming !== undefined ? <p>{shown(f.name)} · {ownerWords(f.cluster)} · version {coming.itemRevisionNumber} waits here.</p>
-                      : barred !== undefined ? <p>{words} cannot be attached here: profile {shown(barred)} brings another one.</p>
                       : <button type="button" className="outline hit" disabled={still} onClick={() => open(at, "attach", f, { revision: f.revision!, number: f.revisionNumber! })}>{words}</button>}
                   </li>
                 );
@@ -234,7 +226,7 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
 }
 
 // What one press does, said before it, then the press and what became of it.
-function Press({ editing, opened: p, elsewhere, barred, names, close }: { editing: Editing; opened: Opened; elsewhere: string; barred: string | undefined; names: ReadonlyMap<string, string | undefined>; close: () => void }) {
+function Press({ editing, opened: p, elsewhere, names, close }: { editing: Editing; opened: Opened; elsewhere: string; names: ReadonlyMap<string, string | undefined>; close: () => void }) {
   const { cluster, target, changes, off, ready, reading, gone } = editing;
   const writes = useWrites()!;
   const owners = useOwners(changes);
@@ -315,10 +307,9 @@ function Press({ editing, opened: p, elsewhere, barred, names, close }: { editin
     <div className="press">
       <p>{sentences}</p>
       <p className="acts">
-        <button type="button" disabled={off !== undefined || !ready || reading || sending || undoing || editing.hold.waits || barred !== undefined} onClick={write}>{verb}</button>
+        <button type="button" disabled={off !== undefined || !ready || reading || sending || undoing || editing.hold.waits} onClick={write}>{verb}</button>
         <button type="button" className="outline" autoFocus disabled={sending} onClick={close}>Cancel</button>
       </p>
-      {barred !== undefined && <p>Version {p.number} cannot be attached here: profile {shown(barred)} brings another one.</p>}
       <div data-testid="attach-answer">
         {said()}
         {u !== undefined && undone !== undefined && <UndoSaid w={u} label={undone.label} read={ready && !reading && (!staleUndo(u.outcome) || now?.revision !== undone.change.revision)} now={now} />}

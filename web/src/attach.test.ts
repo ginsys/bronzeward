@@ -249,14 +249,17 @@ describe("what a profile brings", () => {
     expect(buttons(lineOf("time"))).toEqual(["Attach", "Detach"]);
   });
 
-  test("keeps another version from being offered, on the line and in the search", async () => {
+  test("leaves the offer of another version to the server, whose refusal names it", async () => {
     serve([], fromProfile([CEDAR], [ALDER, BIRCH]));
     await mount();
-    expect(buttons(lineOf("time"))).toEqual(["Detach"]);
-    expect(lineOf("time").textContent).toContain("Version 4 cannot be attached here: profile worker-os brings another one.");
+    expect(lineOf("time").textContent).toContain("Profile worker-os brings it to some of them.");
+    expect(buttons(lineOf("time"))).toEqual(["Attach", "Detach"]);
     await press(button("Attach a fragment", section()));
-    expect([...section().querySelectorAll("button.hit")].map((b) => b.textContent)).toEqual(["disks · this cluster's · version 1"]);
-    expect(section().querySelector(".hits")!.textContent).toContain("time · library · version 4 cannot be attached here: profile worker-os brings another one.");
+    expect([...section().querySelectorAll("button.hit")].map((b) => b.textContent)).toContain("time · library · version 4");
+    await press(button("Attach", lineOf("time")));
+    answers = [refusal("conflict", { rule: "comes-with-profile", profile: { id: "prf_1", name: "worker-os" } })];
+    await press(button("Attach", section().querySelector(".press")!));
+    expect(said()).toContain("Not changed: worker-os brings it.");
   });
 });
 
@@ -320,7 +323,7 @@ describe("a page that holds a newer answer back", () => {
 });
 
 describe("a press that stands open while a newer answer comes", () => {
-  test("holds its Undo off while the page holds the answer back, then refuses what a profile now bars", async () => {
+  test("holds its Undo off while the page holds the answer back", async () => {
     serve();
     await mount("place=all");
     await press(button("Attach", lineOf("time")));
@@ -335,15 +338,13 @@ describe("a press that stands open while a newer answer comes", () => {
       Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, "typed");
       field.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    serve([change("chg_9", { place: "all", itemRevisionNumber: 3 })], { all: answer("all", [line(side("time", "frv_t3", "all", { profile: "worker-os", value: "x" }), machines)]) });
+    serve([change("chg_9", { place: "all", itemRevisionNumber: 3 })], { all: answer("all", [line(side("time", "frv_t3", "all"), machines), line(side("more", "frv_d1", "all", { value: "x" }), machines)]) });
     await mount("place=all", ["viewer", "author"], 65, { ...reads, again: 1 });
     expect(text()).toContain("holds it back");
     const inPress = (label: string) => button(label, section().querySelector(".press")!)!;
     expect(inPress("Undo that change").disabled).toBe(true);
     await press(button("Read again"));
-    await until(() => section().querySelector(".press")!.textContent!.includes("cannot be attached"), box);
-    expect(said()).toContain("Version 4 cannot be attached here: profile worker-os brings another one.");
-    expect(inPress("Attach").disabled).toBe(true);
+    expect(inPress("Undo that change").disabled).toBe(false);
   });
 });
 
