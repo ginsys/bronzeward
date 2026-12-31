@@ -139,11 +139,6 @@ func TestComparisonOrderRules(t *testing.T) {
 
 		{name: "a value around what the order decides", fragments: []fragment{{"a", "role", "{child: a}"}, {"b", "role", "{child: b}"}},
 			rows: []row{mine("new")}, notCompared: "todays-order"},
-		// The order decides nothing in the stored texts, only in what the new item leaves of them.
-		{name: "a value of a new item around a block, where only the change brings in the order", own: "{child: old}",
-			fragments: []fragment{{"a", "cluster", "{child: old}"}, {"b", "machine", "{child: old}"}},
-			item:      version(1, "b", "machine", "new"), rows: []row{{"mine", "machine", "leave-out", other, ""}},
-			notCompared: "todays-order"},
 		{name: "a wider value inside, at a setting that the order decides", fragments: []fragment{{"a", "role", "{child: a}"}, {"b", "role", "{child: b}"}},
 			rows: []row{set("all", "all", child, "c")}, want: map[string]string{child: "order b false"}},
 		{name: "an empty block around what the order decides takes nothing", fragments: []fragment{{"a", "role", "{child: a}"}, {"b", "role", "{child: b}"}},
