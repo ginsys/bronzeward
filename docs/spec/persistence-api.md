@@ -3359,7 +3359,7 @@ all.
 | `machine` | identifier, name and role |
 | `changes` | the identifier and revision of each row of a place that the machine is in; for a machine with no recorded role also each row at `controlplane` or `worker`, with `reaches: false`. Where the list differs, the answer is outdated |
 | `release` | the `Applied` release, or `null`, and `sameTexts`, below |
-| `compared`, `reason`, `unreadable` | `false` with `no-release`, `no-import-base`, `too-large` or a reason of compilation §6.4. Nothing is then compared, and the page never says "no change". `unreadable` names the side that cannot be read, `stored` or `changes`. An older server also gives the reason `todays-order` |
+| `compared`, `reason`, `unreadable` | `false` with `no-release`, `no-import-base`, `too-large`, `todays-order` ([where](#a-setting-that-todays-order-still-decides)) or a reason of compilation §6.4. Nothing is then compared, and the page never says "no change". `unreadable` names the side that cannot be read, `stored` or `changes`; `todays-order` names none |
 | `settings` | each setting with what is `stored`, what the machine `runs` and what it `would` get, each with `from`, `beats` and `same`, or with `sides`; `changed`, and the rows that touch it |
 | `published` | every setting in which the stored cluster, without the rows, differs from what the machine `runs`, whatever `sameTexts` says: "published, not on this machine yet" |
 | `blocked` | "Cannot be saved": what Talos refuses in the result and not in the stored cluster, what the place rules refuse (`kind` `place`), and each stored row that the write would no longer take (`does-not-fit`), with its `settings`, its `change` and a `message` that holds no value |
@@ -3483,7 +3483,14 @@ says no card's name.
 On an imported cluster many settings are decided by the order in which today's
 texts are put together, not by their place
 ([compilation §6.4](compilation.md#64-which-text-gives-a-setting)). The
-comparison computes a change there:
+comparison computes a change there, save in one case. Where at one setting one
+text that reaches the machine, stored or with the changes, gives a value, a list
+included, and another a block or a setting inside one, where today's order
+decides in the stored cluster at, inside or around that setting, and where a
+waiting row stands at, inside or around it, the machine is not compared
+(`todays-order`): `settings` holds only the settings that today's order decides
+and a row meets, each with what is `stored` and the rows, with no `would` and no
+`changed`.
 
 | Change | What the machine `would` get |
 | --- | --- |
@@ -3735,6 +3742,7 @@ and `unreadable` (§3.7):
 | `not-composed` from the import itself, where the result is made with the real values | saved without a comparison, the same way |
 | the result cannot be read (`unreadable: changes`, or stored texts that the changes leave unreadable) | refused `not-readable`, with the way below |
 | `too-large` | refused `too-large` |
+| `todays-order` (a value against a block, above) | not settled: the step that builds the save says it (ginsys/bronzeward#1733) |
 
 The way out of `not-readable`:
 
