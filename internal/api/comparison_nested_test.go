@@ -559,7 +559,10 @@ func TestComparisonNested(t *testing.T) {
 							if !reflect.DeepEqual(got, given) && slices.ContainsFunc(waits, func(w waitingRow) bool { return w.key.Pointer == pointer }) {
 								writes := item != nil && strings.Contains(item.x, "{}") ||
 									slices.ContainsFunc(waits, func(w waitingRow) bool { return strings.Contains(w.text, "{}") })
-								emptyApart[fmt.Sprintf("would %#v, composed %#v, a change writes {}: %v", got, given, writes)]++
+								kind := fmt.Sprintf("would %#v, composed %#v, a change writes {}: %v", got, given, writes)
+								if emptyApart[kind]++; emptyApart[kind] == 1 {
+									t.Logf("first of %s: %s at %s", kind, name, pointer)
+								}
 							}
 							given, got = nil, nil
 						}
