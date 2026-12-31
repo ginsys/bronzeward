@@ -34,6 +34,9 @@ func TestComparisonOrderRules(t *testing.T) {
 	mine := func(v string) row { return set("mine", "machine", at, v) }
 	one := []fragment{{"f", "cluster", "lib"}}
 	two := []fragment{{"a", "role", "a"}, {"b", "role", "b"}}
+	// The text of the first fragment in gone, attached again where it stands: nothing goes and nothing is new.
+	const again = "again"
+	under := []fragment{{"x", "cluster", "{}"}, {"a", "role", "{child: a}"}, {"b", "role", "{child: b}"}}
 	version := func(gone int, name, place, v string) *item { return &item{[]int{gone}, name, place, x(v)} }
 	detach := func(gone int, name string) *item { return &item{gone: []int{gone}, name: name, place: "all"} }
 
@@ -131,6 +134,17 @@ func TestComparisonOrderRules(t *testing.T) {
 			rows:      []row{{"mine", "machine", "unset", child, ""}, set("new", "machine", other, "new")},
 			want:      map[string]string{child: "order b false", other: "place new true"}},
 
+		{name: "a leave-out at all around what the order decides takes nothing", fragments: under,
+			rows: []row{{"mine", "all", "leave-out", at, ""}}, want: map[string]string{child: "order b false"}},
+		{name: "a leave-out at the role wins over what the role attaches", fragments: under,
+			rows: []row{{"mine", "worker", "leave-out", at, ""}},
+			want: map[string]string{at: "place (deleted) true", child: "not listed"}},
+		{name: "a newly attached delete around what the order decides takes nothing", fragments: under[1:],
+			item: &item{name: "d", place: "all", set: x("{$patch: delete}")}, want: map[string]string{child: "order b false"}},
+		{name: "an attach of what stands takes no part", own: "mine", fragments: []fragment{{"a", "cluster", "a"}, {"b", "cluster", "b"}},
+			item: &item{gone: []int{0}, name: "a", place: "all", set: again},
+			rows: []row{{"mine", "machine", "unset", at, ""}}, want: map[string]string{at: "order b false"}},
+
 		{name: "a refusal names the first row of the list, an attach too", itemFirst: true, fragments: one,
 			item: version(0, "f", "all", "[i]"), rows: []row{set("role", "worker", child, "w")},
 			want: map[string]string{at: "undecided - true"}, blocked: "item"},
@@ -163,9 +177,13 @@ func TestComparisonOrderRules(t *testing.T) {
 				r := waitingRow{id: "item", place: c.item.place, act: "detach", fragment: "f"}
 				for _, i := range c.item.gone {
 					r.keys = append(r.keys, namesOf(texts[i+1])...)
-					items.gone[m.fragments[i]] = true
+					items.gone[m.fragments[i]] = c.item.set != again
 				}
-				if c.item.set != "" {
+				if c.item.set == again {
+					n := texts[c.item.gone[0]+1]
+					r.act, r.itemRevision = "attach", n.revision
+					items.attach[r.id] = n
+				} else if c.item.set != "" {
 					n, err := revisionText("new", storedSource{name: c.item.name, layer: "cluster", document: c.item.set})
 					if err != nil {
 						t.Fatal(err)

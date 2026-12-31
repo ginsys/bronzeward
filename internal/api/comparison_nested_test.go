@@ -72,7 +72,7 @@ func TestComparisonNested(t *testing.T) {
 	}
 	// Two fragments at one place that can differ, over nothing or over something weaker.
 	for _, own := range []string{"", "old", "{child: old}", "{$patch: delete}"} {
-		for _, weaker := range []string{"", "{child: old}", "{child: {grand: old}}"} {
+		for _, weaker := range []string{"", "{}", "{child: old}", "{child: {grand: old}}"} {
 			for _, two := range [][2]string{{"old", "other"}, {"[old]", "[other]"}, {"{$patch: delete}", "other"},
 				{"{child: old}", "{child: other}"}, {"{child: [old]}", "{child: [other]}"}, {"{}", "{$patch: delete}"},
 				{"{child: old}", "{child: {$patch: delete}}"}, {"{child: old}", "{$patch: delete}"}, {"old", "{child: old}"}} {
@@ -154,14 +154,14 @@ func TestComparisonNested(t *testing.T) {
 					t.Error(err)
 					continue
 				}
-				read, err := readAsPlaces(machineAt, texts)
-				if err != nil || read.unread != "" {
-					count(&refusedByWrite, len(rows)*len(rows)) // texts that cannot be stored
-					continue
-				}
 				storedPlain := make([]places.Text, len(texts))
 				for i, f := range texts {
 					storedPlain[i] = f.Text
+				}
+				storedToday, ok := compose(storedPlain)
+				if !ok {
+					count(&refusedByWrite, len(rows)*len(rows)) // texts that cannot be stored
+					continue
 				}
 				storedDecided, err := places.Decide(machineAt, nil, storedPlain)
 				if err != nil {
@@ -169,11 +169,6 @@ func TestComparisonNested(t *testing.T) {
 					continue
 				}
 				storedDecided = storedDecided.Lift()
-				storedToday, ok := compose(storedPlain)
-				if !ok {
-					t.Error("the stored texts do not compose")
-					continue
-				}
 				refusedAround := func(r places.Result, pointer string) (places.Refusal, bool) {
 					i := slices.IndexFunc(r.Refusals, func(f places.Refusal) bool {
 						return f.Key.Document == "" && (pointer == f.Key.Pointer || strings.HasPrefix(pointer, f.Key.Pointer+"/"))
@@ -341,8 +336,9 @@ func TestComparisonNested(t *testing.T) {
 						return slices.ContainsFunc(keys, byOrder)
 					})
 					if !*b.Compared {
-						// Where neither an item nor today's order is in the way, an answer is owed.
-						if !touchesOrder && item == nil {
+						// Where neither an item nor today's order is in the way, an answer is owed. Texts that do
+						// not compose are the branch above: not-composed here is a claim that nothing bears out.
+						if !touchesOrder && item == nil || b.Reason == "not-composed" {
 							fault("not compared", "%s %s", b.Reason, b.Unreadable)
 							return
 						}
@@ -562,9 +558,11 @@ func TestComparisonNested(t *testing.T) {
 								writes := item != nil && strings.Contains(item.x, "{}") ||
 									slices.ContainsFunc(waits, func(w waitingRow) bool { return strings.Contains(w.text, "{}") })
 								kind := fmt.Sprintf("would %#v, composed %#v, a change writes {}: %v", got, given, writes)
+								mu.Lock()
 								if emptyApart[kind]++; emptyApart[kind] == 1 {
 									t.Logf("first of %s: %s at %s", kind, name, pointer)
 								}
+								mu.Unlock()
 							}
 							given, got = nil, nil
 						}
@@ -650,6 +648,11 @@ func TestComparisonNested(t *testing.T) {
 	}
 	if !maps.Equal(emptyApart, want) {
 		t.Errorf("nothing against an empty block at a setting that a row names: %#v, want %#v", emptyApart, want)
+	}
+	// Every reason that the table accepts, with how often.
+	reasons := map[string]int{"not-composed changes": 2755}
+	if !maps.Equal(notCompared, reasons) {
+		t.Errorf("not compared: %#v, want %#v", notCompared, reasons)
 	}
 	for kind, all := range faults {
 		slices.Sort(all)
