@@ -99,7 +99,7 @@ func TestVersionShow(t *testing.T) {
 			for _, want := range []string{
 				"Version 2 rel_bbbbbbbbbbbbbbbbbbbbbbbbba", "by prn_a (publisher), publication",
 				"All machines ntp v2 (profile base)", "Control plane labels v1 (only walnut)", "Workers nothing",
-				"Machine walnut controlplane Of its own data-disks v3 Own text you may read it: bronzewardctl import-base document ibr_a",
+				"Machine walnut controlplane Of its own data-disks v3 Own text you may read it: bronzewardctl --context 'lab' import-base document 'ibr_a'",
 				"Machine mch_b controlplane Of its own nothing Own text a warden hid the stored copy",
 				"Machine hazel role not recorded Of its own nothing Own text you may not read this machine's own text",
 			} {
