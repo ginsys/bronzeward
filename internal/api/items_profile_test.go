@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/ginsys/bronzeward/internal/id"
 	"github.com/ginsys/bronzeward/internal/ingest"
+	"github.com/ginsys/bronzeward/internal/places"
 )
 
 // Attach and detach of a profile as a change that waits (persistence-api.md §3.7). A libItem stands
@@ -299,6 +301,15 @@ func TestProfileSourceLeft(t *testing.T) {
 	if got := e.labelWith("k", detaches("all", ntp)); got != "" && got != "o1 o1" {
 		t.Errorf("without the assignment's own: %q", got)
 	}
+
+	// The row that moves a version in the order is one of the setting's changes.
+	e.empty()
+	row := e.stored(detachesProfile("all", base))["id"].(string)
+	b := e.waiting()
+	i := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return s.Pointer == nodeLabel("k") })
+	if i < 0 || !slices.Contains(b.Settings[i].Changes, row) {
+		t.Errorf("changes of k without %s: %+v", row, b.Settings)
+	}
 }
 
 // The comparison with a waiting attach of a profile gives what a machine that is assigned the profile
@@ -361,6 +372,17 @@ func TestProfileTwoVersions(t *testing.T) {
 		}
 	}
 
+	// The block lists the settings of that fragment alone.
+	e.empty()
+	logs := e.item(true, "logs", "cluster", labels("logs", "g1"))
+	both := e.stored(attachesProfile("all", e.sharedProfile("both", first, logs.revision)))["id"]
+	e.stored(attachesProfile("all", later))
+	b = e.waiting()
+	n := slices.IndexFunc(b.Blocked, func(x comparisonBlocked) bool { return x.Change == both && x.Kind == blockedPlace })
+	if n < 0 || len(b.Blocked[n].Settings) != 1 || b.Blocked[n].Settings[0].Pointer != nodeLabel("ntp") {
+		t.Errorf("beside another profile: %+v", b.Blocked)
+	}
+
 	// So is one beside a version that the machine's assignment names by itself.
 	e.empty()
 	e.adopt("fragment", "ntp", ntp.head, ntp.revision, 1)
@@ -397,12 +419,16 @@ func TestProfileRowsAndFragmentAttach(t *testing.T) {
 	e.empty()
 	e.assign([]string{"base"})
 	comes("beside the stored profile", attach("all", ntp))
-	detached := e.stored(detachesProfile("all", base))["id"].(string)
+	detached := e.stored(detachesProfile("all", base))
 	row := e.stored(attach("all", ntp))["id"]
 	if b := e.waiting(); len(b.Blocked) != 0 {
 		t.Errorf("blocked %+v", b.Blocked)
 	}
-	mustExec(t, e.db, `DELETE FROM waiting_change WHERE id = $1`, detached)
+	rec := e.do(e.api, call{method: "DELETE", key: "k-undo-profile-00002", token: author, path: fmt.Sprintf(
+		"%s/clusters/%s/changes/%s?baseRevision=%.0f", prefix, e.cluster, detached["id"], detached["revision"])})
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("undo: %d %s", rec.Code, rec.Body)
+	}
 	b := e.waiting()
 	if got := blockedOf(b, row, blockedPlace); !strings.Contains(got, "ntp") || !strings.Contains(got, "base") {
 		t.Errorf("after the undo: %+v", b.Blocked)
@@ -533,4 +559,92 @@ func TestProfileCardBehindAWaitingAttach(t *testing.T) {
 	e.refused("a card over the reference of an attached profile", author,
 		cardBody(e.machine, "eth0", list("192.0.2.10/24"), nil, false), 422, "secret-not-here")
 	e.stored(cardBody(e.machine, "eth1", list("192.0.2.11/24"), nil, false))
+}
+
+// §3.7: a waiting attach of a profile that the write would no longer take counts for a fragment
+// write no more than for the comparison.
+func TestProfileStaleRowBesideFragment(t *testing.T) {
+	e := newItemEnv(t)
+	author := e.human("h-author")
+	own := e.item(false, "ntp", "cluster", labels("ntp", "o1"))
+	e.stored(attachesProfile("all", e.ownProfile("net", own.revision)))
+	newer := libItem{own.head, e.revision(false, "ntp", "cluster", labels("ntp", "o2"))}
+	e.moveHead("fragment", own.head, newer.revision)
+	e.stored(attach("all", newer))
+
+	// And the stored profile that such a row would have replaced is still judged.
+	e.empty()
+	logs := e.item(false, "logs", "cluster", labels("logs", "g1"))
+	base := e.ownProfile("base", e.item(false, "time", "cluster", labels("time", "t1")).revision)
+	e.assign([]string{"base"})
+	e.stored(attachesProfile("all", base))
+	e.moveHead("profile", base.head, e.ownRevision("base", logs.revision))
+	later := libItem{logs.head, e.revision(false, "logs", "cluster", labels("logs", "g2"))}
+	e.moveHead("fragment", logs.head, later.revision)
+	e.refused("beside the stored profile that stays", author, attach("all", later), 409, "comes-with-profile")
+}
+
+// §3.7: two revisions of one profile that come to reach one machine are not both applied without a
+// word, also where they pin nothing of one name.
+func TestProfileTwoRevisionsOfOne(t *testing.T) {
+	e := newItemEnv(t)
+	e.role("")
+	first := e.sharedProfile("base", e.item(true, "ntp", "cluster", labels("ntp", "l1")).revision)
+	second := libItem{first.head, e.sharedProfileRevision("base", e.item(true, "logs", "cluster", labels("logs", "g1")).revision)}
+	e.moveHead("profile", first.head, second.revision)
+	rows := []any{e.stored(attachesProfile(e.machine, first))["id"], e.stored(attachesProfile("worker", second))["id"]}
+	e.role("worker")
+	b := e.waiting()
+	for i, row := range rows {
+		if got := blockedOf(b, row, blockedPlace); !strings.Contains(got, "profile base") {
+			t.Errorf("row %d: %q (%+v)", i, got, b.Blocked)
+		}
+	}
+}
+
+// §3.7: the refusal names the same profile whichever row was written first.
+func TestProfileNamedByName(t *testing.T) {
+	e := newItemEnv(t)
+	author := e.human("h-author")
+	ntp := e.item(true, "ntp", "cluster", labels("ntp", "l2"))
+	pinned := e.revision(true, "ntp", "cluster", labels("ntp", "l1"))
+	for _, name := range []string{"zeta", "alpha"} {
+		e.stored(attachesProfile("all", e.sharedProfile(name, pinned)))
+	}
+	p := e.refused("beside two", author, attach("all", ntp), 409, "comes-with-profile")
+	if profile, _ := p["profile"].(map[string]any); profile["name"] != "alpha" {
+		t.Errorf("names %v", p["profile"])
+	}
+}
+
+// The message of two versions names the profile also where a row of the fragment brought the same
+// revision to the same place before the profile did.
+func TestProfileNamedBesideDirect(t *testing.T) {
+	e := newItemEnv(t)
+	e.role("")
+	ntp := e.item(true, "ntp", "cluster", labels("ntp", "l2"))
+	first := libItem{ntp.head, e.revision(true, "ntp", "cluster", labels("ntp", "l1"))}
+	e.stored(attach(e.machine, first))
+	e.stored(attachesProfile(e.machine, e.sharedProfile("base", first.revision)))
+	row := e.stored(attach("worker", ntp))["id"]
+	e.role("worker")
+	b := e.waiting()
+	if got := blockedOf(b, row, blockedPlace); !strings.Contains(got, "base") {
+		t.Errorf("%q (%+v)", got, b.Blocked)
+	}
+}
+
+// A pin that stands already is no side of the row that attaches its profile, so no refusal is laid
+// on that row for it.
+func TestProfileStandingPinIsNoSide(t *testing.T) {
+	text := func(revision string) placedText {
+		return placedText{revision: revision, Text: places.Text{At: places.Place{Kind: places.All}}}
+	}
+	row := &waitingRow{id: "row"}
+	w := waitingItems{rows: []*waitingRow{row}, composed: []string{"a"},
+		attach: map[string][]placedText{"row": {text("a"), text("b")}}}
+	w.apply([]placedText{{Text: places.Text{Own: true}}, text("a")})
+	if !slices.Equal(row.in, []int{2}) {
+		t.Errorf("the row stands in %v", row.in)
+	}
 }
