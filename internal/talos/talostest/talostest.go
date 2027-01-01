@@ -10,6 +10,7 @@
 package talostest
 
 import (
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -210,6 +211,14 @@ type Node struct {
 	reads    []resource.Type
 
 	stallVersion bool
+	version      string // what Version answers; empty answers v1.14.5
+}
+
+// SetVersion makes the node answer tag as its Talos version.
+func (n *Node) SetVersion(tag string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.version = tag
 }
 
 // Reads are the resource types read from the node, one for each Get or List request, in order.
@@ -268,13 +277,13 @@ type machineServer struct {
 
 func (s machineServer) Version(ctx context.Context, _ *emptypb.Empty) (*machine.VersionResponse, error) {
 	s.n.mu.Lock()
-	stall := s.n.stallVersion
+	stall, tag := s.n.stallVersion, cmp.Or(s.n.version, "v1.14.5")
 	s.n.mu.Unlock()
 	if stall {
 		<-ctx.Done()
 		return nil, ctx.Err()
 	}
-	return &machine.VersionResponse{Messages: []*machine.Version{{Version: &machine.VersionInfo{Tag: "v1.14.5"}}}}, nil
+	return &machine.VersionResponse{Messages: []*machine.Version{{Version: &machine.VersionInfo{Tag: tag}}}}, nil
 }
 
 func (s machineServer) ApplyConfiguration(ctx context.Context, req *machine.ApplyConfigurationRequest) (*machine.ApplyConfigurationResponse, error) {
