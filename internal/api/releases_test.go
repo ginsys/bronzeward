@@ -44,12 +44,18 @@ func (d *draftEnv) release(draft string, revision int, provenance string) releas
 	rec := d.do(d.api, machineCall(d.human("h-importer"), "k-machine2-"+draft[4:14], d.cluster, fmt.Sprintf("0b5a6c1e-2f3d-4e5f-8a9b-%012x", d.keys)))
 	s.machine2 = decode[machineBody](t, rec, http.StatusCreated).ID
 	ibr1, ibr2 := id.New(id.ImportBase), id.New(id.ImportBase)
+	if d.importBase != "" {
+		ibr1 = d.importBase
+	}
 	s.ibr = ibr1
 	importer := d.seed
 	if d.importedBy != "" {
 		importer = d.importedBy
 	}
 	for i, ib := range [][2]string{{ibr1, d.machine}, {ibr2, s.machine2}} {
+		if i == 0 && d.importBase != "" {
+			continue
+		}
 		document, embedded, refs := "machine: {}", "[]", []string(nil)
 		if d.base != nil && i == 0 {
 			document, embedded, refs = d.base.document, d.base.embedded, d.base.references

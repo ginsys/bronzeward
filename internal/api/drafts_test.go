@@ -33,6 +33,8 @@ type draftEnv struct {
 	nodeNames     [2]nodeRecord        // d.release's node name record of the same two machines; not recorded for the zero value
 	// releaseRows, when set, writes further rows of d.release's release in its transaction.
 	releaseRows func(tx *sql.Tx, rel string)
+	// importBase, when set, is d.machine's import base revision in d.release, which then writes none.
+	importBase string
 }
 
 // nodeRecord is a seeded release machine's node name record: whether it was recorded (a release made
