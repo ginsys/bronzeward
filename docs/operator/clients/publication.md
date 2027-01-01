@@ -60,12 +60,12 @@ the cluster's oldest release, and a number never changes. It needs a server of A
 
 `version show <number|release> --cluster <cluster>` shows one version: the fragments for all
 machines, for the control plane and for the workers, then each machine with what it attaches itself.
-It names fragments by name and number. `-o json` adds each one's revision, which `fragment show`
-takes. It never prints a machine's own text, which can hold a value nobody marked as secret
-([client contracts §11.3](../../spec/client-contracts.md#113-cli-review)); `-o json` and `yaml` leave
-each `document` out too. For each machine it says
-one of three things: you may read the text (`import-base document` shows it on a terminal), a warden
-hid the stored copy, or you may not read it. It needs a server of API revision 69.
+It names each fragment with its version, as in `ntp v2`. `-o json` adds the ID of that version, which
+`fragment show` takes. It never prints a machine's own text, which can hold a value nobody marked as
+secret ([client contracts §11.3](../../spec/client-contracts.md#113-cli-review)); `-o json` and `yaml`
+leave each `document` out too. For each machine it says one of three things: you may read the text
+(`import-base document` shows it on a terminal), a warden hid the stored copy, or you may not read it.
+It needs a server of API revision 69.
 
 Before approving an apply, `release compare <release> <machine>` says whether the release composes the same
 configuration as the one applied to the machine. It answers *same*, *not the same* with the documents and places
