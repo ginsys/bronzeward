@@ -119,6 +119,22 @@ func TestComparisonStoredUnread(t *testing.T) {
 	}
 }
 
+// Where what the detach leaves meets today's order at a value and a block, what the changes do there is not
+// computed, and with no stored side there is nothing to list: the answer stays the one of the stored texts.
+func TestComparisonStoredUnreadTodaysOrder(t *testing.T) {
+	const at = "/machine/kubelet/extraConfig/X"
+	text := func(x string) refText {
+		return refText{text: "version: v1alpha1\nmachine:\n  kubelet: {extraConfig: {X: " + x + "}}\n"}
+	}
+	raw, b := comparedDetached(t, "", []refText{
+		{yamlDoc("KubeNodeConfig", "labels: !bwref a\n"), declares("a", provider.KindMapping)},
+		text("{child: a}"), text("{child: b}"),
+	}, []int{0}, waiting("r", "machine", "set", at, "new"))
+	if *b.Compared || b.Reason != unreadSecret || b.Unreadable != unreadableStored || len(b.Settings) != 0 {
+		t.Errorf("%s", raw)
+	}
+}
+
 // A caller who may not read the machine's own text gets no value of it on this path, also after a hide.
 func TestComparisonStoredUnreadWithheld(t *testing.T) {
 	c := newComparisonEnv(t, comparisonImport(t, "BWSYNTH-own"), comparisonFragment(), "")
