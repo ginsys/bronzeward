@@ -8814,13 +8814,23 @@ machine list and one saved fragment, not the other pages.
     3. It writes nothing to the database or to a secret's path, reads no node, and
        prints no secret value. Where the server signs in to the provider with its
        pod's token, so does the command. It succeeds only when nothing is refused and
-       nothing is left unchecked.
+       nothing is left unchecked; what item 5 says of the update to saved versions
+       fails nothing.
     4. It does not cover a machine changed outside Bronzeward since its import, a
        fragment that no covered machine composes, or a configuration only the
        node refuses. Apart from such an import it judges what the next publication
        gives a machine, not what the machine runs until the newest release is
        applied. It judges each machine on its own, so it does not cover what a
        publication refuses by comparing machines, or because a draft's inputs moved.
+    5. It says what the update to saved versions (§3.8) changes. It names every open
+       draft, also of a cluster with no import base. For each machine of a cluster's
+       newest release, the version a save starts from, it composes that release's
+       own texts, not the heads, and names the machine where the configuration digest
+       differs from the release's. It also names the machine whose imported text in
+       that release is `not-settings` or over a bound. Where those texts cannot be
+       composed and the cluster as it stands has no such line, the machine is refused
+       or not checked, as item 2 says. A cluster that is already saved is not
+       compared.
 
 Evidence required of the implementation. Until a second release exists, a
 test-only migration on top of the current schema stands for the next release.

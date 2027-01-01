@@ -18,7 +18,8 @@ import (
 // runCheckLibrary is the check before an update that moves the Talos library (persistence-api.md
 // §11): an operator command, served by no route. Run from the new release with the server's own
 // configuration while the old servers serve, it says which stored configurations the new library
-// refuses. It ends with an error unless every one was checked and none refused.
+// refuses, and what the update to saved versions changes (§3.8). It ends with an error unless every one
+// was checked and none refused; a "note:" line fails nothing.
 func runCheckLibrary(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("check-library", flag.ContinueOnError)
 	fs.SetOutput(stderr)
