@@ -407,6 +407,29 @@ func TestItemAttachAsAssigned(t *testing.T) {
 	}
 }
 
+// §3.7: an item that takes the place of one of its name takes that one's position in today's order,
+// also from another layer. The cluster's own x stands after z, so the library's x that takes its
+// place still wins over z. A save keeps what the comparison shows, so the composition of these two
+// names as stored selections, which orders by layer and would give z's, is no measure here.
+func TestItemTakesPositionFromAnotherLayer(t *testing.T) {
+	e := newItemEnv(t)
+	z := e.item(true, "z", "cluster", labels("k", "from-z"))
+	e.item(false, "x", "cluster", labels("k", "from-own-x"))
+	lib := e.item(true, "x", "global", labels("k", "from-library-x"))
+	e.adopt("fragment", "z", z.head, z.revision, 1)
+	e.assign(nil, "cluster/z", "cluster/x")
+	e.stored(attach("all", lib))
+	b := e.waiting()
+	i := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return s.Pointer == nodeLabel("k") })
+	if i < 0 || b.Settings[i].Would == nil || b.Settings[i].Would.From == nil || len(b.Blocked) > 0 {
+		t.Fatalf("no winner: %+v %+v", b.Settings, b.Blocked)
+	}
+	would := b.Settings[i].Would
+	if got := outcome(would.configurationValue) + " " + would.From.Fragment + " " + would.From.Layer; got != "from-library-x x global" {
+		t.Errorf("would is %q", got)
+	}
+}
+
 // A version that a profile brings keeps its place: a fragment's detach leaves it, and another
 // version is not attached to a machine that the profile reaches.
 func TestItemComesWithProfile(t *testing.T) {
