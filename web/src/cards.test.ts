@@ -533,6 +533,22 @@ describe("the form of a card", () => {
     expect(body()).toMatchObject({ card: "eth7", addresses: ["192.0.2.30/24"], was: now });
   });
 
+  test("adds nothing over a change that somebody else made to wait since the refusal", async () => {
+    serve([card("eth0")]);
+    await mount("machine=mch_2", ["author"], 70);
+    await show();
+    await press(button("Add a card"));
+    await type(input("Name"), "eth7");
+    await type(addresses(), "192.0.2.30/24");
+    const now = { addresses: ["192.0.2.40/24"], gateways: [], dhcp: false };
+    serve([card("eth0"), card("eth7", now)], [], [change("chg_1", { card: "eth7" })]);
+    answers = [changedSince("eth7", now)];
+    await submit("Add");
+    await submit("Add");
+    expect(sent).toHaveLength(1);
+    expect(saidAt(form())).toContainEqual("This card is listed above. Change it there.");
+  });
+
   test("says nothing of the refused card once another name is typed, and sends that name as a card that no text names", async () => {
     serve([card("eth0")]);
     await mount("machine=mch_2", ["author"], 70);

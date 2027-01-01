@@ -125,7 +125,7 @@ function Read({ editing }: { editing: OnMachine }) {
         ? <p className="note">{other.unchangeable}</p>
         : editing.may && (adding
           ? (
-            <Form editing={editing} name={undefined} from={{ addresses: [], gateways: [], dhcp: other.dhcp }} stored={undefined} current={current} mine={undefined} listed={named}
+            <Form editing={editing} name={undefined} from={{ addresses: [], gateways: [], dhcp: other.dhcp }} stored={undefined} current={current} mine={undefined} listed={named} waits={waiting}
               note={other.dhcp ? "Talos runs DHCPv4 by itself on a card that no text names." : undefined}
               close={() => {
                 setAdding(false);
@@ -315,10 +315,11 @@ const OTHER_FAMILY = {
 };
 
 // `name` is undefined for a card that no text names, whose name is typed here; `listed` are the names that the page shows,
-// and `stored` is what the texts give the card.
-function Form({ editing, name, from, stored, current, mine, listed, note, undoButton, close }: {
+// `waits` are the changes of cards that wait, for a card that is added here, and `stored` is what the texts give the card.
+function Form({ editing, name, from, stored, current, mine, listed, waits, note, undoButton, close }: {
   editing: OnMachine; name: string | undefined; from: Values; stored: Card | undefined; current: boolean; mine: Change | undefined;
-  listed: readonly string[]; note: string | undefined; undoButton?: ((c: Change) => ReactNode) | undefined; close: () => void;
+  listed: readonly string[]; waits?: ReadonlyMap<string, Change>; note: string | undefined;
+  undoButton?: ((c: Change) => ReactNode) | undefined; close: () => void;
 }) {
   const { cluster, target, changes, off, ready, reading, hold } = editing;
   const writes = useWrites()!;
@@ -369,7 +370,8 @@ function Form({ editing, name, from, stored, current, mine, listed, note, undoBu
     e.preventDefault();
     if (held) return;
     if (name === undefined && card === "") return setRefused({ words: "Type the card's name." });
-    if (name === undefined && listed.includes(card) && seen === undefined) return setRefused({ words: "This card is listed above. Change it there." });
+    // A listed card is added only on the press after its refusal, and never over a change of it that waits.
+    if (name === undefined && listed.includes(card) && (seen === undefined || waits?.has(card))) return setRefused({ words: "This card is listed above. Change it there." });
     const other = (["v4", "v6"] as const).find((f) => typed[f].trim() !== "" && typed[f].includes(":") !== (f === "v6"));
     if (other !== undefined) return setRefused({ field: other, words: OTHER_FAMILY[other] });
     setRefused(undefined);

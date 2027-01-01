@@ -3254,7 +3254,8 @@ the caller saw with what the card list answers now, by value: addresses and
 gateways as sets, each by what it names and not by how it is written, and
 `dhcp`. A card that the list does not name has no address, no gateway and the
 `dhcp` of `otherCards`. A machine with no import base has no stored text to
-compare with, and a write with `was` is refused. Where they differ the write is `409 conflict`,
+compare with, and a write with `was` is refused where no row of the card waits.
+Where they differ the write is `409 conflict`,
 `rule: stale-base`, with `card` and, where the list would give its values,
 `now` in the shape of `was`. It is judged after `overlaps`, `not-built` for the
 card itself, `secret-not-here` and a text that cannot be read, and before the
