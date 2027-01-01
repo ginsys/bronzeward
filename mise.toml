@@ -208,9 +208,10 @@ description = "Vet with the tag fixtureinterrupt, test the interruption seam and
 wait_for = ["go:root"]
 run = """
 # The fixture's instance C binary: the interruption seam (internal/seam) and its callers, built with
-# its tag. Of internal/api only the tests that the tag adds run here (scripts/ci/tagged-tests.sh): the
-# others run without the tag in go:root and go-db, and the seam does nothing until a control file names
-# a step (ginsys/bronzeward#1843). Those that need a database skip here and run in go-db.
+# its tag. Of internal/api only the tests that the tag adds run here (scripts/ci/tagged-tests.sh): go-db
+# runs all the others without the tag (go:root too, but for the two tables that CI skips there), and the
+# seam does nothing until a control file names a step (ginsys/bronzeward#1843). Those of the tagged
+# tests that need a database skip here without one, as in CI, and run in go-db.
 go vet -tags fixtureinterrupt ./...
 go test -timeout 25m -tags fixtureinterrupt ./internal/seam ./internal/ingest
 bash scripts/ci/tagged-tests.sh internal/api
@@ -313,8 +314,8 @@ export BW_TEST_PG_DSN BW_TEST_BAO_ADDR BW_TEST_BAO_TOKEN BW_TEST_BAO_CALLBACK_HO
 export BW_DOC_RECORD="$PWD/.dev/doc-journeys"
 rm -rf "$BW_DOC_RECORD"
 BW_TEST_BAO_EXCLUSIVE=0 BW_REQUIRE_PG=1 BW_REQUIRE_BAO=1 go test -count=1 -timeout 40m ./... || exit 1
-# The tests that only a build with the tag fixtureinterrupt holds, against the same services: go:seam
-# runs without a database, so they run with one here and in no other task (ginsys/bronzeward#1843).
+# The tests that only a build with the tag fixtureinterrupt holds, against the same services: CI's
+# go-seam job has no database, so this is where CI runs them with one (ginsys/bronzeward#1843).
 BW_TEST_BAO_EXCLUSIVE=0 BW_REQUIRE_PG=1 BW_REQUIRE_BAO=1 bash scripts/ci/tagged-tests.sh || exit 1
 # The token mount maximum test changes the whole OpenBao while it runs (it tunes the root's token/
 # mount, and leaves the server's default), so it runs alone, after the others, and only against a
