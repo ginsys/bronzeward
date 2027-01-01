@@ -1,0 +1,7 @@
+Token and private key shapes (OpenBao tokens, JSON Web Tokens, PEM private keys) in the files beside this one
+
+database.yaml: 0
+installed.yaml: 0
+loss.txt: 0
+restore.txt: 0
+control, database.yaml with a made-up token added: 1
