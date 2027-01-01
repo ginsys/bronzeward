@@ -541,7 +541,7 @@ func TestCheckLibraryNewestReleaseDoesNotCompose(t *testing.T) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	lineWith(t, out, "refused: ", "machine "+b.machine, "as its newest release composes it",
-		"publish the cluster once with the previous release's servers, and check again", "not a domain")
+		"publish the cluster once with the previous release's servers, with this machine in the release, and check again", "not a domain")
 
 	// What stops the state as it stands gets that state's line alone, none for the release beside it.
 	b = newBuildEnv(t)
@@ -552,6 +552,21 @@ func TestCheckLibraryNewestReleaseDoesNotCompose(t *testing.T) {
 	if n, out = b.checkLibrary(); n != (LibraryCheck{NotChecked: 1}) || strings.Contains(out, "newest release composes") {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
+
+	// A line about the import alone says nothing of the release, which still gets its own.
+	b = adoptedOn(t, labelled(t, badLabel), labelFragment("edge"))
+	// The release holds the fragment's head: break that revision's secret, then save a later one.
+	if err := b.db.QueryRow(`SELECT min(f.generation) FROM fragment_reference f JOIN fragment h ON h.head_revision_id = f.revision
+		WHERE h.cluster = $1 AND h.name = 'network'`, b.cluster).Scan(&gen); err != nil {
+		t.Fatal(err)
+	}
+	b.savedNotPublished("k-draft-unpublished-01234", "network", labelFragment("worker"))
+	delete(b.held.values, gen)
+	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 2, Refused: 1, NotChecked: 1}) {
+		t.Fatalf("%+v:\n%s", n, out)
+	}
+	lineWith(t, out, "refused: ", "machine "+b.machine, ", as imported: ", badLabel)
+	lineWith(t, out, "not checked: ", "machine "+b.machine, "as its newest release composes it")
 }
 
 // A machine whose imported text cannot be read as settings, or is over a bound, is named, and the

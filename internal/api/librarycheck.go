@@ -97,7 +97,8 @@ func checkedStates(ctx context.Context, db *sql.DB) ([]checkedState, error) {
 	return out, rows.Err()
 }
 
-// It returns the machines that a line names as refused or not checked, "" for a line about the whole state.
+// It returns the machines that a line about them as they stand names as refused or not checked, "" for a
+// line about the whole state.
 func (a *API) checkState(ctx context.Context, st checkedState, version string, pub *Publishers, out io.Writer, n *LibraryCheck) map[string]bool {
 	at := fmt.Sprintf("cluster %s (%q), ", st.cluster, st.name)
 	if st.draft == "" {
@@ -189,8 +190,11 @@ func (a *API) checkState(ctx context.Context, st checkedState, version string, p
 			continue
 		}
 		judge(at, m)
+		// What stops the import alone says nothing of the machine as it stands: its release keeps its line.
+		standing := failed[machine]
 		m.importBase, m.fragments = m.root, nil
 		judge(at+", as imported", m)
+		failed[machine] = standing
 	}
 	return failed
 }
@@ -240,7 +244,7 @@ func (a *API) checkRelease(ctx context.Context, st checkedState, version string,
 				return
 			}
 			n.Refused++
-			fmt.Fprintf(out, "refused: %s%s (publish the cluster once with the previous release's servers, and check again): %s\n",
+			fmt.Fprintf(out, "refused: %s%s (publish the cluster once with the previous release's servers, with this machine in the release, and check again): %s\n",
 				at, composing, refusalLine(at, ref))
 		}
 
