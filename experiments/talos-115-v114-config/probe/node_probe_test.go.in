@@ -1,0 +1,154 @@
+// Measurement probe for ginsys/bronzeward#1212, not part of the implementation. ../run copies it
+// into an export's internal/compile. It reads and applies through Bronzeward's own Talos reader and
+// applier, to a disposable node ../run created, and compiles that node's own configuration through
+// Bronzeward's compiler. It prints verdicts and digests, never configuration bytes or key material.
+package compile
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"maps"
+	"net/netip"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ginsys/bronzeward/internal/ingest"
+	"github.com/ginsys/bronzeward/internal/provider"
+	"github.com/ginsys/bronzeward/internal/talos"
+)
+
+func probeEnv(t *testing.T, name string) string {
+	t.Helper()
+	v := os.Getenv(name)
+	if v == "" {
+		t.Fatalf("%s is not set", name)
+	}
+	return v
+}
+
+func probeFile(t *testing.T, name string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(probeEnv(t, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func probeEndpoint(t *testing.T) (string, []byte) {
+	t.Helper()
+	endpoint := probeEnv(t, "PROBE_ENDPOINT")
+	addr, err := netip.ParseAddr(endpoint)
+	if err != nil || !netip.MustParsePrefix("10.57.0.0/24").Contains(addr) {
+		t.Fatal("the endpoint is not an address of the disposable cluster's network")
+	}
+	return endpoint, probeFile(t, "PROBE_TALOSCONFIG")
+}
+
+func probeSource(t *testing.T, text string, decl ingest.Declarations, values map[string]provider.Value) Source {
+	t.Helper()
+	u, err := ingest.Read(strings.NewReader(text), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := ingest.Extract(ingest.Request{Input: u, Declarations: decl})
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := maps.Clone(values)
+	if all == nil {
+		all = map[string]provider.Value{}
+	}
+	s, err := c.Commit(context.Background(), func(_ context.Context, name string, v provider.Value) error {
+		all[name] = v
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte(text))
+	return Source{Revision: "rev-" + hex.EncodeToString(sum[:4]), Digest: hex.EncodeToString(sum[:]), Text: s, Values: all}
+}
+
+// TestProbe runs the one step PROBE_STEP names.
+func TestProbe(t *testing.T) {
+	step := os.Getenv("PROBE_STEP")
+	if step == "" {
+		t.Skip("set by ../run")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	switch step {
+	case "read", "observe":
+		endpoint, tc := probeEndpoint(t)
+		r, err := talos.Dial(ctx, tc, endpoint)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		version, err := r.Version(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := r.MachineConfig(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if step == "read" {
+			if err := os.WriteFile(probeEnv(t, "PROBE_FILE"), cfg.Bytes(), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			fmt.Printf("probe read version=%s digest=%x\n", version, cfg.Digest())
+			return
+		}
+		want := probeFile(t, "PROBE_FILE")
+		fmt.Printf("probe observe version=%s same=%v sameContent=%v\n", version,
+			cfg.Digest() == talos.ConfigurationDigest(want), SameContent(want, cfg.Bytes()))
+	case "compile":
+		contract, out := probeEnv(t, "PROBE_CONTRACT"), probeEnv(t, "PROBE_FILE")
+		in := Input{Base: probeSource(t, string(probeFile(t, "PROBE_BASE")), ingest.Declarations{}, nil), Mode: ModeContainer, Contract: contract}
+		in.Fragments = []Source{
+			probeSource(t, "apiVersion: v1alpha1\nkind: KubeNodeConfig\nlabels:\n  node.example.test/probe: !bwref probe\n",
+				strRef("probe"), map[string]provider.Value{"probe": value(t, provider.KindString, probeEnv(t, "PROBE_LABEL"))}),
+		}
+		got, err := Compile(in)
+		if err != nil {
+			t.Fatalf("compile refused: %v", err)
+		}
+		b := got.Materialized().bytes()
+		if err := os.WriteFile(out, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		k8s, err := got.KubernetesVersion(contract)
+		if err != nil {
+			t.Fatalf("kubernetes version refused: %v", err)
+		}
+		fmt.Printf("probe compile contract=%s sha256=%x kubernetes=%s kubeletImageUnset=%v\n", contract, sha256.Sum256(b), k8s, got.KubeletImageUnset())
+	case "content":
+		a, b := probeFile(t, "PROBE_FILE"), probeFile(t, "PROBE_OTHER")
+		fmt.Printf("probe content bytesEqual=%v sameContent=%v\n", sha256.Sum256(a) == sha256.Sum256(b), SameContent(a, b))
+	case "apply":
+		endpoint, tc := probeEndpoint(t)
+		a, err := talos.DialApplier(ctx, tc, endpoint)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer a.Close()
+		// The node is admitted as it is: ../run has already checked that the address is a container of
+		// the cluster it created.
+		resp, err := a.ApplyNoReboot(ctx, probeFile(t, "PROBE_FILE"), func(talos.Identity) bool { return true })
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Printf("probe apply class=%s code=%s text=%q\n", resp.Class, resp.Code, resp.Text)
+		if resp.Class != talos.ClassAccepted {
+			t.Fatal("the node did not accept the configuration")
+		}
+	default:
+		t.Fatalf("unknown step %q", step)
+	}
+}

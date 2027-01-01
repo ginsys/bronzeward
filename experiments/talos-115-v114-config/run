@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Do nodes on Talos v1.15.0 that hold v1.14 configuration take Bronzeward's output? See
+# docs/design/research/20270101-talos-115-takes-v114-config.md. Creates a disposable cluster in
+# Docker, measures one control plane and one worker, and destroys the cluster.
+# Usage: TALOSCTL_14=<talosctl v1.14.9> TALOSCTL_15=<talosctl v1.15.0> run <empty work directory>
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(git -C "$here" rev-parse --show-toplevel)
+# shellcheck source=/dev/null
+. "$root/experiments/talos-115-release/versions.env"
+: "${KUBERNETES_VERSION:?}" "${TALOS_IMAGE_v1_15_0:?}" "${TALOSCTL_SHA256_v1_14_9:?}" "${TALOSCTL_SHA256_v1_15_0:?}"
+: "${TALOSCTL_14:?}" "${TALOSCTL_15:?}"
+work=$(cd "${1:?usage: run <empty work directory>}" && pwd)
+[ -z "$(ls -A -- "$work")" ] || { echo "run: $work is not empty" >&2; exit 1; }
+mkdir -- "$work/src" "$work/out"
+umask 077
+export KUBECONFIG=$work/kubeconfig
+tc=$work/talosconfig
+name=bw-t115-v114
+subnet=10.57.0.0/24
+
+say() { printf '== %s\n' "$*"; }
+die() { printf 'run: %s\n' "$*" >&2; exit 1; }
+
+[ "$(sha256sum "$TALOSCTL_14" | cut -d' ' -f1)" = "$TALOSCTL_SHA256_v1_14_9" ] || die "TALOSCTL_14 is not the pinned v1.14.9"
+[ "$(sha256sum "$TALOSCTL_15" | cut -d' ' -f1)" = "$TALOSCTL_SHA256_v1_15_0" ] || die "TALOSCTL_15 is not the pinned v1.15.0"
+existing=$(docker ps --all --quiet --filter "label=talos.cluster.name=$name")
+[ -z "$existing" ] || die "a cluster named $name exists; nothing was created"
+
+git -C "$root" archive HEAD | tar -x -C "$work/src"
+cp "$here/probe/node_probe_test.go.in" "$work/src/internal/compile/zz_probe_test.go"
+probe() { # probe <step> [VAR=value...]
+	local step=$1
+	shift
+	(cd "$work/src" && env "PROBE_STEP=$step" "$@" go test -count=1 -v -run '^TestProbe$' ./internal/compile) |
+		grep -E '^(probe |--- FAIL|FAIL|panic:|    .*zz_probe)'
+}
+
+trap '"$TALOSCTL_14" cluster destroy --name "$name" --state "$work/state" >"$work/destroy.log" 2>&1; say "destroyed, rc=$?"' EXIT
+trap 'exit 143' INT TERM
+# talosctl v1.14.9 creates the nodes, so that their configuration has the v1.14 layout.
+"$TALOSCTL_14" cluster create docker --name "$name" --state "$work/state" --image "$TALOS_IMAGE_v1_15_0" \
+	--kubernetes-version "$KUBERNETES_VERSION" --subnet "$subnet" --workers 1 --host-ip 127.0.0.1 \
+	--talosconfig-destination "$tc" >"$work/create.log" 2>&1 || die "cluster create failed, see $work/create.log"
+
+address_of() { docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$1"; }
+controlplane=$(address_of "$name-controlplane-1")
+worker=$(address_of "$name-worker-1")
+case "$controlplane $worker" in "10.57.0."*" 10.57.0."*) ;; *) die "unexpected node addresses" ;; esac
+
+# Every apply follows a no-reboot dry run of the same bytes. The log can hold the configuration.
+dry_run() { # dry_run <node> <file> <label>
+	"$TALOSCTL_15" --talosconfig "$tc" --endpoints "$controlplane" --nodes "$1" \
+		apply-config --mode no-reboot --dry-run --file "$2" >"$work/out/dry-$3.log" 2>&1
+}
+apply() { # apply <node> <file> <label>
+	dry_run "$1" "$2" "$3" || return 1
+	say "dry run $3 accepted"
+	probe apply "PROBE_ENDPOINT=$1" "PROBE_TALOSCONFIG=$tc" "PROBE_FILE=$2"
+}
+expect() { # expect <node> <expected file> <wanted string>
+	local said
+	said=$(probe observe "PROBE_ENDPOINT=$1" "PROBE_TALOSCONFIG=$tc" "PROBE_FILE=$2") || return 1
+	printf '%s\n' "$said"
+	grep --quiet --fixed-strings -- "$3" <<<"$said"
+}
+
+failed=0
+for role in worker controlplane; do
+	if [ "$role" = worker ]; then node=$worker; else node=$controlplane; fi
+	dir=$work/out/$role
+	mkdir "$dir"
+	say "$role $node"
+	probe read "PROBE_ENDPOINT=$node" "PROBE_TALOSCONFIG=$tc" "PROBE_FILE=$dir/node.yaml"
+
+	# Controls: the node takes its own configuration and refuses a planted machine type.
+	dry_run "$node" "$dir/node.yaml" "$role-own" || die "control failed: the node refused its own configuration"
+	sed "0,/^\( *\)type: $role\>/s//\1type: bogus/" "$dir/node.yaml" >"$dir/invalid.yaml"
+	if dry_run "$node" "$dir/invalid.yaml" "$role-invalid"; then die "control failed: a bogus machine type was accepted"; fi
+	grep --quiet --fixed-strings 'unknown machine type "bogus"' "$work/out/dry-$role-invalid.log" ||
+		die "control failed: the refusal was not the planted machine type"
+	say "controls: own configuration accepted, planted machine type refused"
+
+	# One added node label, compiled for each version, and a second label for the drift control.
+	for v in 14-one 14-two 15-one; do
+		probe compile "PROBE_CONTRACT=v1.${v%-*}" "PROBE_LABEL=synthetic-${v#*-}" "PROBE_BASE=$dir/node.yaml" "PROBE_FILE=$dir/m$v.yaml"
+	done
+	probe content "PROBE_FILE=$dir/m14-one.yaml" "PROBE_OTHER=$dir/m15-one.yaml"
+
+	for v in 14-one 15-one; do
+		say "apply the v1.${v%-*} output"
+		apply "$node" "$dir/m$v.yaml" "$role-$v" || { say "MEASUREMENT: not taken"; failed=1; continue; }
+		expect "$node" "$dir/m$v.yaml" "same=true sameContent=true" || { say "MEASUREMENT: read back differs"; failed=1; }
+		sleep 60
+		say "read again after 60 s"
+		expect "$node" "$dir/m$v.yaml" "same=true sameContent=true" || { say "MEASUREMENT: drifted"; failed=1; }
+	done
+	say "control: after a planted change the read must differ"
+	apply "$node" "$dir/m14-two.yaml" "$role-planted" || die "control not planted"
+	expect "$node" "$dir/m15-one.yaml" "same=false sameContent=false" || die "control failed: the change was not reported"
+done
+say "measurement failed=$failed"
+[ "$failed" -eq 0 ]

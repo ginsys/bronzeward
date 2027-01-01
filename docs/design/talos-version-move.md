@@ -50,11 +50,12 @@ every machine that leaves one of these unnamed, on the move page before the firs
 cluster's page afterwards. The person names the version and sends it to each machine before upgrading
 it: a name that waits, or is saved and not sent, has not reached the machine.
 
-Two refusals keep the names. While a machine runs a newer version than the cluster's, a save that
-leaves one of these images unnamed is refused, and so is a send of a saved version that leaves it
-unnamed. Otherwise, a save that takes away a name which the machine's newest saved version has is
-refused: changing the Kubernetes version stays free, only taking it away is refused, also on a cluster
-that never moves. Not chosen: recording the default of the version that each machine runs, because a
+Two refusals on a save keep the names. While a machine runs a newer version than the cluster's, a save
+that leaves one of these images unnamed is refused. Otherwise, a save that takes away a name which the
+machine's newest saved version has is refused: changing the Kubernetes version stays free, only taking
+it away is refused, also on a cluster that never moves. A send has its own test: a saved version that
+leaves one unnamed is not sent to a machine that runs a newer version than that saved version was
+written for, also after the cluster has moved. Not chosen: recording the default of the version that each machine runs, because a
 release would then depend on a read that is old after the next upgrade. Not chosen either: a stored
 mark that a cluster was moved, because the running versions and the newest saved version say enough.
 
@@ -191,7 +192,8 @@ Each step is one pull request with its own use. Line numbers below are of commit
 
 ## What this rests on
 
-**A v1.15.0 machine with v1.14 configuration**, measured on a disposable cluster in Docker: one control
+**A v1.15.0 machine with v1.14 configuration**
+([the run, and how to repeat it](research/20270101-talos-115-takes-v114-config.md)), measured on a disposable cluster in Docker: one control
 plane and one worker on the v1.15.0 node image that
 [`versions.env`](../../experiments/talos-115-release/versions.env) pins, created by `talosctl` v1.14.9,
 so their configuration had the v1.14 layout (`cluster.etcd`, no `EtcdCAConfig` document). Each node's
