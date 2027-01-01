@@ -573,12 +573,18 @@ expiry time, labelled as the client's reading and never as the server's reason.
 
 ```text
 $ bronzewardctl machine list --cluster cl_9fd…m3ka
-MACHINE         ENDPOINT          DESIRED        APPLIED (SOURCE)          OBSERVED             STATE
-mch_k2p…7xqa    10.5.0.2:50000    rel_fgqv…j6m   rel_fgqv…j6m (operation)  =applied, 2m ago     last read matched what was applied
-mch_tqhc…35uq   10.5.0.3:50000    rel_fgqv…j6m   rel_p4nx…8wd (adoption)   =applied, 1m ago     release not applied yet
-mch_w4ze…n3fa   10.5.0.4:50000    rel_fgqv…j6m   rel_fgqv…j6m (operation)  differs from applied, 5m ago  changed on the machine, frozen
+MACHINE         ENDPOINT          TALOS             DESIRED        APPLIED (SOURCE)          OBSERVED             STATE
+mch_k2p…7xqa    10.5.0.2:50000    v1.14.5, 2m ago   rel_fgqv…j6m   rel_fgqv…j6m (operation)  =applied, 2m ago     last read matched what was applied
+mch_tqhc…35uq   10.5.0.3:50000    v1.15.0, 1m ago   rel_fgqv…j6m   rel_p4nx…8wd (adoption)   =applied, 1m ago     release not applied yet
+mch_w4ze…n3fa   10.5.0.4:50000    not read          rel_fgqv…j6m   rel_fgqv…j6m (operation)  differs from applied, 5m ago  changed on the machine, frozen
 Health is not checked in this installation.
 ```
+
+`TALOS` is the version the machine ran when a read last got it (`runningTalos`, API revision 72,
+ginsys/bronzeward#1212), with that read's age; "not read" where none has, and `-` from an older server. A
+machine's view says the same in words, and a cluster's view says which version its configuration is written
+for and how many of its machines run which minor version. A version other than that one is shown as a fact,
+with no warning, and no view reads a machine for it.
 
 `OBSERVED` shows how the last configuration read compares, not a health result; "differs from
 applied" means it equals neither `Applied` nor `Desired`, and "changed on the machine" comes from the open drift record
