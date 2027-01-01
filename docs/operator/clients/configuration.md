@@ -399,8 +399,13 @@ machine gets it yet.
 - The form writes the card as a whole: an address or a gateway that you leave out is taken away. The
   other settings of the card stay.
 - A card has at most one gateway for IPv4 and one for IPv6, each typed in its own field.
-- The form holds what the card had when you opened it. Where the card changes meanwhile, the form
-  says what it has now and writes nothing until you press **Start again from the new values**.
+- The form holds what the card had when you opened it. Where the page reads that the card changed
+  meanwhile, the form says what it has now and writes nothing until you press **Start again from the
+  new values**.
+- Where somebody published a change of the card and the page did not read it yet, the server refuses
+  your press. The form keeps your text and says what the card has now. Press **Change**, or **Add**,
+  again to write what stands in the form: it takes away each address and gateway that you leave
+  out.
 - While the cards are being read again the form writes nothing. Where that read fails, the page says
   so, keeps what it read before and offers **Read again**. Where the server refuses the read, the
   page shows none of it.

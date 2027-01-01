@@ -473,7 +473,7 @@ describe("the form of a card", () => {
     await submit();
     expect(saidAt(form())).toEqual(["Not changed. eth0 has changed since you opened the form. It now has: 192.0.2.10/24, 192.0.2.20/24 · IPv4 gateway 192.0.2.1 · no IPv6 gateway · DHCPv4 off. Press Change again to write what stands here."]);
     expect(values()).toEqual({ addresses: "192.0.2.10/24", v4: "192.0.2.1", v6: "2001:db8::1", dhcp: false });
-    expect(box.querySelector([data-testid=change-answer])!.textContent).toBe("");
+    expect(box.querySelector('[data-testid="change-answer"]')!.textContent).toBe("");
     await submit();
     expect(body()).toMatchObject({ addresses: ["192.0.2.10/24"], gateways: ["192.0.2.1", "2001:db8::1"], was: now });
     expect(section().querySelector("form")).toBeNull();
