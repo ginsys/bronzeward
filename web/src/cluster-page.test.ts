@@ -92,6 +92,54 @@ describe("the reads of the cluster page", () => {
   });
 });
 
+// ginsys/bronzeward#1212: the machines that leave a Kubernetes image to the default of their Talos.
+describe("the machines that leave an image unnamed", () => {
+  const PATH = `/clusters/${CL}/unnamed-images`;
+  const draw = async (body: unknown, revision = 75) => {
+    serve(3);
+    if (body !== undefined) served[PATH] = body;
+    // A client of its own: the page keeps a body it has read for as long as the client lives.
+    const own = { ...reads, client: { read: reads.client.read } };
+    await mount(h(ReadsProvider, { value: own }, h(ShellContext, { value: { roles: ["viewer"], offline: false, revision } as never }, h(ClusterItem, { id: CL }))), ["viewer"]);
+    return box.querySelector('[data-testid="unnamed-images"]')?.textContent;
+  };
+  const one = (n: number, images: string[]) => ({ id: `mch_${n}x`, name: names[n], images });
+
+  test("machines with the same images share a line, and the note says what to do before an upgrade", async () => {
+    const text = await draw({ unnamed: [one(2, ["kubelet", "proxy"]), one(0, ["kubelet", "proxy"]), one(1, ["scheduler"])], unreadable: [] });
+    expect([...box.querySelectorAll('[data-testid="unnamed-images"] li')].map((e) => e.textContent)).toEqual(["ash and cedar: kubelet and proxy", "birch: scheduler"]);
+    expect(text).toContain("to the default of their Talos");
+    expect(text).toContain("Before you upgrade");
+    expect(text).not.toContain("cannot read");
+    expect(shown()).not.toMatch(ID);
+  });
+  test("a machine whose configuration cannot be read is said apart", async () => {
+    const text = await draw({ unnamed: [], unreadable: [{ id: "mch_1x", name: "birch" }] });
+    expect(text).toContain("cannot read the configuration of birch.");
+    expect(text).not.toContain("to the default of their Talos");
+  });
+  test("no such machine, no note", async () => {
+    expect(await draw({ unnamed: [], unreadable: [] })).toBeUndefined();
+    expect(asked).toContain(PATH);
+  });
+  test("a read that fails is said, and the machines show", async () => {
+    expect(await draw(undefined)).toContain("could not be read");
+    expect(box.querySelectorAll("tbody .state")).not.toHaveLength(0);
+  });
+  test("an earlier server is not asked", async () => {
+    expect(await draw(undefined, 74)).toBeUndefined();
+    expect(asked).not.toContain(PATH);
+  });
+  test("the page does not wait for the answer", async () => {
+    const read = reads.client.read;
+    reads.client.read = ((path: string) => (path === PATH ? new Promise(() => {}) : read(path))) as typeof read;
+    const text = await draw(undefined);
+    reads.client.read = read;
+    expect(text).toBeUndefined();
+    expect(box.querySelectorAll("tbody .state")).not.toHaveLength(0);
+  });
+});
+
 describe("a position read again", () => {
   test("a read again that finds no answer withdraws what was shown, so no claim of done outlives it", async () => {
     serve(1);

@@ -169,6 +169,7 @@ no role included (`internal/api/api.go:339`).
 | Client action | Route | Paged | ETag served | Notes |
 | --- | --- | --- | --- | --- |
 | cluster list / show | `GET /clusters`, `/clusters/{id}` | list | no | |
+| the machines that leave an image unnamed (`cluster show`; web: a cluster's page) | `GET /clusters/{id}/unnamed-images` | no | no | API revision 75, asked only of a server that serves it; a read that fails is said, never shown as no such machine ([persistence and API §3.2.6](persistence-api.md#326-the-machines-that-leave-an-image-unnamed)) |
 | new-document kind marks (web only) | `GET /clusters/{id}/document-kinds` | no | no | API revision 48, asked only of a server that serves it ([§7](#7-compatibility-and-versioning) item 1); `Cache-Control: no-store` ([persistence and API §3.2.5](persistence-api.md#325-the-document-kinds-a-clusters-machines-set)) |
 | the changes that wait (`changes show`; web: the pages Changes and Configuration) | `GET /clusters/{id}/changes` | yes | no | API revision 55; the web client reads every page; `value` only for a caller who may read it; `Cache-Control: no-store` ([persistence and API §3.7](persistence-api.md#37-changes-that-wait-partly-built)) |
 | the network cards of a machine (web only: **Show network cards** on a machine's page Configuration) | `GET /clusters/{id}/configuration`, with the query `machine` and `cards=true` | no | no | API revision 67; asked only once a person opens the cards, and again after each write or undo there; a server below it is not asked, and the page says which revision it needs; `Cache-Control: no-store` ([persistence and API §3.1.2](persistence-api.md#the-network-cards-of-a-machine)) |
@@ -784,7 +785,8 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    show the profiles that hold a fragment only where the head carries `heldBy` (61), and a fragment's page sends
    `profiles` only for those it shows. The web client gates reads too, among them the kinds a cluster's machines set
    (`GET /clusters/{id}/document-kinds`, revision 48), which its new-document chooser asks only of a server that serves
-   it. The web client also asks for the identities a revocation is chosen from
+   it, and, as `bronzewardctl cluster show` does, for the machines that leave an image unnamed
+   (`GET /clusters/{id}/unnamed-images`, revision 75). The web client also asks for the identities a revocation is chosen from
    (`GET /identities`, revision 50) only of a server that serves them; `bronzewardctl fragment uses` lists the profiles holding a
    fragment where the head's answer carries `heldBy` (revision 61), and says that it cannot where it does not;
    `bronzewardctl version list` is refused below revision 70 before it looks the cluster up, and `machine show` has no

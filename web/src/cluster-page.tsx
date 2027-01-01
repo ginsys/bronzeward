@@ -12,6 +12,7 @@ import { Head, Ref, Scroll, useItem, useList, usePending, useReads, type Load } 
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
 import { byName } from "./machine-name.ts";
 import { type Cluster, type Machine, machineAddress, machineText, openDrafts, Restarted, sharedAddresses } from "./machines.tsx";
+import { useBody } from "./titles.tsx";
 import type { Position } from "./nextstep.tsx";
 import { proposalsPath } from "./proposal-paths.ts";
 import { configurationPath } from "./configuration.tsx";
@@ -19,7 +20,7 @@ import { changesPath } from "./changes.ts";
 import { SHARE_LINK } from "./proposal-state.ts";
 import { ruleListPath } from "./rule-paths.ts";
 import { safeWord } from "./safe.ts";
-import { Action, useGate, useRoles } from "./shell.tsx";
+import { Action, useGate, useRoles, useServerRevision } from "./shell.tsx";
 import { Status, useAnnounced } from "./states.tsx";
 import { versionsPath } from "./versions.tsx";
 import { TalosAccessSign } from "./talosaccess.tsx";
@@ -234,8 +235,50 @@ export function OpenDraftsView({ drafts }: { drafts: readonly Draft[] }) {
   );
 }
 
+// The first API revision with `GET /clusters/{id}/unnamed-images`; an earlier server answers 404, so it is not asked.
+const UNNAMED_REVISION = 75;
+type Unnamed = components["schemas"]["UnnamedImagesBody"];
+export const UNNAMED_NOT_READ = "Which machines leave a Kubernetes image unnamed could not be read.";
+export const UNNAMED_LEAD = "Machines that leave a Kubernetes image to the default of their Talos:";
+export const UNNAMED_NEXT = "Before you upgrade the Talos of one of them, name the Kubernetes version for these images, publish and apply it: an upgrade otherwise changes them.";
+export const UNREADABLE_NEXT = "Publish a new version and apply it. If a machine stays listed, check its Kubernetes images on the machine before you upgrade its Talos.";
+const together = new Intl.ListFormat("en-GB");
+
+// The machines that leave an image unnamed, and those whose configuration Bronzeward cannot read
+// (ginsys/bronzeward#1212). A read not yet answered shows nothing; one that failed says so.
+function UnnamedImages({ set, machines }: { set: Unnamed | null | undefined; machines: readonly Machine[] }) {
+  if (set === undefined) return null;
+  if (set === null) return <p data-testid="unnamed-images">{UNNAMED_NOT_READ}</p>;
+  if (set.unnamed.length + set.unreadable.length === 0) return null;
+  const shared = sharedAddresses(machines);
+  // A machine recorded since the list was read has only its name.
+  const text = (r: { id: string; name: string | null }) => machineText(machines.find((m) => m.id === r.id) ?? r, shared);
+  const groups = new Map<string, string[]>();
+  for (const m of set.unnamed) {
+    const images = together.format(m.images);
+    groups.set(images, [...(groups.get(images) ?? []), text(m)]);
+  }
+  const named = (names: string[]) => together.format(names.sort(byName));
+  return (
+    <div data-testid="unnamed-images">
+      {groups.size > 0 && <>
+        <p>{UNNAMED_LEAD}</p>
+        <ul>{[...groups].map(([images, names]) => <li key={images}>{named(names)}: {images}</li>).sort((a, b) => byName(String(a.key), String(b.key)))}</ul>
+        <p>{UNNAMED_NEXT}</p>
+      </>}
+      {set.unreadable.length > 0 && <>
+        <p>Bronzeward cannot read the configuration of {named(set.unreadable.map(text))}.</p>
+        <p>{UNREADABLE_NEXT}</p>
+      </>}
+    </div>
+  );
+}
+
 export function ClusterItem({ id }: { id: string }) {
   const { go } = useReads();
+  const revision = useServerRevision();
+  // Asked as the page opens and waited for by nothing.
+  const unnamed = useBody<Unnamed>(revision !== undefined && revision >= UNNAMED_REVISION ? `/clusters/${encodeURIComponent(id)}/unnamed-images` : undefined);
   const c = useItem<Cluster>(`/clusters/${encodeURIComponent(id)}`);
   const pending = usePending(c, "the cluster");
   const [machines] = useList<Machine>("/machines", new URLSearchParams({ cluster: id }).toString(), true);
@@ -290,6 +333,7 @@ export function ClusterItem({ id }: { id: string }) {
         <p data-testid="talos-line">{talos.written}{talos.run !== undefined && <>{" "}<Ref to={`/machines?cluster=${encodeURIComponent(d.id)}`}>{talos.run}</Ref></>}{talos.rest !== undefined && ` ${talos.rest}`}</p>
         {shown && (waiting ?? (facts!.machines.length === 0 ? <Status>No machines recorded in this cluster.</Status>
           : <>{failedRead(drafts.kind) && draftsPending}{failedRead(releases.kind) && releasesPending}<MachineTable facts={facts!} /></>))}
+        {shown && machines.kind === "ok" && <UnnamedImages set={unnamed} machines={machines.data.items} />}
       </Panel>
       <Panel title="Open drafts" actions={<Action label="Create draft" needs={["author"]} scope={{ cluster: d.id }} variant="secondary" onClick={() => go(`/drafts/new?cluster=${encodeURIComponent(d.id)}`)} />}>
         <p>{DRAFT_MEANS}</p>

@@ -86,7 +86,8 @@ var cmdTable = []cmdEntry{
 	{path: "cluster", line: "clusters Bronzeward manages"},
 	{path: "cluster list", line: "list the clusters", synopsis: "cluster list", roles: "any"},
 	{path: "cluster show", line: "show one cluster", synopsis: "cluster show <cluster>", roles: "any",
-		notes: "<cluster> is an identifier or the name of one cluster."},
+		notes: "<cluster> is an identifier or the name of one cluster. Under the table it names the machines that leave a\n" +
+			"Kubernetes image to the default of their Talos, which an upgrade of Talos changes."},
 	{path: "cluster add", line: "record a cluster", synopsis: "cluster add --name <name> --endpoint <https url> --contract <v1.x> --talos-cluster-id <id>",
 		roles: inventoryRoles,
 		notes: "--endpoint is the cluster's endpoint, an https URL. --talos-cluster-id is the Talos cluster ID the nodes report, not\n" +
