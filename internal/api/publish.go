@@ -173,7 +173,7 @@ func (a *API) publishCommit(ctx context.Context, j publishJob, u releaseUnit) (s
 	var ref *refusal
 	err := a.inTx(ctx, func(tx *sql.Tx) error {
 		var err error
-		rel, ref, err = a.commitRelease(ctx, tx, j, u)
+		rel, ref, err = a.commitRelease(ctx, tx, j, draftOrigin{j}, u)
 		if err == nil && ref != nil {
 			return errRefused
 		}
@@ -217,16 +217,10 @@ func (a *API) publishCommit(ctx context.Context, j publishJob, u releaseUnit) (s
 	return rel, nil, nil
 }
 
-func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, u releaseUnit) (string, *refusal, error) {
-	// The draft's entries name the heads it changes (ruling R9); its revision, checked under its
-	// lock below, holds them, since every draft update moves it.
-	heads, err := draftHeads(ctx, tx, j.draft)
+func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, o releaseOrigin, u releaseUnit) (string, *refusal, error) {
+	heads, err := o.heads(ctx, tx, u)
 	if err != nil {
 		return "", nil, err
-	}
-	for _, h := range u.unchanged {
-		heads = append(heads, sourceHead{kind: h.kind, key: h.name, head: h.head, revision: h.revision, base: h.headRevision,
-			adopted: h.adopted, pinned: h.pinned})
 	}
 
 	var epoch string
@@ -264,38 +258,14 @@ func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, u rel
 		WHERE m.cluster = $1 ORDER BY s.machine FOR UPDATE OF s`, j.cluster); err != nil {
 		return "", nil, err
 	}
-	bases := map[string]string{}
-	moved := map[string][2]string{} // a thinned entry's parent and the root now, where they differ (§3.2.2)
-	var thinned []string            // the machines whose entry is a thinned one
-	rows, err := tx.QueryContext(ctx, `SELECT m.id, coalesce(`+importBaseInUse+`, ''),
-			coalesce(eb.parent, ''), coalesce(rb.id, '')
-		FROM machine_state st
-		JOIN machine m ON m.id = st.machine`+importBaseJoins+`
-		WHERE m.cluster = $2 ORDER BY m.id`, j.draft, j.cluster)
+	bases, moved, thinned, err := o.bases(ctx, tx)
 	if err != nil {
-		return "", nil, err
-	}
-	for rows.Next() {
-		var m, b, parent, root string
-		if err := rows.Scan(&m, &b, &parent, &root); err != nil {
-			_ = rows.Close()
-			return "", nil, err
-		}
-		bases[m] = b
-		if parent != "" {
-			thinned = append(thinned, m)
-		}
-		if parent != "" && parent != root {
-			moved[m] = [2]string{parent, root}
-		}
-	}
-	if err := rows.Err(); err != nil {
 		return "", nil, err
 	}
 	if len(scopes) != len(covered) || slices.ContainsFunc(covered, func(m string) bool { _, ok := bases[m]; return !ok }) {
 		return "", nil, errors.New("a covered machine has no record or no state of the cluster")
 	}
-	pins, err := sharedPins(ctx, tx, j.draft)
+	pins, err := o.pins(ctx, tx)
 	if err != nil {
 		return "", nil, err
 	}
@@ -326,10 +296,8 @@ func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, u rel
 	if err != nil {
 		return "", nil, err
 	}
-	var draftState string
-	var draftRev int
-	if err := tx.QueryRowContext(ctx, `SELECT state, revision FROM draft WHERE id = $1 FOR UPDATE`, j.draft).
-		Scan(&draftState, &draftRev); err != nil {
+	admit, err := o.lock(ctx, tx)
+	if err != nil {
 		return "", nil, err
 	}
 	// The operation's lock holds its owner, generation and epoch until COMMIT; the fenced UPDATE
@@ -374,11 +342,10 @@ func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, u rel
 	case !errors.Is(err, sql.ErrNoRows):
 		return "", nil, err
 	}
-	// Read after the machine states are locked, so a save that held them is seen (§11.1).
-	if ref, err := savedCluster(ctx, tx, j.cluster); ref != nil || err != nil {
+	if ref, err := admit(); ref != nil || err != nil {
 		return "", ref, err
 	}
-	if ref, err := checkInputs(j, u, draftState, draftRev, heads, locked, bases, moved, thinned, scopes, names, held, recovery); ref != nil || err != nil {
+	if ref, err := checkInputs(j, u, heads, locked, bases, moved, thinned, scopes, names, held, recovery); ref != nil || err != nil {
 		return "", ref, err
 	}
 	if ref := checkAdoptedHeads(heads, headRows); ref != nil {
@@ -437,7 +404,7 @@ func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, u rel
 			}
 		}
 	}
-	if ref, err := checkOneScope(ctx, tx, j.draft); ref != nil || err != nil {
+	if ref, err := o.checkMoved(ctx, tx); ref != nil || err != nil {
 		return "", ref, err
 	}
 	for _, h := range heads {
@@ -503,8 +470,7 @@ func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, u rel
 		covered, rel); err != nil {
 		return "", nil, err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE draft SET state = 'published', release = $2, revision = revision + 1,
-		etag_token = $3 WHERE id = $1`, j.draft, rel, etagToken()); err != nil {
+	if err := o.close(ctx, tx, rel); err != nil {
 		return "", nil, err
 	}
 	// The digest the release carries is the one its stored rows give (ruling R14).
@@ -523,19 +489,13 @@ func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, u rel
 }
 
 // checkInputs compares what the commit read under its locks with what the draft and the
-// compilation bound (§6.2): the draft open at the bound revision; stale input in its three forms
+// compilation bound (§6.2), once the origin is admitted: stale input in its three forms
 // (§4.2), heads in id order, then machines; for an assignment change, no operation holding the
 // machine's scope (execution-recovery §8 invariant 9) and, in recovery mode, the scope released
 // (§12.2). A changed assignment of a machine the release does not cover is the unit's defect, and
 // an error (ruling R13).
-func checkInputs(j publishJob, u releaseUnit, draftState string, draftRev int, heads, locked []sourceHead,
+func checkInputs(j publishJob, u releaseUnit, heads, locked []sourceHead,
 	bases map[string]string, moved map[string][2]string, thinned []string, scopes, names, held map[string]string, recovery bool) (*refusal, error) {
-	switch {
-	case draftState != "open":
-		return refuse(http.StatusConflict, "conflict", "the draft is no longer open").with("draft", j.draft), nil
-	case draftRev != j.draftRev:
-		return refuse(http.StatusConflict, "conflict", "the draft moved after the publication bound it").with("draft", j.draft), nil
-	}
 	conflicts := []map[string]any{}
 	for _, h := range locked {
 		switch {
