@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -64,6 +65,28 @@ func TestUpgradeToVersionTables(t *testing.T) {
 		t.Errorf("rows added in %q", got)
 	}
 	p.release(p.draftOf("k-draft-upgraded-000001"), 1, releaseProvenance)
+}
+
+// §11 rule 8: the release before this one deletes a cluster that holds a saved version. Its list
+// names none of the tables of versions, so their rows must go with what they hang on.
+func TestPreviousReleaseDeletesASavedCluster(t *testing.T) {
+	// Not parallel: deletedRecords is the package's.
+	unknown := []string{"own_text", "save_request", "save_request_change", "save_request_import", "save_request_machine",
+		"version", "version_author", "version_item", "version_machine", "version_text"}
+	was := deletedRecords
+	t.Cleanup(func() { deletedRecords = was })
+	deletedRecords = slices.DeleteFunc(slices.Clone(was), func(r deletedRecord) bool { return slices.Contains(unknown, r.table) })
+	e := newEnv(t, options{})
+	kept := newPlanEnvOn(newDraftEnvOn(e, "2"), "2", "machine:\n  type: worker\n", "machine:\n  type: controlplane\n")
+	frv, frg := kept.sharedRows("shared-base", true, 1)
+	p := fullCluster(t, e, frg, frv)
+	decode[clusterDeletionBody](t, e.deletion(e.human("h-recovery"), "k-delete-previous-012345", p.cluster), http.StatusCreated)
+	for _, table := range unknown {
+		var n int
+		if err := e.db.QueryRow(`SELECT count(*) FROM `+table+` WHERE cluster = $1`, p.cluster).Scan(&n); err != nil || n != 0 {
+			t.Errorf("%s: %d rows of the deleted cluster, %v", table, n, err)
+		}
+	}
 }
 
 // draftOf is a further draft of d's cluster.
