@@ -597,6 +597,9 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 		return b.unread(unreadText, unreadableChanges)
 	}
 	if len(clash) > 0 {
+		if unstored != "" { // no stored side to list these settings with
+			return b.unread(unstored, unreadableStored)
+		}
 		b.ordered(stored, rows, clash, open, read, base)
 		return b.unread(unreadTodaysOrder, "")
 	}
