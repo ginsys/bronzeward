@@ -27,6 +27,8 @@ const PEOPLE = { controlplane: ["control plane", "control planes"], worker: ["wo
 const NO_ROLE = ["machine with no role", "machines with no role"] as const;
 
 export const ownerWords = (cluster: string | null | undefined) => (cluster == null ? "library" : "this cluster's");
+// Whether a change that waits stands at a place that holds the machine.
+export const reaches = (c: Change, machine: string, roles: ReadonlyMap<string, string | null>) => (c.machine !== undefined ? c.machine === machine : c.place === "all" || c.place === roles.get(machine));
 const isItem = (c: Change) => c.act === "attach" || c.act === "detach";
 const placeTitle = (c: Change, t: Target, names?: ReadonlyMap<string, string | undefined>) => (c.machine !== undefined ? ("name" in t ? t.name : names?.get(c.machine) ?? "one machine") : (TITLES as Record<string, string>)[c.place] ?? shown(c.place));
 export const and = (all: readonly string[]) => (all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`);
@@ -210,7 +212,7 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
     const lead = p.act === "attach"
       ? `${name} version ${p.number} (${p.owner}) comes to ${placeWords(target)}. Every other version of ${name} goes from ${machine !== undefined ? "it" : "these machines"}, wherever it stands now.`
       : `${name} (${p.owner}) goes from ${placeWords(target)}, wherever it stands now${"place" in target && target.place === "all" ? ", also from a machine that has it for itself" : ""}.`;
-    return <Press key={`${p.at} ${p.act}`} editing={editing} opened={p} lead={lead} elsewhere={elsewhereWords(p, of, page, roles)} after={p.act === "detach" ? " A version that a profile brings stays." : ""} names={names} profiles={standingProfiles} close={() => close(p)} />;
+    return <Press key={`${p.at} ${p.act}`} editing={editing} opened={p} lead={lead} elsewhere={elsewhereWords(p, of, page, roles)} after={p.act === "detach" ? " A version that a profile brings stays." : ""} names={names} profiles={standingProfiles} reached={(c) => page.some((m) => reaches(c, m, roles))} close={() => close(p)} />;
   };
 
   const line = ({ stood: s, here: mine, on }: Line) => {
@@ -226,10 +228,10 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
     const offered = !direct || s.unread || head?.revision == null ? undefined
       : newer ? (coming?.itemRevision === head.revision ? undefined : { revision: head.revision, number: head.revisionNumber! })
         : coming === undefined && on < page.length && body !== undefined && (head.cluster == null || head.revision === s.revision) ? { revision: s.revision, number: body.number } : undefined;
-    // The server refuses a version where a profile brings another one of the name, unless a waiting change takes that
-    // profile away.
-    const refused = offered !== undefined && profiles.some((p) => !changes.some((c) => c.profile === p.id && here(c, target))
-      && p.fragments.some((f) => f.fragment === s.name && f.revision !== offered.revision));
+    // The server refuses a version where a profile brings another one of the name to a machine of the page, unless a
+    // change that waits there takes that profile away.
+    const refused = offered !== undefined && profiles.some((p) => p.fragments.some((f) => f.fragment === s.name && f.revision !== offered.revision)
+      && page.some((m) => p.machines.includes(m) && !changes.some((c) => c.profile === p.id && reaches(c, m, roles))));
     const to = refused ? undefined : offered;
     const brings = [...s.profiles].filter(([, at]) => page.some((m) => at.has(m))).map(([p]) => p);
     const takes = direct && head !== undefined && !going;
@@ -279,11 +281,12 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
 }
 
 // What one press does, said before it, then the press and what became of it. `lead` and `after` are the item's own
-// sentences, before and after what is said of the other machines; without a lead there is nothing to press yet.
-// `profiles` are those that stand on the page's machines.
-export function Press({ editing, opened: p, lead, elsewhere, after, names, profiles, close }: {
-  editing: Editing; opened: Opened; lead: string | undefined; elsewhere: string; after: string;
-  names: ReadonlyMap<string, string | undefined>; profiles?: ReadonlySet<string>; close: () => void;
+// sentences, before and after what is said of the other machines; without a lead there is nothing to press, and `why`
+// says why where that will not change. `profiles` are those that stand on the page's machines, and `reached` says
+// whether a change that waits stands at a place of them.
+export function Press({ editing, opened: p, lead, why, elsewhere, after, names, profiles, reached, close }: {
+  editing: Editing; opened: Opened; lead: string | undefined; why?: string | undefined; elsewhere: string; after: string;
+  names: ReadonlyMap<string, string | undefined>; profiles?: ReadonlySet<string>; reached?: (c: Change) => boolean; close: () => void;
 }) {
   const { cluster, target, changes, off, ready, reading, gone } = editing;
   const writes = useWrites()!;
@@ -333,7 +336,7 @@ export function Press({ editing, opened: p, lead, elsewhere, after, names, profi
           const profile = shown(named?.name);
           // The way out: the line of the profile, or, where it only waits to be attached, the change that waits.
           const stands = named?.id !== undefined && (profiles?.has(named.id) ?? false);
-          const row = stands ? undefined : changes.find((c) => c.act === "attach" && c.profile === named?.id);
+          const row = stands ? undefined : changes.find((c) => c.act === "attach" && c.profile === named?.id && (reached?.(c) ?? true));
           return (
             <>
               <Status role="alert">Not changed: profile {profile} brings it. {row === undefined ? `Attach a newer ${profile} or detach it.` : `It waits to be attached at ${placeTitle(row, target, names)}. Undo that change first.`}</Status>
@@ -358,6 +361,10 @@ export function Press({ editing, opened: p, lead, elsewhere, after, names, profi
           return row === undefined ? <Status role="alert">Not changed: what waits here was not as shown. Press again.</Status>
             : <Status role="alert"><Who id={row.author} /> changed this at {when(row.at)}. Read it again, then press again.</Status>;
         }
+        // The server's sentences about a profile speak of pins and revisions, which the page does not.
+        const problemRule = o.problem?.["rule"];
+        if (p.kind === "profile" && problemRule === "revision-not-current") return <Status role="alert">Not attached: {shown(p.name)} or one of its fragments has changed. Read the page again, then press again.</Status>;
+        if (p.kind === "profile" && problemRule === "library-removed") return <Status role="alert">Not attached: the library no longer offers {shown(p.name)}.</Status>;
         return <Refused problem={o.problem} status={o.status} verb="changed" cut={o.cut === true} />;
       }
       case "not-done": return <Status role="alert">Not changed: {o.why}.</Status>;
@@ -370,7 +377,7 @@ export function Press({ editing, opened: p, lead, elsewhere, after, names, profi
 
   return (
     <div className="press">
-      {sentences === undefined ? <Loading what="what the version brings" /> : <p>{sentences}</p>}
+      {sentences !== undefined ? <p>{sentences}</p> : why !== undefined ? <Status role="alert">{why}</Status> : <Loading what="what the version brings" />}
       <p className="acts">
         <button type="button" disabled={sentences === undefined || off !== undefined || !ready || reading || sending || undoing || editing.hold.waits} onClick={write}>{verb}</button>
         <button type="button" className="outline" autoFocus disabled={sending} onClick={close}>Cancel</button>

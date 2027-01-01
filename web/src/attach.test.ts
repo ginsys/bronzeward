@@ -661,6 +661,40 @@ describe("a press on a profile", () => {
     expect(sent[1]!.body).toEqual({ machine: "mch_2", act: "detach", profile: "prf_base" });
   });
 
+  test("Attach of a newer version that some machines lack says all that comes, then what changes", async () => {
+    await open("place=worker", [], [stands([BIRCH])]);
+    await press(button("Attach version 3", profileLine("base")));
+    expect(pressed()).toContain("Profile base version 3 (library) comes to every worker, with the fragments logs and web. Against version 2: logs comes, ntp goes, web changes to version 4.");
+  });
+
+  test("Attach over the other owner's profile of the name says which fragments go", async () => {
+    await open("place=worker", [], [stands(machines, { id: "prf_own", cluster: CL, fragments: [NTP] })]);
+    await press(button("Attach a profile", profiles()));
+    await press(button("base · library · version 3", profiles()));
+    await until(() => pressed()!.includes("It waits"), box);
+    expect(pressed()).toContain("comes to every worker. Against this cluster's version 2: logs and web come, ntp goes. Every other version of base goes from these machines");
+  });
+
+  test("Detach keeps the sentence about what something else brings where an attach waits there", async () => {
+    await open("place=worker", [row({ id: "chg_x", profile: "prf_extra", itemName: "extra", itemRevision: "prv_x1", itemRevisionNumber: 1 })]);
+    await press(button("Detach", profileLine("base")));
+    expect(pressed()).toContain("A fragment that something else brings stays.");
+  });
+
+  test.each([
+    ["with none waiting", []],
+    ["while it waits at one of the two workers", [row({ id: "chg_x", place: "machine", machine: "mch_2", profile: "prf_extra", itemName: "extra", itemRevision: "prv_x1", itemRevisionNumber: 1 })]],
+  ])("offers no Attach where a profile of this cluster brings an older version of its own fragment, %s", async (_, waits) => {
+    await open("place=worker", waits, []);
+    served["/profile-revisions/prv_x1"] = { id: "prv_x1", number: 1, cluster: CL, name: "extra", fragments: ["frv_d0"] };
+    served["/fragment-revisions/frv_d0"] = rev("frv_d0", "disks", CL, 1);
+    await press(button("Attach a profile", profiles()));
+    await press(button("extra · this cluster's · version 1", profiles()));
+    await until(() => pressed()!.includes("Not possible"), box);
+    expect(pressed()).toContain("Not possible now: extra brings an older version of disks than this cluster has. In the Library, save extra with the newer version of disks first.");
+    expect(button("Attach", profiles().querySelector(".press")!)!.disabled).toBe(true);
+  });
+
   test("offers no Attach and says why where what a version brings cannot be read", async () => {
     await open("place=worker");
     delete served["/fragment-revisions/frv_w4"];
@@ -728,15 +762,15 @@ describe("a refusal of a press on a profile", () => {
   });
 
   test.each([
-    ["revision-not-current", "this profile pins the fragment ntp at another revision; save the profile with the newer version first"],
-    ["library-removed", "the library holds no revision of this name to adopt"],
-    ["library-reference", "a shared revision with a secret reference cannot be adopted"],
-  ])("by the rule %s is said in the server's words", async (rule, detail) => {
+    ["revision-not-current", "this profile pins the fragment ntp at another revision; save the profile with the newer version first", "Not attached: base or one of its fragments has changed. Read the page again, then press again."],
+    ["library-removed", "the library holds no revision of this name to adopt", "Not attached: the library no longer offers base."],
+  ])("by the rule %s is said in the page's words", async (rule, detail, words) => {
     await open("place=worker");
     await press(button("Attach version 3", profileLine("base")));
     answers = [json(422,{ type: "urn:bronzeward:problem:validation-failed", title: "validation-failed", status: 422, rule, detail }, "application/problem+json")];
     await confirm("Attach");
-    expect(pressed()).toContain(detail);
+    expect(pressed()).toContain(words);
+    expect(pressed()).not.toContain(detail);
   });
 });
 
@@ -762,6 +796,30 @@ describe("the way out where a profile brings a fragment", () => {
     answers = [new Response(null, { status: 204, headers: { "Bronzeward-Epoch": "e1" } })];
     await press(button("Undo that change", section().querySelector(".press")!));
     expect(sent.at(-1)).toMatchObject({ method: "DELETE", path: `${LIST}/chg_p?baseRevision=7` });
+  });
+
+  test("undoes the change that waits for this machine, never another machine's", async () => {
+    await open("machine=mch_2", [row({ id: "chg_o", place: "machine", machine: "mch_3" }), row({ place: "machine", machine: "mch_2" })], []);
+    await refuseTime("prf_base");
+    expect(said()).toContain("It waits to be attached at birch. Undo that change first.");
+    answers = [new Response(null, { status: 204, headers: { "Bronzeward-Epoch": "e1" } })];
+    await press(button("Undo that change", section().querySelector(".press")!));
+    expect(sent.at(-1)).toMatchObject({ method: "DELETE", path: `${LIST}/chg_p?baseRevision=7` });
+  });
+
+  test("offers no Undo of a change that waits at another machine only", async () => {
+    await open("machine=mch_2", [row({ id: "chg_o", place: "machine", machine: "mch_3" })], []);
+    await refuseTime("prf_base");
+    expect(said()).toContain("Not changed: profile base brings it.");
+    expect(button("Undo that change", section())).toBeUndefined();
+  });
+
+  test.each([
+    ["at All machines", { place: "all" }, ["Attach version 4", "Detach"]],
+    ["at one of the two workers", { place: "machine", machine: "mch_2" }, ["Detach"]],
+  ])("a profile's detach that waits %s", async (_, at, offered) => {
+    await open("place=worker", [row({ ...at, act: "detach", itemRevision: undefined, itemRevisionNumber: undefined })], [stands(machines, { fragments: [pin("time", "frv_t3", 3)] })]);
+    expect(buttons(lineOf("time"))).toEqual(offered);
   });
 
   test("a version that a profile holds otherwise is not offered on the fragment's line", async () => {

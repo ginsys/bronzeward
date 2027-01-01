@@ -459,8 +459,8 @@ machine gets it yet.
 2. Read **Profiles here**: each profile with its version, whose it is, the fragments that it brings
    and, where not all machines of the page have it, on how many it stands.
 3. To attach one, press **Attach a profile**, type part of its name and press it. For a newer version,
-   press **Attach version** and its number beside it. For the machines of the place that lack it,
-   press **Attach** beside it. To detach one, press **Detach**.
+   press **Attach version** and its number beside it. Where there is no newer version and some
+   machines of the place lack it, press **Attach** beside it. To detach one, press **Detach**.
 4. Read what the press does, then press **Attach** or **Detach**. The change now stands under
    **Waits here**, with **Undo**.
 
@@ -470,8 +470,8 @@ machine gets it yet.
 - A fragment stays where something else brings it: it is attached by itself, or another profile
   holds it.
 - A profile of the cluster's own can be attached only in the version that it holds now, and only
-  while each of the cluster's own fragments in it is what that fragment holds now. The server refuses
-  otherwise and says why.
+  while each of the cluster's own fragments in it is what that fragment holds now. Where one of them
+  has a newer version, the page names it and offers no **Attach**.
 - A machine that is not imported yet is listed with its profiles. It gets their settings with its
   import.
 - You cannot make or change a profile on this page.
