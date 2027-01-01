@@ -25,11 +25,8 @@ type publishClients struct {
 	encrypter compile.ArtifactEncrypter
 }
 
-// buildRelease performs compilation.md §6 and §11 for j up to the hand-off: the snapshot, the
-// pins classified and read, each covered machine compiled in its platform mode, the renderer
-// record (§10.2), the provenance, effective and reproduction records (§8.2, §9), and every
-// artifact encrypted under one artifact key. It holds no transaction: T3 re-checks what it read.
-// A refusal is the publication's failure (ruling R33); an error is the server's.
+// buildRelease is compilation.md §6 and §11 for j up to the hand-off: the draft's snapshot, and
+// compileRelease of it.
 func (a *API) buildRelease(ctx context.Context, j publishJob, c publishClients) (releaseUnit, *refusal, error) {
 	s, ref, err := a.readSnapshot(ctx, j)
 	if err != nil || ref != nil {
@@ -38,6 +35,15 @@ func (a *API) buildRelease(ctx context.Context, j publishJob, c publishClients) 
 	if err := a.step("publish-snapshot"); err != nil {
 		return releaseUnit{}, nil, err
 	}
+	return a.compileRelease(ctx, j, s, c)
+}
+
+// compileRelease compiles a snapshot, whatever it was read from: the pins classified and read, each
+// covered machine compiled in its platform mode, the renderer record (§10.2), the provenance,
+// effective and reproduction records (§8.2, §9), and every artifact encrypted under one artifact
+// key. It holds no transaction: T3 re-checks what it read. A refusal is the publication's failure
+// (ruling R33); an error is the server's.
+func (a *API) compileRelease(ctx context.Context, j publishJob, s snapshot, c publishClients) (releaseUnit, *refusal, error) {
 	version, checksum, err := compile.Machinery()
 	err = a.fault("machinery", err)
 	if err != nil {
