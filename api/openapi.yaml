@@ -5320,7 +5320,7 @@ components:
           - {type: 'null'}
         hostname: {type: [string, 'null'], description: The name that a release made now would fill in.}
         profiles:
-          description: Each profile that the machine's assignment selects. API revision 70.
+          description: Each profile that the machine's assignment selects. API revision 71.
           type: array
           items: {$ref: '#/components/schemas/ConfigurationProfile'}
         cards:
@@ -5413,7 +5413,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/ConfigurationPlaceFault'}
         profiles:
-          description: Each profile that the assignment of one of these machines selects. API revision 70.
+          description: Each profile that the assignment of one of these machines selects. API revision 71.
           type: array
           items: {$ref: '#/components/schemas/ConfigurationProfile'}
       additionalProperties: false

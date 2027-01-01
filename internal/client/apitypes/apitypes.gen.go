@@ -3293,7 +3293,7 @@ type ConfigurationBody struct {
 	// OwnTextNotRead The machine's own text can give more than this answer says.
 	OwnTextNotRead bool `json:"ownTextNotRead"`
 
-	// Profiles Each profile that the machine's assignment selects. API revision 70.
+	// Profiles Each profile that the machine's assignment selects. API revision 71.
 	Profiles []ConfigurationProfile `json:"profiles"`
 
 	// Readable Whether the stored texts can be read as places.
@@ -3423,7 +3423,7 @@ type ConfigurationPlaceBody struct {
 	OwnTextNotRead ConfigurationPlaceBodyOwnTextNotRead `json:"ownTextNotRead"`
 	Place          ConfigurationPlaceBodyPlace          `json:"place"`
 
-	// Profiles Each profile that the assignment of one of these machines selects. API revision 70.
+	// Profiles Each profile that the assignment of one of these machines selects. API revision 71.
 	Profiles []ConfigurationProfile `json:"profiles"`
 
 	// Readable Whether the fragments can be read as settings.
