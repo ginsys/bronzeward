@@ -21,7 +21,8 @@ import (
 func roleConfigs(t *testing.T) (controlplane, worker, promotion string) {
 	t.Helper()
 	in, err := generate.NewInput("role-test", "https://192.0.2.20:6443", "1.37.1",
-		generate.WithInstallDisk("/dev/sda"), generate.WithVersionContract(talosconfig.TalosVersion1_14))
+		generate.WithInstallDisk("/dev/sda"), generate.WithVersionContract(talosconfig.TalosVersion1_14),
+		generate.WithSecretsBundle(testSecrets(t, talosconfig.TalosVersion1_14)))
 	if err != nil {
 		t.Fatal(err)
 	}
