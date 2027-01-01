@@ -456,9 +456,9 @@ describe("the form of a card", () => {
     json(409, { type: "urn:bronzeward:problem:conflict", title: "conflict", status: 409, detail: "Changed since it was read.", rule: "stale-base", card: name, now }, "application/problem+json");
   const OPENED = { addresses: ["192.0.2.10/24"], gateways: ["192.0.2.1"], dhcp: false };
 
-  test("says what it was opened on from revision 70, and no such thing under a change that waits", async () => {
+  test("says what it was opened on from revision 73, and no such thing under a change that waits", async () => {
     serve([card("eth0")]);
-    await mount("machine=mch_2", ["author"], 70);
+    await mount("machine=mch_2", ["author"], 73);
     await show();
     await change1("eth0");
     await type(addresses(), "192.0.2.11/24");
@@ -466,7 +466,7 @@ describe("the form of a card", () => {
     await submit();
     expect(body()).toEqual({ machine: "mch_2", act: "set", card: "eth0", addresses: ["192.0.2.11/24"], gateways: ["192.0.2.1"], dhcp: false, was: OPENED });
     served[LIST] = { items: [change("chg_1")] };
-    await newer({ again: ++regained }, 70);
+    await newer({ again: ++regained }, 73);
     await change1("eth0");
     await submit();
     expect(body()).not.toHaveProperty("was");
@@ -474,7 +474,7 @@ describe("the form of a card", () => {
 
   test("keeps the typed text where the server says the card has something else, and writes it on the next press", async () => {
     serve([card("eth0")]);
-    await mount("machine=mch_2", ["author"], 70);
+    await mount("machine=mch_2", ["author"], 73);
     await show();
     await change1("eth0");
     await type(input("Gateway IPv6"), "2001:db8::1");
@@ -492,7 +492,7 @@ describe("the form of a card", () => {
 
   test("writes nothing over a change that somebody else made to wait since the refusal", async () => {
     serve([card("eth0")]);
-    await mount("machine=mch_2", ["author"], 70);
+    await mount("machine=mch_2", ["author"], 73);
     await show();
     await change1("eth0");
     serve([card("eth0")], [], [change("chg_1")]);
@@ -506,7 +506,7 @@ describe("the form of a card", () => {
 
   test("says on the second press that it saw the values that its sentence named, where the card reads as before again", async () => {
     serve([card("eth0")]);
-    await mount("machine=mch_2", ["author"], 70);
+    await mount("machine=mch_2", ["author"], 73);
     await show();
     await change1("eth0");
     const now = { ...OPENED, addresses: ["192.0.2.20/24"] };
@@ -518,7 +518,7 @@ describe("the form of a card", () => {
 
   test("adds a card that exists by now on the second press", async () => {
     serve([card("eth0")]);
-    await mount("machine=mch_2", ["author"], 70);
+    await mount("machine=mch_2", ["author"], 73);
     await show();
     await press(button("Add a card"));
     await type(input("Name"), "eth7");
@@ -535,7 +535,7 @@ describe("the form of a card", () => {
 
   test("adds nothing over a change that somebody else made to wait since the refusal", async () => {
     serve([card("eth0")]);
-    await mount("machine=mch_2", ["author"], 70);
+    await mount("machine=mch_2", ["author"], 73);
     await show();
     await press(button("Add a card"));
     await type(input("Name"), "eth7");
@@ -551,7 +551,7 @@ describe("the form of a card", () => {
 
   test("says nothing of the refused card once another name is typed, and sends that name as a card that no text names", async () => {
     serve([card("eth0")]);
-    await mount("machine=mch_2", ["author"], 70);
+    await mount("machine=mch_2", ["author"], 73);
     await show();
     await press(button("Add a card"));
     await type(input("Name"), "eth7");
@@ -568,7 +568,7 @@ describe("the form of a card", () => {
 
   test("says that the card changed where the refusal gives no values, and nothing of a change that waits", async () => {
     serve([card("eth0")]);
-    await mount("machine=mch_2", ["author"], 70);
+    await mount("machine=mch_2", ["author"], 73);
     await show();
     await change1("eth0");
     await type(input("Gateway IPv6"), "2001:db8::1");

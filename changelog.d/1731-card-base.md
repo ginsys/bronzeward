@@ -3,4 +3,4 @@ Fixed
   somebody published after you read the card: the server refuses it, and the page and `config card`
   say what the card has now.
   The card list, the form and `config cards` also say before you type where another address cannot
-  be added, because a shared text gives the card its address. API revision 70. Refs ginsys/bronzeward#1731.
+  be added, because a shared text gives the card its address. API revision 73. Refs ginsys/bronzeward#1731.

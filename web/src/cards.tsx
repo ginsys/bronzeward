@@ -28,7 +28,7 @@ const WITHDRAWN = [401, 403, 404, 410];
 // The first server revision whose configuration read gives the cards.
 const CARDS_REVISION = 67;
 // The first server revision whose write of a card takes `was`, what the form was opened on.
-const SEEN_REVISION = 70;
+const SEEN_REVISION = 73;
 
 const HIDDEN_WAITS = "A change of this card waits whose values are not shown to you, so it cannot be changed here.";
 const UNSHOWN_NAME = "The name of this card cannot be shown here, so it cannot be changed here.";

@@ -221,7 +221,7 @@ var cmdTable = []cmdEntry{
 			"card that no text and no waiting change names is written as a new card, and the answer says so. Where a change waits for this card\n" +
 			"already, --base names that change's revision. Without it, or with another, the command sends nothing and exits 2, where config set is\n" +
 			"refused by the server with exit 1. It needs API revision 67 or later.\n" +
-			"From revision 70, where no change of the card waits, the server refuses the write if a publication gave the card something else\n" +
+			"From revision 73, where no change of the card waits, the server refuses the write if a publication gave the card something else\n" +
 			"since it was read, and the command says what the card has now. A repeat without --base reads the card again before it sends."},
 	{path: "config show", line: "each setting of a machine or a place, what gives it and what that beats", roles: "any",
 		synopsis: "config show <cluster> [--place all|controlplane|worker | --machine <machine>]",

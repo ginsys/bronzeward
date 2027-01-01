@@ -854,7 +854,7 @@ change that waits gives it where there is one. Where the card has an address or 
 card that no text and no waiting change names is written as a new card, and the answer says so. Where a change waits for this card
 already, --base names that change's revision. Without it, or with another, the command sends nothing and exits 2, where config set is
 refused by the server with exit 1. It needs API revision 67 or later.
-From revision 70, where no change of the card waits, the server refuses the write if a publication gave the card something else
+From revision 73, where no change of the card waits, the server refuses the write if a publication gave the card something else
 since it was read, and the command says what the card has now. A repeat without --base reads the card again before it sends.
 
 Roles: author.

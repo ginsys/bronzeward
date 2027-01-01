@@ -291,7 +291,7 @@ func TestConfigCardPrintedCommands(t *testing.T) {
 // the line that puts the typed address in another's place adds none.
 func TestConfigCardKeepsWhereNoAddressIsAdded(t *testing.T) {
 	noted := strings.Replace(someCards, `"dhcp":false},`, `"dhcp":false,"addressNote":"Another address cannot be added here."},`, 1)
-	changesServer(t, 70, cardAnswers(noted), "")
+	changesServer(t, 73, cardAnswers(noted), "")
 	_, _, errOut := runDrift(t, cardArgs("eth0", "--address 192.0.2.11/24 --dhcp off")...)
 	shown := commandsBare(errOut)
 	wantIn(t, shown, "To put 192.0.2.11/24 in place of 192.0.2.10/24 and keep the rest: ", "To take them away: ", "Nothing was sent.")
@@ -314,7 +314,7 @@ func TestConfigCardPrintsNoLineWithOneAddressMore(t *testing.T) {
 		{"to replace it", "--address 192.0.2.20/24 --address 2001:db8::10/64 --address 192.0.2.11/24 --dhcp on", []string{cardRow("eth0", "3", waitSets)}},
 	} {
 		t.Run(x.name, func(t *testing.T) {
-			changesServer(t, 70, cardAnswers(noted, x.rows...), "")
+			changesServer(t, 73, cardAnswers(noted, x.rows...), "")
 			code, _, errOut := runDrift(t, cardArgs("eth0", x.args)...)
 			if code != 2 || len(posted()) != 0 {
 				t.Fatalf("exit %d, posted %q, %q", code, posted(), errOut)
@@ -333,10 +333,10 @@ func TestConfigCardPrintsNoLineWithOneAddressMore(t *testing.T) {
 // TestConfigCardServerGoneBack: a write that holds was is not sent to a server that serves an earlier revision by the
 // time of the send, which refuses the member.
 func TestConfigCardServerGoneBack(t *testing.T) {
-	changesServer(t, 70, cardAnswers(someCards), cardRow("eth0", "7", cardWritten))
-	recoveryRevisionByPath = map[string]int{cardsPath: 69}
+	changesServer(t, 73, cardAnswers(someCards), cardRow("eth0", "7", cardWritten))
+	recoveryRevisionByPath = map[string]int{cardsPath: 72}
 	code, _, errOut := runDrift(t, cardArgs("eth0", "--address 192.0.2.10/24 --address 2001:db8::10/64 --gateway 192.0.2.1 --dhcp on")...)
-	if code == 0 || len(posted()) != 0 || !strings.Contains(errOut, "needs revision 70") {
+	if code == 0 || len(posted()) != 0 || !strings.Contains(errOut, "needs revision 73") {
 		t.Errorf("exit %d, %q, posted %q", code, errOut, posted())
 	}
 }
@@ -402,10 +402,10 @@ func TestConfigCardAfterAnother(t *testing.T) {
 		code       int
 		read, saw  bool
 	}{
-		{"a repeat", whole, 70, 0, true, true},
+		{"a repeat", whole, 73, 0, true, true},
 		{"a repeat on a server that takes no was", whole, 67, 0, true, false},
-		{"a repeat that would leave a value out", "--address 192.0.2.10/24 --dhcp off", 70, 2, true, false},
-		{"a repeat with --base", "--address 192.0.2.10/24 --dhcp off --base 7", 70, 0, false, false},
+		{"a repeat that would leave a value out", "--address 192.0.2.10/24 --dhcp off", 73, 2, true, false},
+		{"a repeat with --base", "--address 192.0.2.10/24 --dhcp off --base 7", 73, 0, false, false},
 	} {
 		t.Run(x.name, func(t *testing.T) {
 			seen := changesServer(t, x.revision, cardAnswers(someCards), cardRow("eth0", "7", cardWritten))

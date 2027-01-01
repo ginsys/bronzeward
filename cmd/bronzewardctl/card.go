@@ -29,7 +29,7 @@ import (
 const (
 	cardWriteRevision = 64
 	cardReadRevision  = 67
-	cardSeenRevision  = 70
+	cardSeenRevision  = 73
 )
 
 // cardSeen is the write's member `was`: what was read of the card.
