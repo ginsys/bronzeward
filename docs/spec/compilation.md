@@ -2638,9 +2638,10 @@ read as places yet**, with one of these reasons. Its releases stay as they are.
 | `not-settings` | A text holds one of the errors above. Most of them cannot be saved. Two can, and are published today: another `version` in the document without a kind, and a `$patch` that is no delete where Talos takes any key, as in `machine.sysctls` |
 | `differs` | The two configurations still differ, at the settings named. Where only the order of their documents differs, the documents that stand elsewhere are named |
 
-**Decided, not built** ([persistence and API
-§3.8](persistence-api.md#a-machine-that-cannot-be-compared)): from step 4 such a
-machine can be saved where the result with the changes reads.
+Where the result with the changes reads, the comparison shows what such a machine
+would get ([persistence and API §3.7](persistence-api.md#the-comparison)).
+**Decided, not built** ([§3.8](persistence-api.md#a-machine-that-cannot-be-compared)):
+from step 4 such a machine can be saved there.
 
 A setting that stands in an old field and in its newer document is named beside
 the result, with the texts of each (§6 step 7). A text that gives both is named

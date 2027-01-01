@@ -292,6 +292,31 @@ describe("one machine", () => {
     expect(t).not.toContain("With the changes:");
   });
 
+  const UNSHOWN = "Bronzeward cannot show what changes on this machine, because it cannot compare it with today. This is what the machine gets with the changes:";
+  const unread = (settings: object[]) => one(answer("mch_w1", { compared: false, reason: "differs", unreadable: "stored", settings }));
+  const untouched = (name: string) => setting({ pointer: `/machine/env/${name}`, changes: [], would: is("stays", fragment("stays")) });
+  const folded = () => entry("w1").querySelector<HTMLDetailsElement>(".machine-said > details")!;
+
+  test("where the stored texts cannot be read, what a change touches is listed and the rest of the result is folded", async () => {
+    const t = await unread([untouched("FIRST"), setting({ would: is("150", typed("150")) }), untouched("LAST")]);
+    expect(t).toContain(UNSHOWN);
+    const open = entry("w1").querySelector(".machine-said > ul")!.textContent;
+    expect(open).toContain("env A150");
+    expect(open).not.toContain("env FIRST");
+    expect(folded().open).toBe(false);
+    expect(folded().querySelector("summary")!.textContent).toBe("The other 2 settings");
+    expect(folded().textContent).toContain("env FIRSTstays");
+    expect(folded().textContent).toContain("env LASTstays");
+    expect(t).not.toContain("With the changes:");
+    expect(t).not.toContain("Today");
+  });
+
+  test("where no change touches a setting of such a result, the fold alone stands", async () => {
+    await unread([untouched("FIRST")]);
+    expect(entry("w1").querySelector(".machine-said > ul")).toBeNull();
+    expect(folded().querySelector("summary")!.textContent).toBe("The other setting");
+  });
+
   test("a setting that today's order goes on deciding shows the value that stays and the typed one that does not win", async () => {
     const stored = is("110", fragment("110"), { decidedBy: "order" });
     const t = await one(answer("mch_w1", { settings: [setting({ stored, would: { ...stored, beats: [typed("150")] }, changed: false })] }));

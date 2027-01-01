@@ -521,30 +521,12 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	if err != nil {
 		return err
 	}
-	a := placedAnswer{texts: texts}
-	if _, ok := a.fragments(at); !ok || !a.mark(0) {
-		return b.unread(unreadText, unreadableStored)
-	}
-	read, err := readAsPlaces(at, texts)
-	if err != nil {
-		return err
-	}
-	if read.unread != "" {
-		return b.unread(read.unread, unreadableStored)
-	}
-	stored, err := a.settings(read)
+	a, read, err := readTexts(at, texts)
 	if err != nil {
 		return err
 	}
 	for i := range rows {
 		rows[i].stateCard(texts)
-	}
-
-	for _, r := range items.refused {
-		b.doesNotFit(*r, items.name(r.id)+": this change does not fit what the cluster holds now.")
-	}
-	if items.overSize {
-		return b.unread(unreadText, unreadableChanges)
 	}
 	with, kept, added := items.apply(texts)
 	// Where the items change the stored texts, those are read as the stored ones are: a new version in
@@ -553,13 +535,39 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	list := with[:len(with)-len(added)]
 	// A version that loses one of its sources can stand further down, with none gone.
 	base, reordered := read, len(kept) > 0 || !slices.EqualFunc(list, texts, func(a, b placedText) bool { return a.revision == b.revision })
-	if reordered {
-		if base, err = readAsPlaces(at, list); err != nil {
+	// Where the stored texts do not read, only what the items leave of them can: they are then read as
+	// the stored ones were.
+	unstored := read.unread
+	if reordered && !items.overSize {
+		if unstored == "" {
+			base, err = readAsPlaces(at, list)
+		} else {
+			_, base, err = readTexts(at, list)
+		}
+		if err != nil {
 			return err
 		}
-		if base.unread != "" {
-			return b.unread(base.unread, unreadableChanges)
+	}
+	if unstored != "" && (base.unread != "" || !a.mark(0)) {
+		return b.unread(unstored, unreadableStored)
+	}
+	var stored []configurationSetting
+	today := read.composed // of the stored texts, empty where they do not compose
+	if unstored == "" {
+		if stored, err = a.settings(read); err != nil {
+			return err
 		}
+	} else {
+		read, texts = base, list
+	}
+	for _, r := range items.refused {
+		b.doesNotFit(*r, items.name(r.id)+": this change does not fit what the cluster holds now.")
+	}
+	if items.overSize {
+		return b.unread(unreadText, unreadableChanges)
+	}
+	if base.unread != "" {
+		return b.unread(base.unread, unreadableChanges)
 	}
 	// edit is withChanges over the texts with the items. done is that there are no such texts: err is then
 	// the answer's.
@@ -709,9 +717,20 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 		return b.unread(reason, unreadableChanges)
 	}
 
-	*b.Compared = true
+	*b.Compared = unstored == ""
+	if unstored != "" {
+		// With no stored side there is nothing to differ from: each setting of the result is listed.
+		b.Reason, b.Unreadable = unstored, unreadableStored
+		read.today, reordered = places.Result{}, true
+	}
 	if err := b.settings(read, openAt, reordered, rows, stored, next, decided, would, got, taken, refused); err != nil {
 		return err
+	}
+	if unstored != "" {
+		for i := range b.Settings {
+			b.Settings[i].Changed = nil
+		}
+		b.Settings = slices.DeleteFunc(b.Settings, func(s comparisonSetting) bool { return s.Would == nil && len(s.Changes) == 0 })
 	}
 	// Every side of what the machine would get names the profile that brings its text with the changes
 	// at that text's place, also where the setting stays.
@@ -742,7 +761,7 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 		}
 		b.Settings[i].Would = &value
 	}
-	b.warn(read.composed, rest)
+	b.warn(today, rest)
 	return nil
 }
 

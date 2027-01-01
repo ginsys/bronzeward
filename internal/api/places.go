@@ -59,6 +59,18 @@ func placeOf(layer string, m places.Machine) places.Place {
 	return places.Place{Kind: places.One, Name: m.Name}
 }
 
+// readTexts reads stored texts, the machine's own first, as places. Beside readAsPlaces it wants what
+// the stored side of an answer wants: the own text read as settings, with its secrets found, and the
+// others too, by themselves. The answer holds the secrets' places, also where the read fails.
+func readTexts(at places.Machine, texts []placedText) (placedAnswer, readPlaces, error) {
+	a := placedAnswer{texts: texts}
+	if _, ok := a.fragments(at); !ok || !a.mark(0) {
+		return a, readPlaces{unread: unreadText}, nil
+	}
+	read, err := readAsPlaces(at, texts)
+	return a, read, err
+}
+
 // readAsPlaces decides each setting of machine by the places of its texts, which come in today's
 // composition order, and compares the outcome with what today's order composes. Where the two differ,
 // today's value stands and by says so.

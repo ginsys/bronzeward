@@ -436,10 +436,19 @@ func (v changesView) detail(a apitypes.Comparison) error {
 			}
 		}
 	}
-	cut := false
+	// Where the stored texts cannot be read, the server can still say what the machine would get, with none
+	// of it set beside today: what no change touches is counted.
+	gets := slices.ContainsFunc(a.Settings, func(s apitypes.ComparisonSetting) bool {
+		return s.Changed == nil && s.Stored == nil && s.Would != nil
+	})
+	if gets {
+		t.say("Bronzeward cannot show what changes on this machine, because it cannot compare it with today. This is what the machine gets with the changes:")
+	}
+	cut, others := false, 0
 	for _, s := range a.Settings {
 		changed := s.Changed != nil && *s.Changed
 		if !changed && len(s.Changes) == 0 {
+			others++
 			continue
 		}
 		cut = true
@@ -455,6 +464,8 @@ func (v changesView) detail(a apitypes.Comparison) error {
 			side("Stays", s.Would)
 		case s.Changed == nil && s.Stored != nil:
 			side("Today", s.Stored)
+		case s.Changed == nil && s.Would != nil:
+			side("", s.Would)
 		case moves:
 			if s.Stored != nil {
 				side("Today", s.Stored)
@@ -478,6 +489,12 @@ func (v changesView) detail(a apitypes.Comparison) error {
 		if s.Changed == nil || unnamed || moves && s.Would == nil && s.Stored == nil {
 			touches(s.Changes)
 		}
+	}
+	switch {
+	case gets && others == 1:
+		t.say("The other setting: the same command with -o yaml.")
+	case gets && others > 1:
+		t.say("The other %d settings: the same command with -o yaml.", others)
 	}
 	if cut {
 		t.say("A long value is cut (...). The whole answer: the same command with -o yaml.")
@@ -537,6 +554,9 @@ func sideBlock(t *configTable, label string, x *apitypes.ComparisonValue, s apit
 		value = short(valueOf(x.Value, x.Deleted, x.Secret))
 	}
 	line := sf("  %s: %s", label, value)
+	if label == "" { // the only side there is
+		line = "  " + value
+	}
 	if x.From != nil {
 		from := sourceWords(*x.From, s, role)
 		for _, o := range listed(x.Same) {

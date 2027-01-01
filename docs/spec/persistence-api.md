@@ -3440,7 +3440,7 @@ all.
 | `machine` | identifier, name and role |
 | `changes` | the identifier and revision of each row of a place that the machine is in; for a machine with no recorded role also each row at `controlplane` or `worker`, with `reaches: false`. Where the list differs, the answer is outdated |
 | `release` | the `Applied` release, or `null`, and `sameTexts`, below |
-| `compared`, `reason`, `unreadable` | `false` with `no-release`, `no-import-base`, `too-large`, `todays-order` ([where](#a-setting-that-todays-order-still-decides)) or a reason of compilation §6.4. Nothing is then compared, and the page never says "no change". `unreadable` names the side that cannot be read, `stored` or `changes`; `todays-order` names none |
+| `compared`, `reason`, `unreadable` | `false` with `no-release`, `no-import-base`, `too-large`, `todays-order` ([where](#a-setting-that-todays-order-still-decides)) or a reason of compilation §6.4. Nothing is then compared, and the page never says "no change". `unreadable` names the side that cannot be read, `stored` or `changes`; `todays-order` names none. With `stored`, where the texts with the attached items changed read, `settings` still lists every setting of what the machine would get, each with `would` and with no `stored` or `changed`, and the clients say that what changes cannot be shown ([the save](#a-machine-that-cannot-be-compared)) |
 | `settings` | each setting with what is `stored`, what the machine `runs` and what it `would` get, each with `from`, `beats` and `same`, or with `sides`; `changed`, and the rows that touch it |
 | `published` | every setting in which the stored cluster, without the rows, differs from what the machine `runs`, whatever `sameTexts` says: "published, not on this machine yet" |
 | `blocked` | "Cannot be saved": what Talos refuses in the result and not in the stored cluster, what the place rules refuse (`kind` `place`), and each stored row that the write would no longer take (`does-not-fit`), with its `settings`, its `change` and a `message` that holds no value |
@@ -3887,7 +3887,7 @@ The way out of `not-readable`:
 | `secret-not-text` | detach it, or attach a version without that secret | import again without the mark |
 | `not-composed` | detach it, or attach a newer version | from a mark: import again without it. Else the save reads the real values, below |
 | `not-settings` | detach it, or attach a newer version | **no way in Bronzeward**: change the node outside it and import again |
-| `differs` | detach it, or attach a newer version | set or leave out the settings that the refusal names |
+| `differs` | detach it, or attach a newer version | **no way in Bronzeward**, as `not-settings`: a typed value or a setting left out changes nothing here |
 | a text over a bound | detach it, or attach a smaller version | typed: Undo. Imported: as `not-settings` |
 
 One such machine stops a save of a change that reaches it, and the refusal names

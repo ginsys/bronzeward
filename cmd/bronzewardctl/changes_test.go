@@ -630,6 +630,35 @@ func TestChangesShowMachine(t *testing.T) {
 	}
 }
 
+// TestChangesShowStoredUnread: where the stored texts cannot be read, the command says that what changes cannot
+// be shown, prints what a change touches of the result the server gives, and counts the rest.
+func TestChangesShowStoredUnread(t *testing.T) {
+	would := func(pointer, changes, value string) string {
+		return `{"document":"","pointer":"` + pointer + `","changes":[` + changes + `],"would":{"decidedBy":"place","value":"` + value + `"}}`
+	}
+	a := changesAnswers(setRow)
+	a["GET "+comparePath] = answered("mch_w", `"worker"`, `"compared":false,"reason":"differs","unreadable":"stored","settings":[`+
+		would("/machine/env/UNTOUCHED", "", "stays")+","+would("/machine/kubelet/maxPods", `"chg_a"`, "120")+`]`, "chg_a:7:true")
+	changesServer(t, 62, a, "")
+	out := ctl(t, "changes", "show", "alpha", "--machine", "w-1")
+	for _, w := range []string{"w-1: Not compared: ",
+		"Bronzeward cannot show what changes on this machine, because it cannot compare it with today. This is what the machine gets with the changes:",
+		"/machine/kubelet/maxPods", "120", "A change at Workers touches it.",
+		"The other setting: the same command with -o yaml."} {
+		wantIn(t, out, squashed(w))
+	}
+	for _, not := range []string{"Today:", "Nothing changes", "With the changes:", "UNTOUCHED"} {
+		if strings.Contains(out, not) {
+			t.Errorf("%q stands in:\n%s", not, out)
+		}
+	}
+	a["GET "+comparePath] = answered("mch_w", `"worker"`, `"compared":false,"reason":"differs","unreadable":"stored","settings":[`+
+		would("/machine/env/FIRST", "", "a")+","+would("/machine/env/LAST", "", "b")+`]`, "chg_a:7:true")
+	changesServer(t, 62, a, "")
+	out = ctl(t, "changes", "show", "alpha", "--machine", "w-1")
+	wantIn(t, out, squashed("This is what the machine gets with the changes:"), squashed("The other 2 settings: the same command with -o yaml."))
+}
+
 // TestChangesShowStructuredEmpty: -o json of a cluster with nothing waiting is two empty lists, and below the
 // revision that compares it says on standard error that nothing was compared.
 func TestChangesShowStructuredEmpty(t *testing.T) {
