@@ -666,7 +666,9 @@ a patch of the live object.
    ```
 
    The `ObjectStore` of the lost `Cluster` is the `barmanObjectName` under `spec.plugins` in
-   `lost-cluster.yaml`: your `database.backup.objectStore` may have been changed since. Take `imageName` and
+   `lost-cluster.yaml`: your `database.backup.objectStore` may have been changed since. Where Flux had already
+   made an empty `Cluster`, its `spec.plugins` names the current parameter: if you changed that, take the
+   `ObjectStore` that holds your backups, here and in step 3. Take `imageName` and
    `storage` from there too: the volume must hold what the lost one held. Take
    `instances`, and whatever else you added to its `spec`, from there too. The run saved the image name only,
    and had one instance and 10 GiB, and set no storage class: its claim got `local-path`.
