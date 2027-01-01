@@ -5283,7 +5283,7 @@ components:
       additionalProperties: false
     ConfigurationBody:
       type: object
-      required: [machine, ownText, ownTextNotRead, readable, reason, at, compared, settings, twoForms, refused, release, hostname]
+      required: [machine, ownText, ownTextNotRead, readable, reason, at, compared, settings, twoForms, refused, release, hostname, profiles]
       description: What one machine gets (persistence and API §3.1.2). A null in readable, at or twoForms is something that the server did not look at for this caller.
       properties:
         machine: {$ref: '#/components/schemas/ConfigurationMachine'}
@@ -5319,6 +5319,10 @@ components:
           - {$ref: '#/components/schemas/ConfigurationRelease'}
           - {type: 'null'}
         hostname: {type: [string, 'null'], description: The name that a release made now would fill in.}
+        profiles:
+          description: Each profile that the machine's assignment selects. API revision 70.
+          type: array
+          items: {$ref: '#/components/schemas/ConfigurationProfile'}
         cards:
           description: 'Each network card that a stored text of the machine names, only with cards=true. Absent where ownText is
             not read, and where the texts do not compose. API revision 67.'
@@ -5359,7 +5363,7 @@ components:
       additionalProperties: false
     ConfigurationPlaceBody:
       type: object
-      required: [place, machines, withoutRole, ownTextNotRead, readable, reason, notRead, compared, settings, refused]
+      required: [place, machines, withoutRole, ownTextNotRead, readable, reason, notRead, compared, settings, refused, profiles]
       description: What the fragments give at one place of a cluster (persistence and API §3.1.2). Nothing is composed.
       properties:
         place: {type: string, enum: [all, controlplane, worker]}
@@ -5408,6 +5412,38 @@ components:
           description: What a publication would refuse in the selections of these machines. An empty list does not say that it would pass.
           type: array
           items: {$ref: '#/components/schemas/ConfigurationPlaceFault'}
+        profiles:
+          description: Each profile that the assignment of one of these machines selects. API revision 70.
+          type: array
+          items: {$ref: '#/components/schemas/ConfigurationProfile'}
+      additionalProperties: false
+    ConfigurationProfile:
+      type: object
+      required: [id, name, revision, number, cluster, fragments, machines]
+      description: 'A profile that stands at a machine: the revision that the cluster holds of its name, which is the
+        cluster''s own before an adopted one of the library (persistence and API §3.1.2).'
+      properties:
+        id: {type: string, description: The profile, as attach and detach name it.}
+        name: {type: string}
+        revision: {type: string}
+        number: {type: integer}
+        cluster: {type: [string, 'null'], description: The cluster whose profile it is; null for one of the library.}
+        fragments:
+          description: What the revision pins, in its order.
+          type: array
+          items:
+            type: object
+            required: [fragment, revision, number, cluster]
+            properties:
+              fragment: {type: string, description: The fragment's name.}
+              revision: {type: string}
+              number: {type: integer}
+              cluster: {type: [string, 'null']}
+            additionalProperties: false
+        machines:
+          description: The machines of the answer that have the profile.
+          type: array
+          items: {type: string}
       additionalProperties: false
     ConfigurationPlaceSetting:
       type: object

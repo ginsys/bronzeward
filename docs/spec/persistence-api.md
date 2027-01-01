@@ -848,6 +848,28 @@ not see what the kernel's command line or the platform sets.
   fragments that it reads, not at an import base, and composes nothing. The read
   of the machine tells.
 
+#### The profiles that stand
+
+Both answers have `profiles` (API revision 70,
+[ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): each
+profile that the assignment of one of the answer's machines selects, by name. An
+earlier server answers without the member, and a client then cannot say which
+profiles stand.
+
+| Member | Content |
+| --- | --- |
+| `id` | the profile, as `attach` and `detach` name it (§3.7) |
+| `name`, `revision`, `number` | the revision that the cluster holds of the name: its own profile's head before an adopted one of the library (§3.1) |
+| `cluster` | the cluster whose profile it is; `null` for one of the library |
+| `fragments` | what the revision pins, in its order: `fragment` (the name), `revision`, `number`, `cluster` |
+| `machines` | the machines of the answer that have it: with `machine=`, that one |
+
+It lists what is selected, not what decides: a profile whose fragments are all
+beaten, or give nothing, is listed. A selected name that the cluster holds no
+revision of has no line: it is in `refused`. A machine without an import base is
+listed with its profiles, also where nothing else of it is read. The member holds
+no text, so every role reads it whole. A change that waits is not in it.
+
 #### A stored text over a bound
 
 A text that was stored before the bounds of compilation §2.3 step 2 (size written
@@ -5707,6 +5729,7 @@ API revisions:
 | 68 | The warning of the comparison that a machine loses its address (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `warnings` can hold the kind `no-address`. A client shows the `message` and needs no rule for a kind that it does not know. No client minimum moves |
 | 69 | Attach and detach of a profile as a change that waits (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `POST /clusters/{id}/changes` takes `profile`, which an earlier server answers `422` `rule: not-built`, and `revision-not-current` also refuses a profile of the cluster's own whose pins of its own fragments are not what those hold. The comparison compares such a row. A client of an earlier revision writes no such row, and lists one as it lists a fragment's. No client minimum moves |
 | 70 | The versions of a cluster, the first read (§3.8, [ginsys/bronzeward#1733](https://github.com/ginsys/bronzeward/issues/1733)): `GET /clusters/{id}/versions`, for any role on the cluster, and a machine gains `shouldRunVersion`, `runsVersion` and `runsAsImported`. A client of an earlier revision is unaffected. No client minimum moves |
+| 70 | The profiles that stand at a machine or a place (§3.1.2, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `GET /clusters/{id}/configuration` answers `profiles`. A client of an earlier revision is unaffected. A server of an earlier revision answers without the member. No client minimum moves |
 
 ### 9.2 Resources and routes
 

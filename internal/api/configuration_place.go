@@ -84,6 +84,9 @@ func configurationAt(ctx context.Context, tx *sql.Tx, cluster, place string) (co
 	if err != nil {
 		return body, err
 	}
+	if body.Profiles, err = profilesOf(ctx, tx, machines); err != nil {
+		return body, err
+	}
 	var faults told[configurationFault]
 	for _, m := range machines {
 		for _, f := range m.faults {
