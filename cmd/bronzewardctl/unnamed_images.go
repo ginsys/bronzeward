@@ -46,13 +46,9 @@ func (e *env) unnamedImages(c *client.Client, cluster string) error {
 		t.WriteString("Before you upgrade the Talos of one of them, name the Kubernetes version for these images, publish and apply it: " +
 			"an upgrade otherwise changes them.\n")
 	}
-	if len(body.Unreadable) > 0 {
-		names := make([]string, len(body.Unreadable))
-		for i, m := range body.Unreadable {
-			names[i] = sf("%s", machineLabel(m.Id, m.Name))
-		}
-		t.WriteString("\nBronzeward cannot read the configuration of " + strings.Join(names, ", ") + ".\n" +
-			"Publish a new version and apply it. If a machine stays listed, check its Kubernetes images on the machine before you upgrade its Talos.\n")
+	for _, m := range body.Unreadable {
+		t.WriteString(sf("\n%s: Bronzeward cannot show this machine's configuration. Check on the machine that its configuration "+
+			"names its Kubernetes images before you upgrade its Talos.\n", machineLabel(m.Id, m.Name)))
 	}
 	_, err = e.out.Write([]byte(t.String())) // every remote string in it went through sf
 	return err

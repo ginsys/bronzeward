@@ -20,7 +20,7 @@ func TestClusterShowUnnamedImages(t *testing.T) {
 		{name: "unnamed and unreadable", revision: 75,
 			answer: `{"unnamed":[{"id":"mch_a","name":"web-1","images":["kubelet","proxy"]},{"id":"mch_b","name":null,"images":["scheduler"]}],` +
 				`"unreadable":[{"id":"mch_c","name":"db-1"}]}`,
-			says: []string{"mch_a (web-1): kubelet, proxy", "mch_b: scheduler", "Before you upgrade", "cannot read the configuration of mch_c (db-1)."}},
+			says: []string{"mch_a (web-1): kubelet, proxy", "mch_b: scheduler", "Before you upgrade", "mch_c (db-1): Bronzeward cannot show this machine's configuration. Check on the machine"}},
 		{name: "none", revision: 75, answer: `{"unnamed":[],"unreadable":[]}`, silent: true},
 		{name: "a name that is no name", revision: 75,
 			answer: `{"unnamed":[{"id":"mch_a","name":"web\u001b[31m","images":["proxy"]}],"unreadable":[]}`,

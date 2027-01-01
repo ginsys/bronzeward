@@ -115,7 +115,8 @@ describe("the machines that leave an image unnamed", () => {
   });
   test("a machine whose configuration cannot be read is said apart", async () => {
     const text = await draw({ unnamed: [], unreadable: [{ id: "mch_1x", name: "birch" }] });
-    expect(text).toContain("cannot read the configuration of birch.");
+    expect(text).toContain("birch: Bronzeward cannot show this machine's configuration. Check on the machine");
+    expect(text).not.toContain("publish");
     expect(text).not.toContain("to the default of their Talos");
   });
   test("no such machine, no note", async () => {
