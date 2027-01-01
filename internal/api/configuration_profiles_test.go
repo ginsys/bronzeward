@@ -165,11 +165,11 @@ func TestConfigurationProfilesStatements(t *testing.T) {
 	}
 	ntp := e.text("ntp", "cluster", label("tier", "a"))
 	e.ownProfile("base", ntp)
-	statements := func() int {
+	statements := func(profiles int) int {
 		t.Helper()
 		var b configurationPlaceBody
 		asked := statementsOf(t, e.buildEnv, func() { b = e.at("controlplane") })
-		if len(b.Profiles) != 1 {
+		if len(b.Profiles) != profiles {
 			t.Fatalf("%+v", b.Profiles)
 		}
 		// The control: the statements traced are those of the request, the list's own among them.
@@ -180,11 +180,14 @@ func TestConfigurationProfilesStatements(t *testing.T) {
 	}
 	e.api = e.a // statementsOf traces this one's database handle
 	e.joinsWith("cp0", "controlplane", true, []string{"base"})
-	one := statements()
+	one := statements(1)
+	// A profile of its own for each further machine: a statement for each profile would show too.
 	for i := range 19 {
-		e.joinsWith(fmt.Sprintf("cp%d", i+1), "controlplane", true, []string{"base"})
+		name := fmt.Sprintf("p%d", i+1)
+		e.ownProfile(name, ntp)
+		e.joinsWith(fmt.Sprintf("cp%d", i+1), "controlplane", true, []string{name})
 	}
-	if twenty := statements(); twenty != one {
+	if twenty := statements(20); twenty != one {
 		t.Errorf("statements: %d with one machine, %d with twenty", one, twenty)
 	}
 }
