@@ -3293,6 +3293,9 @@ type ConfigurationBody struct {
 	// OwnTextNotRead The machine's own text can give more than this answer says.
 	OwnTextNotRead bool `json:"ownTextNotRead"`
 
+	// Profiles Each profile that the machine's assignment selects. API revision 70.
+	Profiles []ConfigurationProfile `json:"profiles"`
+
 	// Readable Whether the stored texts can be read as places.
 	Readable *bool                    `json:"readable"`
 	Reason   *ConfigurationBodyReason `json:"reason"`
@@ -3420,6 +3423,9 @@ type ConfigurationPlaceBody struct {
 	OwnTextNotRead ConfigurationPlaceBodyOwnTextNotRead `json:"ownTextNotRead"`
 	Place          ConfigurationPlaceBodyPlace          `json:"place"`
 
+	// Profiles Each profile that the assignment of one of these machines selects. API revision 70.
+	Profiles []ConfigurationProfile `json:"profiles"`
+
 	// Readable Whether the fragments can be read as settings.
 	Readable bool                          `json:"readable"`
 	Reason   *ConfigurationPlaceBodyReason `json:"reason"`
@@ -3488,6 +3494,31 @@ type ConfigurationPlaceSetting struct {
 
 // ConfigurationPlaceSettingDecidedBy defines model for ConfigurationPlaceSetting.DecidedBy.
 type ConfigurationPlaceSettingDecidedBy string
+
+// ConfigurationProfile A profile that stands at a machine: the revision that the cluster holds of its name, which is the cluster's own before an adopted one of the library (persistence and API §3.1.2).
+type ConfigurationProfile struct {
+	// Cluster The cluster whose profile it is; null for one of the library.
+	Cluster *string `json:"cluster"`
+
+	// Fragments What the revision pins, in its order.
+	Fragments []struct {
+		Cluster *string `json:"cluster"`
+
+		// Fragment The fragment's name.
+		Fragment string `json:"fragment"`
+		Number   int    `json:"number"`
+		Revision string `json:"revision"`
+	} `json:"fragments"`
+
+	// Id The profile
+	Id string `json:"id"`
+
+	// Machines The machines of the answer that have the profile.
+	Machines []string `json:"machines"`
+	Name     string   `json:"name"`
+	Number   int      `json:"number"`
+	Revision string   `json:"revision"`
+}
 
 // ConfigurationRelease defines model for ConfigurationRelease.
 type ConfigurationRelease struct {

@@ -162,11 +162,14 @@ func configurationOf(ctx context.Context, tx *sql.Tx, q *request, m standingMach
 	for _, f := range m.faults {
 		body.Refused = append(body.Refused, configurationFault{f.cause, f.profile, f.fragment, f.layer, f.revision, f.sources})
 	}
+	var err error
+	if body.Profiles, err = profilesOf(ctx, tx, []standingMachine{m}); err != nil {
+		return body, err
+	}
 	if m.importBase == "" {
 		body.unread(noBase, nil)
 		return body, nil
 	}
-	var err error
 	if body.Release, err = appliedOf(ctx, tx, m); err != nil {
 		return body, err
 	}
