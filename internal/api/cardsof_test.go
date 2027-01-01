@@ -142,6 +142,11 @@ func TestCardsOfWriteBack(t *testing.T) {
 					}
 					if card.AddressNote != "" {
 						noted++
+						// The sentence says that the addresses cannot be changed, not only that none can be added.
+						other := cardText{list("203.0.113.9/24"), row.Gateways, row.DHCP}
+						if decided(own, library, card.Name, contract, other) == "" {
+							t.Errorf("%s: %s: note %q, and another address in its place is taken", name, card.Name, card.AddressNote)
+						}
 					}
 					c, err := parseCard(row)
 					if err != nil {

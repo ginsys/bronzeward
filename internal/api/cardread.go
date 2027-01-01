@@ -206,8 +206,10 @@ func fragmentsAlone(k *cardCheck) []fragmentCards {
 	return out
 }
 
-// addressNote says that no address can be added to the card name, with the fragments that give it one
-// where shared shows them.
+// addressNote says that the card name cannot be given another address here, and where its addresses are
+// changed: in the fragments that give it one, by name where shared shows them. The probe asks for one address
+// more; another address in the place of one is refused with it (TestCardsOfWriteBack). All of them can still be
+// taken away.
 func addressNote(shared []fragmentCards, name string) string {
 	var from []string
 	for _, f := range shared {
@@ -215,14 +217,14 @@ func addressNote(shared []fragmentCards, name string) string {
 			from = append(from, f.name)
 		}
 	}
-	const refused = "Another address cannot be added here"
+	const refused = "This card cannot be given another address here"
 	switch len(from) {
 	case 0:
-		return refused + "."
+		return refused + ". Change its addresses in the fragment that gives them."
 	case 1:
-		return refused + ": the fragment " + from[0] + " gives this card its address."
+		return refused + ": the fragment " + from[0] + " gives its addresses. Change them in that fragment."
 	}
-	return refused + ": the fragments " + strings.Join(from, " and ") + " give this card its addresses."
+	return refused + ": the fragments " + strings.Join(from, " and ") + " give its addresses. Change them in those fragments."
 }
 
 // oneMore is c with one address more, the first that it does not hold from 192.0.2.1 on.

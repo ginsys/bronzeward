@@ -850,7 +850,8 @@ Nothing is sent to a machine: the change waits, and changes undo takes it away. 
 for each address the card is to have, and --gateway once for each default gateway, at most one for IPv4 and one for IPv6. The other
 settings of the card stay, but a default route loses its source address where that address goes. It reads the card first, as the
 change that waits gives it where there is one. Where the card has an address or a gateway that you do not give and do not name with
---remove, it sends nothing and prints the command that takes it away, and the command that keeps it where one card can hold both. A
+--remove, it sends nothing and prints the command that takes it away, and the command that keeps it where one card can hold both.
+Where config cards says that the card cannot be given another address here, it prints no command that writes other addresses. A
 card that no text and no waiting change names is written as a new card, and the answer says so. Where a change waits for this card
 already, --base names that change's revision. Without it, or with another, the command sends nothing and exits 2, where config set is
 refused by the server with exit 1. It needs API revision 67 or later.

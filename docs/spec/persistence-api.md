@@ -807,13 +807,16 @@ that only a shared text gives, another row is still taken. A client shows a card
 with `unchangeable` for reading only, and names the configuration text as the way
 to change it. A card without it can have `addressNote` (API revision 73): the
 write takes what was read and refuses one address more, as for a card whose
-address comes from a fragment for all machines, whose gateways and DHCP can still
-be changed. Where the fragment is attached to the machine itself, the write can
+address comes from a fragment for all machines. Another address in the place of
+one is refused with it; DHCP can still be changed, and a gateway where the write
+takes it. Where the fragment is attached to the machine itself, the write can
 override it, and the card has no `addressNote`.
-The sentence names the fragments that give the card an address, where one does. It
-says what that one probe answers, not what every address would: the write
-decides. A client shows the sentence beside the card and beside the addresses
-that a person types. For the cards
+All addresses can still be taken away. The sentence says that the card cannot be
+given another address here, names the fragments that give one, where they are
+known, and says that the addresses are changed there. It rests on that one probe:
+the write decides. A client shows the sentence beside the card and beside the
+addresses that a person types, and offers no command that writes other addresses.
+For the cards
 that the texts name, a read first asks what was read, for at most 64 cards, and
 then one address more while it has composed fewer than 64 writes; a write that
 leaves the own text as it is costs no composition. A new card costs one more. So

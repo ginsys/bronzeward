@@ -57,14 +57,62 @@ func TestCards(t *testing.T) {
 
 	// An address alone would take the others and the gateway away.
 	r := write("eth0", "--address", "192.0.2.11/24", "--dhcp", "off")
-	f.want(r, 2, "that this command does not name", "To take them away:", "Nothing was sent.")
+	f.want(r, 2, "that this command does not name", "eth0: This card cannot be given another address here: the fragment net",
+		"Nothing was sent.")
 	f.want(author("changes", "show", "lab-a"), 0, "No change waits in this cluster.")
-	// The card stands in a fragment, so the server refuses a write that gives it another address, and no line adds one.
-	if strings.Contains(r.err, "To keep what it has:") {
+	// The card stands in a fragment, so the server refuses a write that gives it another address, and no line does.
+	if strings.Contains(r.err, ": bronzewardctl ") {
 		t.Errorf("a line that the server refuses: %s", r.err)
 	}
 	f.want(author("config", "card", "lab-a", "eth0", "--machine", e.s.machine, "--address", "192.0.2.11/24", "--address", "192.0.2.10/24",
 		"--address", "2001:db8::10/64", "--gateway", "192.0.2.1", "--dhcp", "off"), 1, "it cannot be changed here yet")
+
+	// Every line that a stopped command prints for this card is taken by the server, with no change waiting and with one.
+	offered := regexp.MustCompile(`(?m)^(To [^:\n]*: )bronzewardctl `)
+	undoes := regexp.MustCompile(`changes undo '([^']*)' '(chg_[^']+)' --base (\d+)`)
+	var undoWaiting []string // the line that undoes what waits for the card
+	wait := func(waits []string) {
+		t.Helper()
+		r := write("eth0", waits...)
+		f.want(r, 0)
+		undoWaiting = undoes.FindStringSubmatch(r.out)
+	}
+	everyLine := func(waits []string) {
+		t.Helper()
+		ran := 0
+		const addresses = "--address 192.0.2.10/24 --address 2001:db8::10/64 "
+		for _, args := range []string{
+			"--address 192.0.2.11/24 --dhcp off",
+			"--address 192.0.2.10/24 --gateway 192.0.2.1 --dhcp off",
+			addresses + "--dhcp off",
+			"--no-address --dhcp off",
+		} {
+			stopped := write("eth0", strings.Fields(args)...)
+			f.want(stopped, 2, "Nothing was sent.")
+			for _, m := range offered.FindAllStringSubmatch(stopped.err, -1) {
+				// Printed anew: the line before it moved the revision of what waits.
+				done := printed(write("eth0", strings.Fields(args)...).err, m[1])
+				f.want(done, 0)
+				ran++
+				u := undoes.FindStringSubmatch(done.out)
+				if u == nil {
+					t.Fatalf("no line that undoes it in\n%s", done.out)
+				}
+				f.want(author("changes", "undo", "lab-a", u[2], "--base", u[3]), 0)
+				if waits != nil {
+					wait(waits)
+				}
+			}
+		}
+		if ran == 0 {
+			t.Error("no stopped command printed a line")
+		}
+	}
+	everyLine(nil)
+	waits := strings.Fields("--address 192.0.2.10/24 --address 2001:db8::10/64 --gateway 192.0.2.1 --dhcp on")
+	wait(waits)
+	everyLine(waits)
+	f.want(author("changes", "undo", "lab-a", undoWaiting[2], "--base", undoWaiting[3]), 0)
 
 	// A card that no text names is written into the machine's own settings.
 	f.want(write("eth1", "--address", "192.0.2.20/24", "--address", "2001:db8:1::20/64", "--gateway", "2001:db8:1::1", "--dhcp", "off"), 0,
@@ -166,10 +214,10 @@ func TestCards(t *testing.T) {
 			return q.Method == http.MethodPost && strings.HasSuffix(q.URL.Path, "/changes") && hook(w, q)
 		}, nil)
 	}
-	const again = "To repeat exactly this request, run:\n  "
+	const again = "To run it again:\n  "
 
 	// A publication between the read and the write: the server refuses, and the command says what the card has now.
-	f.want(author(list...), 0, "eth0: Another address cannot be added here: the fragment net gives this card its address.")
+	f.want(author(list...), 0, "eth0: This card cannot be given another address here: the fragment net gives its addresses.")
 	keep := []string{"--address", "192.0.2.10/24", "--address", "2001:db8::10/64", "--gateway", "192.0.2.1", "--dhcp", "on"}
 	published := false
 	post(func(http.ResponseWriter, *http.Request) bool {
