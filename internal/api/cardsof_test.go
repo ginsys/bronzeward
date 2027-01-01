@@ -84,7 +84,7 @@ func TestCardsOfWriteBack(t *testing.T) {
 	contract := builtContract(t)
 	rows := []cardText{{list("203.0.113.10/24"), list(), false}, {list(), list(), true}, {list("203.0.113.10/24"), list("203.0.113.1"), false}}
 	every := map[string]bool{} // the sentences that hold for every card
-	written, unchangeable, others := 0, 0, 0
+	written, unchangeable, noted, others := 0, 0, 0, 0
 	type newCard struct{ name, said, other string }
 	var later []newCard
 	for _, where := range []string{"own list", "own document", "library document", "library list"} {
@@ -133,6 +133,16 @@ func TestCardsOfWriteBack(t *testing.T) {
 						continue
 					}
 					row := cardText{*card.Addresses, *card.Gateways, *card.DHCP}
+					// addressNote is what the write says of one address more, where it takes the row as read.
+					if decided(own, library, card.Name, contract, row) == "" {
+						more := cardText{append(slices.Clone(row.Addresses), "203.0.113.9/24"), row.Gateways, row.DHCP}
+						if why := decided(own, library, card.Name, contract, more); (why != "") != (card.AddressNote != "") {
+							t.Errorf("%s: %s: note %q, the write of one address more %q", name, card.Name, card.AddressNote, why)
+						}
+					}
+					if card.AddressNote != "" {
+						noted++
+					}
 					c, err := parseCard(row)
 					if err != nil {
 						continue // a value rule refuses what stands there: the field says so
@@ -171,8 +181,8 @@ func TestCardsOfWriteBack(t *testing.T) {
 			t.Errorf("%s: a new card is refused for %q, which the read did not say", c.name, c.said)
 		}
 	}
-	t.Log("written back", written, "unchangeable", unchangeable, "new refused", others)
-	if written < 100 || unchangeable < 10 || others < 10 {
+	t.Log("written back", written, "unchangeable", unchangeable, "noted", noted, "new refused", others)
+	if written < 100 || unchangeable < 10 || noted < 10 || others < 10 {
 		t.Error("too few cases are reached")
 	}
 }

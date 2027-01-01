@@ -5459,6 +5459,8 @@ components:
         dhcp: {type: boolean, description: Whether DHCPv4 runs on the card.}
         unchangeable: {type: string, description: 'Why the card cannot be changed, in the sentence of the write. The values are
             then for reading only.'}
+        addressNote: {type: string, description: 'On a card that can be changed: the write takes what was read and refuses
+            one address more. The sentence names the fragments that give the card an address. API revision 70.'}
       additionalProperties: false
     ConfigurationOtherCards:
       type: object

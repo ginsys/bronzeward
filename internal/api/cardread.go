@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"slices"
 	"strconv"
+	"strings"
 
 	talos "github.com/siderolabs/talos/pkg/machinery/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
@@ -27,6 +28,8 @@ type configurationCard struct {
 	Gateways     *[]string `json:"gateways,omitempty"`
 	DHCP         *bool     `json:"dhcp,omitempty"`
 	Unchangeable string    `json:"unchangeable,omitempty"`
+	// AddressNote is there where what was read is taken and one address more is not.
+	AddressNote string `json:"addressNote,omitempty"`
 }
 
 // configurationOtherCards is what holds for a card that no stored text names.
@@ -83,6 +86,7 @@ func cardsOf(k *cardCheck, contract string, brought []ingest.Sanitized, over *re
 	names := cardNames(k.today, k.was)
 	cards := make([]configurationCard, 0, len(names))
 	asked := 0
+	var shared []fragmentCards // composed at the first card that has an addressNote
 	for _, name := range names {
 		today, was := cardReads(k.today.config, name), cardReads(k.was.config, name)
 		card := configurationCard{Name: name, Unchangeable: refused(name)}
@@ -107,9 +111,13 @@ func cardsOf(k *cardCheck, contract string, brought []ingest.Sanitized, over *re
 		case asked < cardsChecked:
 			asked++
 			// What was read is taken where its write leaves the own text as it is, so one address more is
-			// asked too: a person types another address, not the one that is there.
-			if card.Unchangeable = kept(c); card.Unchangeable == "" {
-				card.Unchangeable = kept(oneMore(c))
+			// asked too: a person types another address, not the one that is there. The card stays
+			// changeable, because its gateways and DHCP can be.
+			if card.Unchangeable = kept(c); card.Unchangeable == "" && kept(oneMore(c)) != "" {
+				if shared == nil {
+					shared = fragmentsAlone(k)
+				}
+				card.AddressNote = addressNote(shared, name)
 			}
 		}
 		cards = append(cards, card)
@@ -165,6 +173,42 @@ func cardHas(k *cardCheck, name string) (places.Card, cardText, bool) {
 		return places.Card{Name: name, DHCP: dhcp}, cardText{Addresses: []string{}, Gateways: []string{}, DHCP: dhcp}, false
 	}
 	return cardValues(k, name, cardReads(k.today.config, name))
+}
+
+// fragmentCards is what one shared text states by itself.
+type fragmentCards struct {
+	name string
+	made composedMachine
+}
+
+// fragmentsAlone composes each shared text of k by itself, leaving out one that does not compose so.
+func fragmentsAlone(k *cardCheck) []fragmentCards {
+	out := make([]fragmentCards, 0, len(k.texts)-1)
+	for _, t := range k.texts[1:] {
+		if made, ok := composedBy(&k.preview, []compile.Part{{Text: t.Body, Keys: t.Keys}}); ok {
+			out = append(out, fragmentCards{t.name, made})
+		}
+	}
+	return out
+}
+
+// addressNote says that no address can be added to the card name, with the fragments that give it one
+// where shared shows them.
+func addressNote(shared []fragmentCards, name string) string {
+	var from []string
+	for _, f := range shared {
+		if len(cardReads(f.made.config, name).addresses) > 0 && !slices.Contains(from, f.name) {
+			from = append(from, f.name)
+		}
+	}
+	const refused = "Another address cannot be added here"
+	switch len(from) {
+	case 0:
+		return refused + "."
+	case 1:
+		return refused + ": the fragment " + from[0] + " gives this card its address."
+	}
+	return refused + ": the fragments " + strings.Join(from, " and ") + " give this card its addresses."
 }
 
 // oneMore is c with one address more, of the documentation range.

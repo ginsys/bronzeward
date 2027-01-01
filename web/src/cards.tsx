@@ -241,11 +241,12 @@ function Item({ editing, name, card, others, current, mine, by, role, touched }:
       </div>
       {by.length > 0 && <p className="by">Set by: {texts}</p>}
       {why !== undefined && <p className="note">{why}</p>}
+      {card?.addressNote !== undefined && <p className="note">{card.addressNote}</p>}
       {mine !== undefined && (
         <p className="waiting"><b>Waits:</b> <Happens change={mine} />, by <Who id={mine.author} />, {when(mine.at)}. {undoButton(mine)}</p>
       )}
       {open && from !== undefined && (
-        <Form editing={editing} name={name} from={from} stored={card} current={current} mine={mine} listed={[]} note={undefined} undoButton={undoButton} close={() => {
+        <Form editing={editing} name={name} from={from} stored={card} current={current} mine={mine} listed={[]} note={card?.addressNote} undoButton={undoButton} close={() => {
           setOpen(false);
           back.current = true;
         }} />
