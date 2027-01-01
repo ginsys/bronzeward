@@ -197,8 +197,8 @@ configurations judged, each machine of a newest release among them:
 - `refused:` or `not checked:` with `as its newest release composes it` is about the texts of that release,
   where the next publication has no such line. Where the cause is outside the texts, such as a provider that
   cannot be reached, clear it. Otherwise publish the cluster once with the previous release's servers. Then
-  check again. The new release must still hold the machine: one that nothing was applied to gets into it only
-  with an import for it in the draft, and is silently left out without.
+  check again. The new release must still hold the machine. One that was neither adopted nor applied to gets
+  into it only with an import for it in the draft: without one, the publication can leave it out without a word.
 
 A `note:` line fails nothing. It says what the update to saved versions changes, and the last number counts
 these lines:
