@@ -288,19 +288,25 @@ function opening(from: Values, mine: Change | undefined, stored: Card | undefine
       v6: from.gateways.find((g) => g.includes(":")) ?? "", dhcp: from.dhcp,
     },
     base: mine && { id: mine.id, revision: mine.revision },
+    // The card whose values `was` are, once a refusal gave them: a card that is added here can be renamed since.
+    wasOf: undefined as string | undefined,
     was: { addresses: from.addresses, gateways: from.gateways, dhcp: from.dhcp },
     stamp: JSON.stringify([from.addresses, from.gateways, from.dhcp, mine?.id, mine?.revision, stored?.addresses, stored?.gateways, stored?.dhcp]),
   };
 }
 
 // A write refused because the stored texts give the card something else than the write said it saw (persistence-api.md
-// §3.7): the card and what it has now. Its members tell it from the refusal for a change that waits.
-function cardNow(o: Outcome | undefined): (Values & { readonly card: string }) | undefined {
-  if (o?.kind !== "refused") return undefined;
+// §3.7): the card and, where its values are shown, what it has now. Its members tell it from the refusal for a change
+// that waits.
+function cardRefused(o: Outcome | undefined): { readonly card: string; readonly now: Values | undefined } | undefined {
+  if (!staleUndo(o) || o?.kind !== "refused") return undefined;
   const p = o.problem as { card?: unknown; now?: Partial<Values> } | null;
-  const now = p?.now;
-  if (typeof p?.card !== "string" || now?.addresses === undefined || now.dhcp === undefined) return undefined;
-  return { card: p.card, addresses: now.addresses, gateways: now.gateways ?? [], dhcp: now.dhcp };
+  if (typeof p?.card !== "string") return undefined;
+  const now = p.now;
+  return {
+    card: p.card,
+    now: now?.addresses === undefined || now.dhcp === undefined ? undefined : { addresses: now.addresses, gateways: now.gateways ?? [], dhcp: now.dhcp },
+  };
 }
 
 const OTHER_FAMILY = {
@@ -332,15 +338,15 @@ function Form({ editing, name, from, stored, current, mine, listed, note, undoBu
   const revision = useServerRevision();
   // The server refused this card for what it has by now, and the form says that. It keeps what is typed, and the next
   // write says that it saw those values.
-  const now = answered === undefined ? undefined : cardNow(answered.outcome);
-  const seen = now !== undefined && now.card === card ? now : undefined;
+  const about = cardRefused(answered?.outcome);
+  const seen = about?.card === card ? about.now : undefined;
   const [adopted, setAdopted] = useState<typeof w>();
   const fresh = opening(from, mine, stored);
   // The read that follows such a refusal is what the form is opened on from then. For a card that is added here the read
   // changes nothing of the form.
   if (seen !== undefined && adopted !== w && current && (name === undefined || fresh.stamp !== opened.stamp)) {
     setAdopted(w);
-    setOpened({ ...fresh, was: { addresses: seen.addresses, gateways: seen.gateways, dhcp: seen.dhcp } });
+    setOpened({ ...fresh, was: seen, wasOf: card });
   }
   // A newer answer differs: the form says so and writes nothing until the person starts again from it.
   const moved = !sending && (seen === undefined || adopted === w) && fresh.stamp !== opened.stamp;
@@ -376,7 +382,7 @@ function Form({ editing, name, from, stored, current, mine, listed, note, undoBu
       body: {
         machine: target.machine, act: "set", card, addresses, gateways: gateways.map((f) => typed[f].trim()), dhcp: typed.dhcp,
         ...(opened.base !== undefined ? { baseRevision: opened.base.revision }
-          : revision !== undefined && revision >= SEEN_REVISION && { was: opened.was }),
+          : revision !== undefined && revision >= SEEN_REVISION && { was: name === undefined && opened.wasOf !== card ? from : opened.was }),
       },
       settled: (o) => {
         if (o.kind === "done" && drawn.current) close();
@@ -464,7 +470,7 @@ function Form({ editing, name, from, stored, current, mine, listed, note, undoBu
           )}
           {!moved && seen !== undefined && (
             <Status role="alert">
-              Not changed. {shown(seen.card)} has changed since you opened the form. It now has: {has(seen, true)}. Press {name === undefined ? "Add" : "Change"} again to write what stands here.
+              Not changed. {shown(card)} has changed since you opened the form. It now has: {has(seen, true)}. Press {name === undefined ? "Add" : "Change"} again to write what stands here.
             </Status>
           )}
           {refused !== undefined && refused.field === undefined && <Status role="alert">{refused.words}</Status>}
@@ -475,7 +481,10 @@ function Form({ editing, name, from, stored, current, mine, listed, note, undoBu
         </fieldset>
       </form>
       <div data-testid="change-answer">
-        {answered !== undefined && beside === undefined && seen === undefined && !(moved && stale) && writeSaid(answered, { changes, ready, reading }, mine, writes, undoButton)}
+        {/* A refusal about a card says nothing once another name is typed. */}
+        {answered !== undefined && beside === undefined && seen === undefined && !(moved && stale) && (about === undefined
+          ? writeSaid(answered, { changes, ready, reading }, mine, writes, undoButton)
+          : about.card === card && <Status role="alert">Not changed. This card has changed since you opened the form. Read the page again.</Status>)}
       </div>
     </div>
   );

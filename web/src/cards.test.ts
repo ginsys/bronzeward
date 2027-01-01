@@ -452,7 +452,7 @@ describe("the form of a card", () => {
     expect(body()).toMatchObject({ baseRevision: 7 });
   });
 
-  const changedSince = (name: string, now: object) =>
+  const changedSince = (name: string, now: object | undefined) =>
     json(409, { type: "urn:bronzeward:problem:conflict", title: "conflict", status: 409, detail: "Changed since it was read.", rule: "stale-base", card: name, now }, "application/problem+json");
   const OPENED = { addresses: ["192.0.2.10/24"], gateways: ["192.0.2.1"], dhcp: false };
 
@@ -505,6 +505,35 @@ describe("the form of a card", () => {
     expect((sent[0]!.body as { was: object }).was).toEqual({ addresses: [], gateways: [], dhcp: false });
     await submit("Add");
     expect(body()).toMatchObject({ card: "eth7", addresses: ["192.0.2.30/24"], was: now });
+  });
+
+  test("says nothing of the refused card once another name is typed, and sends that name as a card that no text names", async () => {
+    serve([card("eth0")]);
+    await mount("machine=mch_2", ["author"], 70);
+    await show();
+    await press(button("Add a card"));
+    await type(input("Name"), "eth7");
+    await type(addresses(), "192.0.2.30/24");
+    const now = { addresses: ["192.0.2.40/24"], gateways: [], dhcp: false };
+    serve([card("eth0"), card("eth7", now)]);
+    answers = [changedSince("eth7", now), made()];
+    await submit("Add");
+    await type(input("Name"), "eth9");
+    expect(saidAt(form().parentElement!)).toEqual([]);
+    await submit("Add");
+    expect(body()).toMatchObject({ card: "eth9", was: { addresses: [], gateways: [], dhcp: false } });
+  });
+
+  test("says that the card changed where the refusal gives no values, and nothing of a change that waits", async () => {
+    serve([card("eth0")]);
+    await mount("machine=mch_2", ["author"], 70);
+    await show();
+    await change1("eth0");
+    await type(input("Gateway IPv6"), "2001:db8::1");
+    answers = [changedSince("eth0", undefined)];
+    await submit();
+    expect(saidAt(form().parentElement!)).toEqual(["Not changed. This card has changed since you opened the form. Read the page again."]);
+    expect(values()).toMatchObject({ v6: "2001:db8::1" });
   });
 
   const gone = () => new Response(null, { status: 204, headers: { "Bronzeward-Epoch": "e1" } });
