@@ -65,7 +65,7 @@ func (r planRelease) cause(running string) string {
 		return machine + ", which this Bronzeward does not support; a newer Bronzeward may"
 	case contract.Unnamed:
 		if r.unread {
-			return machine + ", and whether the release names its Kubernetes images cannot be read"
+			return machine + ", and whether the release names its Kubernetes images cannot be read; publish a new version, then plan again"
 		}
 		return machine + fmt.Sprintf(" and the release names no image for the %s; publish a version that names Kubernetes %s, "+
 			"then plan again", inWords(r.unnamed), r.kubernetes)

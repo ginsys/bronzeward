@@ -102,7 +102,12 @@ func (a *API) buildRelease(ctx context.Context, j publishJob, c publishClients) 
 			claims = append(claims, claim)
 		}
 		um.observation = observations[m.machine]
-		um.images, err = compiled.ImageNaming()
+		// Judged on the redacted configuration, as an apply of the release judges it.
+		var shown string
+		if um.redacted != nil {
+			shown = *um.redacted
+		}
+		um.images, err = compile.ImageNaming(shown)
 		if err != nil {
 			return releaseUnit{}, nil, fmt.Errorf("machine %s: %w", m.machine, err)
 		}
