@@ -134,7 +134,7 @@ func shapeBase(t testing.TB, contract string, kind machine.Type) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in, err := generate.NewInput("places", "https://192.0.2.20:6443", "1.37.1", generate.WithInstallDisk("/dev/sda"), generate.WithVersionContract(vc))
+	in, err := generate.NewInput("places", "https://192.0.2.20:6443", "1.37.1", generate.WithInstallDisk("/dev/sda"), generate.WithVersionContract(vc), generate.WithSecretsBundle(testSecrets(t, vc)))
 	if err != nil {
 		t.Fatal(err)
 	}

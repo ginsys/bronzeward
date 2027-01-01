@@ -11,14 +11,17 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/siderolabs/crypto/x509"
 	"github.com/siderolabs/talos/pkg/machinery/compatibility/talos114"
 	talosconfig "github.com/siderolabs/talos/pkg/machinery/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/encoder"
 	"github.com/siderolabs/talos/pkg/machinery/config/generate"
+	"github.com/siderolabs/talos/pkg/machinery/config/generate/secrets"
 	"github.com/siderolabs/talos/pkg/machinery/config/machine"
 
 	"github.com/ginsys/bronzeward/internal/classify"
@@ -194,9 +197,37 @@ func (b *buildEnv) store(revision, references string, src sanitizedSource, args 
 	}
 }
 
+// serviceAccountKey is one RSA 4096 key for the test process. Talos makes a new one for each secrets
+// bundle, which was 45% of the processor time of the package's tests (ginsys/bronzeward#1843).
+var serviceAccountKey = sync.OnceValues(func() (*x509.RSAKey, error) { return x509.NewRSAKey() })
+
+// testSecrets is the secrets bundle of a generated test configuration, for generate.WithSecretsBundle:
+// every secret is new, except the Kubernetes service account key where the contract makes it an RSA
+// one. A test that needs two clusters with different service account keys takes no bundle from here.
+func testSecrets(t testing.TB, vc *talosconfig.VersionContract) *secrets.Bundle {
+	t.Helper()
+	var opts []secrets.Option
+	if vc.UseRSAServiceAccountKey() {
+		opts = append(opts, secrets.WithECDSAServiceAccountKey()) // cheap, and replaced below
+	}
+	b, err := secrets.NewBundle(secrets.NewFixedClock(time.Now()), vc, opts...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if vc.UseRSAServiceAccountKey() {
+		k, err := serviceAccountKey()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Certs.K8sServiceAccount = &x509.PEMEncodedKey{Key: slices.Clone(k.KeyPEM)}
+	}
+	return b
+}
+
 func generatedConfig(t *testing.T, kubernetes string) string {
 	t.Helper()
-	in, err := generate.NewInput("build-test", "https://192.0.2.20:6443", kubernetes, generate.WithInstallDisk("/dev/sda"), generate.WithVersionContract(talosconfig.TalosVersion1_14))
+	vc := talosconfig.TalosVersion1_14
+	in, err := generate.NewInput("build-test", "https://192.0.2.20:6443", kubernetes, generate.WithInstallDisk("/dev/sda"), generate.WithVersionContract(vc), generate.WithSecretsBundle(testSecrets(t, vc)))
 	if err != nil {
 		t.Fatal(err)
 	}

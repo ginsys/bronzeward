@@ -254,6 +254,11 @@ func wantProblem(t *testing.T, rec *httptest.ResponseRecorder, status int, code 
 // testDB is the database newEnvWith opens: a fresh, migrated one, except while the e2e seed tests
 // point it at another, so that the helpers every API test uses write the records the browser cases
 // read (e2eseed_test.go). Only a test that does not run in parallel may set it.
+//
+// The package runs near the time limit of CI's go-db job (ginsys/bronzeward#1843). A new test stays
+// cheap when it takes a generated Talos configuration from generatedConfig or shapeBase, or gives
+// generate.NewInput the bundle of testSecrets (a bundle of Talos's own costs an RSA 4096 key each
+// time), and calls t.Parallel unless it sets testDB.
 var testDB = migrated
 
 // schema is the database every test copies: the binary's schema, applied once per test process
