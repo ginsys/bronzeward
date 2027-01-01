@@ -551,6 +551,14 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	if unstored != "" && (base.unread != "" || !a.mark(0)) {
 		return b.unread(unstored, unreadableStored)
 	}
+	// Where the changes then keep the result from being shown, such a machine is answered as without them.
+	if unstored != "" {
+		defer func() {
+			if b.Unreadable == unreadableChanges {
+				b.Reason, b.Unreadable = unstored, unreadableStored
+			}
+		}()
+	}
 	var stored []configurationSetting
 	today := read.composed // of the stored texts, empty where they do not compose
 	if unstored == "" {
@@ -766,12 +774,17 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 		}
 		b.Settings[i].Would = &value
 	}
-	// A warning names no value that a setting hides for being a secret.
-	var secrets []string
-	for i, t := range edited {
-		secrets = append(secrets, ingest.ScalarsAt(t.Body, next.marked[i])...)
+	// A warning names a card by what a text of the machine says. Where one of them, stored or with the
+	// changes, holds a secret as itself under a YAML anchor, that name can be the value: by an alias, as a
+	// number, or written out of the alias by a change. Then no card is named.
+	nameless := false
+	for i, t := range a.texts {
+		nameless = nameless || ingest.Anchored(t.Body, a.marked[i])
 	}
-	b.warn(today, rest, secrets)
+	for i, t := range edited {
+		nameless = nameless || ingest.Anchored(t.Body, next.marked[i])
+	}
+	b.warn(today, rest, nameless)
 	return nil
 }
 

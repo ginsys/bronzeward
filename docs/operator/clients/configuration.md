@@ -495,8 +495,9 @@ On the page:
 - A machine that is not compared can still say what it gets with the changes, where its published
   texts cannot be compared and what a waiting detach or new version leaves of them can. It says that
   Bronzeward cannot show what changes on the machine, then lists the settings that a change touches,
-  each with the value that the machine gets, or "Nothing is written here." The page folds the rest
-  under **The other settings**; the command counts them, and `-o yaml` shows them.
+  each with the value that the machine gets, "Nothing is written here." or, where what the machine
+  gets there is refused, "Not decided here". A block with settings inside it is named alone. The page
+  folds the rest under **The other settings**; the command counts them, and `-o yaml` shows them.
 - "Cannot be saved" says why. Where one change is the cause, the page names the change to undo.
 - "Warning:" says what the machine would get that you may not expect, and what to do. A warning
   stops nothing. The machine's line counts the warnings, and `changes show --machine <machine>`

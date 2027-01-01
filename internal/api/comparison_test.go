@@ -471,21 +471,47 @@ func TestComparisonSecretAlias(t *testing.T) {
 	}
 }
 
-// A warning names no value that the page hides: a card's name that is such a value by an alias is not said.
+// A warning names no value that the page hides: where a text holds a secret as itself under an anchor, a
+// card's name can be that value by an alias, by a number or written out of the alias, and no card is named.
+// The warning of the eviction limits names only the five signals, and stays.
 func TestComparisonSecretAliasWarning(t *testing.T) {
-	const plain = "BWSYNTH-aliased"
-	m := storedShape{}.build(t, shapeBase(t, "v1.14", machine.TypeWorker))
-	m.sources["ibr"] = storedSource{document: "version: v1alpha1\nmachine:\n  type: worker\n  token: t\n" +
-		"  registries: {config: {reg.example.test: {auth: {password: &p " + plain + "}}}}\n" +
-		"  network:\n    interfaces:\n" +
-		"      - {interface: *p, routes: [{network: 0.0.0.0/0, gateway: 192.0.2.1}]}\n" +
-		"      - {interface: eth1, routes: [{network: 0.0.0.0/0, gateway: 192.0.2.2}]}\n"}
-	b := comparisonBody{Settings: []comparisonSetting{}, Compared: new(bool)}
-	if err := b.compare(m, "v1.14", []waitingRow{waiting("r", "machine", "set", "/machine/env/A", "v")}, waitingItems{}, noReferences); err != nil {
-		t.Fatal(err)
+	const plain, password = "BWSYNTH-aliased", "/machine/registries/config/reg.example.test/auth/password"
+	route := func(name, last string) string {
+		return "      - {interface: " + name + ", routes: [{network: 0.0.0.0/0, gateway: 192.0.2." + last + "}]}\n"
 	}
-	if raw := mustJSON(t, b); len(b.Warnings) != 1 || strings.Contains(raw, plain) {
-		t.Errorf("%s", mustJSON(t, b.Warnings))
+	vlan := "      - {interface: eth0, vlans: [{vlanId: *p, routes: [{network: 0.0.0.0/0, gateway: 192.0.2.1}]}]}\n"
+	first := route("*p", "1") + route("eth1", "2")
+	limit := "---\napiVersion: v1alpha1\nkind: KubeletConfig\nconfig:\n  evictionHard: {memory.available: 1Gi}\n"
+	const nameless = "two-default-gateways: Two cards have a default gateway of the same priority (IPv4). " +
+		"Only one is used. Take one away or give one another metric."
+	set := waiting("r", "machine", "set", "/machine/env/A", "v")
+	for name, c := range map[string]struct {
+		password, interfaces string
+		row                  waitingRow
+		want                 []string
+	}{
+		"an alias":  {"&p " + plain, first, set, []string{nameless}},
+		"binary":    {"&p !!binary QldTWU5USC1iaW4=", first, set, []string{nameless}},
+		"taken out": {"&p " + plain, first, waiting("r", "machine", "unset", password, ""), []string{nameless}},
+		"a VLAN id": {"&p 37", vlan + route("eth1", "2"), set, []string{nameless}},
+		"no anchor": {plain, route("eth0", "1") + route("eth1", "2"), set, []string{twoGatewaysSaid}},
+		"the limits": {"&p " + plain, first + limit, set, []string{nameless, "eviction-limits: This list of eviction limits may " +
+			"switch others off: nodefs.available, nodefs.inodesFree, imagefs.available, imagefs.inodesFree. " +
+			"Add them, or set mergeDefaultEvictionSettings to true."}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := storedShape{}.build(t, shapeBase(t, "v1.14", machine.TypeWorker))
+			m.sources["ibr"] = storedSource{document: "version: v1alpha1\nmachine:\n  type: worker\n  token: t\n" +
+				"  registries: {config: {reg.example.test: {auth: {username: u, password: " + c.password + "}}}}\n" +
+				"  network:\n    interfaces:\n" + c.interfaces}
+			b := comparisonBody{Settings: []comparisonSetting{}, Compared: new(bool)}
+			if err := b.compare(m, "v1.14", []waitingRow{c.row}, waitingItems{}, noReferences); err != nil {
+				t.Fatal(err)
+			}
+			if got := warned(b); !slices.Equal(got, c.want) {
+				t.Errorf("%q\n%s", got, mustJSON(t, b))
+			}
+		})
 	}
 }
 

@@ -163,7 +163,7 @@ func warnedBetween(t *testing.T, today, would string) []string {
 		t.Fatal(err)
 	}
 	var b comparisonBody
-	b.warn(composed(today), decided.Lift(), nil)
+	b.warn(composed(today), decided.Lift(), false)
 	return warned(b)
 }
 

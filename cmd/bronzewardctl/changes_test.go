@@ -639,9 +639,13 @@ func TestChangesShowStoredUnread(t *testing.T) {
 	a := changesAnswers(setRow)
 	a["GET "+comparePath] = answered("mch_w", `"worker"`, `"compared":false,"reason":"differs","unreadable":"stored","settings":[`+
 		would("/machine/env/UNTOUCHED", "", "stays")+","+would("/machine/kubelet/maxPods", `"chg_a"`, "120")+
-		`,{"document":"","pointer":"/machine/env/GONE","changes":["chg_a"]}]`, "chg_a:7:true")
+		`,{"document":"","pointer":"/machine/env/GONE","changes":["chg_a"]},{"document":"","pointer":"/machine/kubelet","changes":["chg_a"]}]`, "chg_a:7:true")
 	changesServer(t, 62, a, "")
 	out := ctl(t, "changes", "show", "alpha", "--machine", "w-1")
+	// A block with a setting inside it that the result holds is not said to hold nothing.
+	if n := strings.Count(out, "Nothing is written here."); n != 1 {
+		t.Errorf("said %d times:\n%s", n, out)
+	}
 	for _, w := range []string{"w-1: Not compared: ",
 		"Bronzeward cannot show what changes on this machine, because it cannot compare it with today. This is what the machine gets with the changes:",
 		"/machine/kubelet/maxPods", "120", "A change at Workers touches it.", "/machine/env/GONE", "Nothing is written here.",

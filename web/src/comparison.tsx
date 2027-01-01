@@ -4,7 +4,7 @@
 
 import { Fragment, useState } from "react";
 import { type Change, words } from "./changes.ts";
-import { acts, asked, BLOCKED_WORDS, type Compared, type ComparedSetting, type Comparison, comparisonPath, COMPARISON_REVISION, DECIDED_BY_WORDS, lineOf, listed, ONLY_WOULD_SAYS, onlyWould, others, outdated, unsure } from "./comparison.ts";
+import { acts, asked, BLOCKED_WORDS, type Compared, type ComparedSetting, type Comparison, comparisonPath, COMPARISON_REVISION, DECIDED_BY_WORDS, holdsNothing, lineOf, listed, ONLY_WOULD_SAYS, onlyWould, others, outdated, unsure } from "./comparison.ts";
 import { ReleaseSaid } from "./configuration-machine.tsx";
 import { outcomeOf, type Said, settingName, settingWords } from "./configuration-rows.ts";
 import { machineConfigurationPath, Refused, roleWords, shown, Source, Value, type View } from "./configuration.tsx";
@@ -126,7 +126,7 @@ function One({ cluster, answer: a, changes, placeOf }: { cluster: string; answer
   const unnamed = (s: ComparedSetting) => s.would?.decidedBy === "undecided"
     && !(a.blocked ?? []).some((b) => b.change !== undefined && b.settings?.some((x) => x.document === s.document && x.pointer === s.pointer));
   const rest = others(a);
-  const line = (s: ComparedSetting) => <Line key={JSON.stringify([s.document, s.pointer])} setting={s} role={role} unnamed={unnamed(s)} gone={onlyWould(a) && s.would === undefined} touches={touches} />;
+  const line = (s: ComparedSetting) => <Line key={JSON.stringify([s.document, s.pointer])} setting={s} role={role} unnamed={unnamed(s)} gone={holdsNothing(a, s)} touches={touches} />;
   return (
     <div className="machine-said">
       <p className="from">Read {when(READ_AT.get(a)!)}. <Ref to={machineConfigurationPath(cluster, a.machine.id)}>Configuration of this machine</Ref></p>

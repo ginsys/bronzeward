@@ -466,7 +466,10 @@ func (v changesView) detail(a apitypes.Comparison) error {
 			side("Today", s.Stored)
 		case s.Changed == nil && s.Would != nil:
 			side("", s.Would)
-		case gets:
+		// A block can have settings without a value of its own: it is not said to hold nothing.
+		case gets && !slices.ContainsFunc(a.Settings, func(x apitypes.ComparisonSetting) bool {
+			return x.Would != nil && x.Document == s.Document && strings.HasPrefix(x.Pointer, s.Pointer+"/")
+		}):
 			t.say("  Nothing is written here.")
 		case moves:
 			if s.Stored != nil {

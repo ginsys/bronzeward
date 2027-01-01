@@ -316,6 +316,13 @@ describe("one machine", () => {
     expect(entry("w1").querySelector(".machine-said > ul")!.textContent).toContain("env ANothing is written here.");
   });
 
+  test("a block with a setting inside it that the result holds says nothing of itself", async () => {
+    await unread([setting({ pointer: "/machine/env" }), setting({ would: is("v", typed("v")) })]);
+    const listed = entry("w1").querySelector(".machine-said > ul")!.textContent!;
+    expect(listed).toContain("A change at All machines touches it.");
+    expect(listed).not.toContain("Nothing is written here.");
+  });
+
   test("where no change touches a setting of such a result, the fold alone stands", async () => {
     await unread([untouched("FIRST")]);
     expect(entry("w1").querySelector(".machine-said > ul")).toBeNull();
