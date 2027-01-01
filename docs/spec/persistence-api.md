@@ -802,11 +802,17 @@ sentence that the write answers. It is not there where the write would refuse
 only a value itself, such as a gateway for a card without an address, or a
 loopback address: a person types other values. A rule that holds for every
 value, such as a reference for the card or a waiting change that holds the list
-of network cards, refuses whatever is typed. In rare layouts, such as two gateways of one family
+of network cards, refuses whatever is typed. It is also there where the write
+takes what was read and refuses one address more, as for a card whose address
+comes from a shared text (API revision 70; an earlier server gives no
+`unchangeable` there). In rare layouts, such as two gateways of one family
 that only a shared text gives, another row is still taken. A client shows a card
 with `unchangeable` for reading only, and names the configuration text as the way
-to change it. The server tries the write of what it read for at most 64 cards of
-a machine, and once for a new card; for the cards after those the write decides.
+to change it. For a card that both the own text and a shared text give an
+address, `unchangeable` can be absent although a write that leaves the shared
+address out is refused. The server asks this for at most 64 cards of a machine,
+with two writes for each at most, and once for a new card; for the cards after
+those the write decides.
 
 `otherCards` is what holds for a card that no text names: `dhcp`, whether Talos
 1.15 runs DHCPv4 by itself on such a physical card, and `unchangeable` where no
@@ -3229,10 +3235,27 @@ The body of the `POST`:
 | `addresses` | required: each address with its prefix length, as `192.0.2.10/24`; empty for none |
 | `gateways` | at most one default gateway for each address family; left out or empty for none |
 | `dhcp` | required: whether DHCPv4 runs on the card. Left out it would switch DHCP off without a word |
+| `was` | optional (API revision 70): what the caller read the card to have, as `addresses`, `gateways` and `dhcp`. A member missing or a value that is no address is `400 invalid-request` |
 
 A client reads what a card has now with
 [`cards=true`](#the-network-cards-of-a-machine). A form starts from the waiting
 row where there is one, and else from that.
+
+**What the caller saw.** Where no row of the card waits, `baseRevision` says
+nothing about the texts, so a publication between the read and the write would
+be dropped by the row without a message. With `was` the server compares what
+the caller saw with what the card list answers now, by value: addresses and
+gateways as sets, each by what it names and not by how it is written, and
+`dhcp`. A card that the list does not name has no address, no gateway and the
+`dhcp` of `otherCards`. Where they differ the write is `409 conflict`,
+`rule: stale-base`, with `card` and, where the list would give its values,
+`now` in the shape of `was`. It is judged after `overlaps`, `not-built` for the
+card itself, `secret-not-here` and a text that cannot be read, and before the
+typed values. Where a row of the card waits, `was` says nothing and
+`baseRevision` decides. A write without `was` is taken as before. A client asks
+`apiRevision` before it sends `was`: an earlier server refuses the member. Where
+a write has neither `was` nor a waiting row, or a publication follows a write
+that was taken, the row still states the card whole.
 
 The row states the card whole, so a write replaces what the place's own text
 said of its addresses, default gateways and DHCPv4. A card with no address and
@@ -3343,7 +3366,8 @@ says that the row does not fit.
 | `403 forbidden`, `rule: own-text` | `set`, `unset` or `leave-out` at a machine by a caller who does not pass. One fixed answer, given before anything looks at a text | "You may not read this machine's own settings, so you cannot type here." |
 | `422 validation-failed`, `rule: revision-not-current` | `attach` of a fragment or profile of the cluster's own at another revision than the head holds, a removed head included; `attach` of a profile of the cluster's own that pins a fragment of the cluster's own at another revision than that fragment's head holds, a removed head included, and the detail names the fragment | For a pin of a profile: "Save the profile with the newer version first." |
 | `422 validation-failed`, `rule: library-removed` or `library-reference`, or with no rule | `attach` of a shared revision that no adoption could take (§3.1.1): a removed name, a secret reference, another layer than its name | |
-| `409 conflict`, `rule: stale-base` | `baseRevision` is not the revision of the row that is there now: the row changed, went or appeared | "NAME changed this at TIME. Read it again." |
+| `409 conflict`, `rule: stale-base` | `baseRevision` is not the revision of the row that is there now: the row changed, went or appeared. The refusal gives the row, where there is one, as `change`, `revision`, `author` and `at` | "NAME changed this at TIME. Read it again." |
+| `409 conflict`, `rule: stale-base`, with `card` | no row of the card waits and `was` is not what the [card has now](#the-address-of-a-network-card). `card` tells this from the row above; `now` is there where the values are shown | "This card has changed. It now has: ...", and a second press writes what is typed |
 | `409 conflict`, `rule: overlaps` | at one place, a path that holds, or is held by, the path of another row, or a card and a setting of that card | "Undo CHANGE first." |
 | `409 conflict`, `rule: overlaps` | two rows of one fragment name or of one profile name, the cluster's own and the library's counted as one, at places that share a machine. Control planes and workers share none | "Undo CHANGE first." |
 | `409 conflict`, `rule: comes-with-profile` | `attach` of another version of a fragment that a profile brings to a machine of the place, judged with the waiting changes counted in: a stored profile that a waiting change replaces or detaches does not count, and one that waits to be attached does. A waiting change that the write would no longer take brings and replaces none, as in the comparison. Two profiles that bring two versions are both taken, and the comparison blocks them. The refusal gives the profile as `profile`, with `id` and `name` | "PROFILE brings it. Attach a newer PROFILE or detach it." |
@@ -5802,6 +5826,7 @@ API revisions:
 | 70 | The versions of a cluster, the first read (§3.8, [ginsys/bronzeward#1733](https://github.com/ginsys/bronzeward/issues/1733)): `GET /clusters/{id}/versions`, for any role on the cluster, and a machine gains `shouldRunVersion`, `runsVersion` and `runsAsImported`. A client of an earlier revision is unaffected. No client minimum moves |
 | 71 | The profiles that stand at a machine or a place (§3.1.2, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `GET /clusters/{id}/configuration` answers `profiles`. A client of an earlier revision is unaffected. A server of an earlier revision answers without the member. No client minimum moves |
 | 72 | The versions of a cluster, one of them (§3.8, [ginsys/bronzeward#1733](https://github.com/ginsys/bronzeward/issues/1733)): `GET /clusters/{id}/versions/{release}`, for any role on the cluster, with each machine's own text only for a person who may read it. An earlier server answers `404`. No client minimum moves |
+| 73 | What a write of a card saw (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `POST /clusters/{id}/changes` takes `was` with `card`, and refuses `409` `rule: stale-base` where no row of the card waits and the card has something else by now; an earlier server answers `400` for the member, so a client reads `apiRevision` before it sends it. The card list (§3.1.2) gives `unchangeable` also where the write refuses one address more. No client minimum moves |
 
 ### 9.2 Resources and routes
 

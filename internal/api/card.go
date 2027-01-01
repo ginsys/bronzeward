@@ -30,6 +30,56 @@ type cardText struct {
 	DHCP      bool     `json:"dhcp"`
 }
 
+// cardSeen is the member `was` of a write: what the caller read the card to have, in the words of the
+// card list.
+type cardSeen struct {
+	Addresses *[]string `json:"addresses"`
+	Gateways  textList  `json:"gateways"`
+	DHCP      *bool     `json:"dhcp"`
+}
+
+// values is the addresses and gateways of w, false where a member is missing or a value is none.
+func (w cardSeen) values() (addresses []netip.Prefix, gateways []netip.Addr, ok bool) {
+	if w.Addresses == nil || w.DHCP == nil {
+		return nil, nil, false
+	}
+	for _, s := range *w.Addresses {
+		p, err := netip.ParsePrefix(s)
+		if err != nil {
+			return nil, nil, false
+		}
+		addresses = append(addresses, p)
+	}
+	for _, s := range w.Gateways {
+		g, err := netip.ParseAddr(s)
+		if err != nil {
+			return nil, nil, false
+		}
+		gateways = append(gateways, g)
+	}
+	return addresses, gateways, true
+}
+
+// cardUnmoved refuses a write whose was is not what the stored texts give the card name (§3.7), by value
+// and as sets: a write states the card whole, so it would drop what was published since it was read. The
+// refusal gives what the card has as the card list does, and nothing of it where the list gives nothing.
+func cardUnmoved(k *cardCheck, name string, was cardSeen) error {
+	moved := refuse(http.StatusConflict, "conflict", "this card has changed since it was read; read the cards again").
+		with("rule", "stale-base").with("card", name)
+	if !k.standing() {
+		return moved
+	}
+	c, has, hidden := cardHas(k, name)
+	if hidden || ignored(k.today.config, name) {
+		return moved
+	}
+	addresses, gateways, _ := was.values() // the body's check took them
+	if *was.DHCP == has.DHCP && sameSet(addresses, c.Addresses) && sameSet(gateways, c.Gateways) {
+		return nil
+	}
+	return moved.with("now", has)
+}
+
 // textList is an array of a body: nil where the member is absent, and null is no array.
 type textList []string
 
@@ -62,6 +112,8 @@ func (in *changeInput) checkCard() error {
 	switch err := cardTooLong(addresses, in.Gateways); {
 	case err != nil:
 		return err
+	case in.Was != nil && !wasValid(*in.Was):
+		return errors.New("was has addresses and dhcp, and gateways where the card has them")
 	case in.Act != "set":
 		return nil // refused in the transaction, after the checks that come first
 	case in.Addresses == nil:
@@ -70,6 +122,11 @@ func (in *changeInput) checkCard() error {
 		return errors.New("dhcp is required")
 	}
 	return nil
+}
+
+func wasValid(w cardSeen) bool {
+	_, _, ok := w.values()
+	return ok
 }
 
 // cardTooLong is the refusal of a card over the bound of a value, nil where it fits.
@@ -296,16 +353,23 @@ func writeCard(ctx context.Context, tx *sql.Tx, q *request, in *changeInput, clu
 	if broughtOver != nil {
 		return result{}, broughtOver
 	}
-	c, err := admitCard(cardText{*in.Addresses, in.Gateways, *in.DHCP}, name, contract, own, around)
-	if err != nil {
-		return result{}, err
-	}
 	at, texts, err := storedTexts(stands)
 	if err != nil {
 		return result{}, err
 	}
+	k := &cardCheck{at: at, texts: texts}
+	// Where a row waits, its revision says what the caller saw.
+	if same == nil && in.Was != nil && len(texts) > 0 {
+		if err := cardUnmoved(k, name, *in.Was); err != nil {
+			return result{}, err
+		}
+	}
+	c, err := admitCard(cardText{*in.Addresses, in.Gateways, *in.DHCP}, name, contract, own, around)
+	if err != nil {
+		return result{}, err
+	}
 	if len(texts) > 0 {
-		if why := cardKeeps(&cardCheck{at: at, texts: texts}, c); why != "" {
+		if why := cardKeeps(k, c); why != "" {
 			return result{}, refuse(http.StatusUnprocessableEntity, "validation-failed", why).with("rule", "not-built")
 		}
 	}

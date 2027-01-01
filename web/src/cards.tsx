@@ -18,6 +18,7 @@ import { CARD_KINDS } from "./setting-list.ts";
 import { focusLost, useServerRevision } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
 import { NOT_SHOWN } from "./words.ts";
+import type { Outcome } from "./write.ts";
 
 type Card = components["schemas"]["ConfigurationCard"];
 
@@ -26,6 +27,8 @@ const WITHDRAWN = [401, 403, 404, 410];
 
 // The first server revision whose configuration read gives the cards.
 const CARDS_REVISION = 67;
+// The first server revision whose write of a card takes `was`, what the form was opened on.
+const SEEN_REVISION = 70;
 
 const HIDDEN_WAITS = "A change of this card waits whose values are not shown to you, so it cannot be changed here.";
 const UNSHOWN_NAME = "The name of this card cannot be shown here, so it cannot be changed here.";
@@ -284,8 +287,19 @@ function opening(from: Values, mine: Change | undefined, stored: Card | undefine
       v6: from.gateways.find((g) => g.includes(":")) ?? "", dhcp: from.dhcp,
     },
     base: mine && { id: mine.id, revision: mine.revision },
+    was: { addresses: from.addresses, gateways: from.gateways, dhcp: from.dhcp },
     stamp: JSON.stringify([from.addresses, from.gateways, from.dhcp, mine?.id, mine?.revision, stored?.addresses, stored?.gateways, stored?.dhcp]),
   };
+}
+
+// A write refused because the stored texts give the card something else than the write said it saw (persistence-api.md
+// §3.7): the card and what it has now. Its members tell it from the refusal for a change that waits.
+function cardNow(o: Outcome | undefined): (Values & { readonly card: string }) | undefined {
+  if (o?.kind !== "refused") return undefined;
+  const p = o.problem as { card?: unknown; now?: Partial<Values> } | null;
+  const now = p?.now;
+  if (typeof p?.card !== "string" || now?.addresses === undefined || now.dhcp === undefined) return undefined;
+  return { card: p.card, addresses: now.addresses, gateways: now.gateways ?? [], dhcp: now.dhcp };
 }
 
 const OTHER_FAMILY = {
@@ -314,8 +328,21 @@ function Form({ editing, name, from, stored, current, mine, listed, note, undoBu
   const [sent, setSent] = useState<{ lines: readonly number[]; gateways: readonly ("v4" | "v6")[] }>();
   const sending = w !== undefined && !startsNew(writes, w);
   const card = name ?? typed.name.trim();
+  const revision = useServerRevision();
+  // The server refused this card for what it has by now, and the form says that. It keeps what is typed, and the next
+  // write says that it saw those values.
+  const now = answered === undefined ? undefined : cardNow(answered.outcome);
+  const seen = now !== undefined && now.card === card ? now : undefined;
+  const [adopted, setAdopted] = useState<typeof w>();
+  const fresh = opening(from, mine, stored);
+  // The read that follows such a refusal is what the form is opened on from then. For a card that is added here the read
+  // changes nothing of the form.
+  if (seen !== undefined && adopted !== w && current && (name === undefined || fresh.stamp !== opened.stamp)) {
+    setAdopted(w);
+    setOpened({ ...fresh, was: { addresses: seen.addresses, gateways: seen.gateways, dhcp: seen.dhcp } });
+  }
   // A newer answer differs: the form says so and writes nothing until the person starts again from it.
-  const moved = !sending && opening(from, mine, stored).stamp !== opened.stamp;
+  const moved = !sending && (seen === undefined || adopted === w) && fresh.stamp !== opened.stamp;
 
   const panel = useId();
   const radios = useId();
@@ -335,7 +362,7 @@ function Form({ editing, name, from, stored, current, mine, listed, note, undoBu
     e.preventDefault();
     if (held) return;
     if (name === undefined && card === "") return setRefused({ words: "Type the card's name." });
-    if (name === undefined && listed.includes(card)) return setRefused({ words: "This card is listed above. Change it there." });
+    if (name === undefined && listed.includes(card) && seen === undefined) return setRefused({ words: "This card is listed above. Change it there." });
     const other = (["v4", "v6"] as const).find((f) => typed[f].trim() !== "" && typed[f].includes(":") !== (f === "v6"));
     if (other !== undefined) return setRefused({ field: other, words: OTHER_FAMILY[other] });
     setRefused(undefined);
@@ -347,7 +374,8 @@ function Form({ editing, name, from, stored, current, mine, listed, note, undoBu
       method: "POST", path: changesPath(cluster), resource: changesPath(cluster),
       body: {
         machine: target.machine, act: "set", card, addresses, gateways: gateways.map((f) => typed[f].trim()), dhcp: typed.dhcp,
-        ...(opened.base !== undefined && { baseRevision: opened.base.revision }),
+        ...(opened.base !== undefined ? { baseRevision: opened.base.revision }
+          : revision !== undefined && revision >= SEEN_REVISION && { was: opened.was }),
       },
       settled: (o) => {
         if (o.kind === "done" && drawn.current) close();
@@ -433,6 +461,11 @@ function Form({ editing, name, from, stored, current, mine, listed, note, undoBu
               <p><button type="button" className="outline" onClick={restart}>Start again from the new values</button></p>
             </>
           )}
+          {!moved && seen !== undefined && (
+            <Status role="alert">
+              Not changed. {shown(seen.card)} has changed since you opened the form. It now has: {has(seen, true)}. Press {name === undefined ? "Add" : "Change"} again to write what stands here.
+            </Status>
+          )}
           {refused !== undefined && refused.field === undefined && <Status role="alert">{refused.words}</Status>}
           <p className="acts">
             <button type="submit" disabled={held}>{name === undefined ? "Add" : "Change"}</button>
@@ -441,7 +474,7 @@ function Form({ editing, name, from, stored, current, mine, listed, note, undoBu
         </fieldset>
       </form>
       <div data-testid="change-answer">
-        {answered !== undefined && beside === undefined && !(moved && stale) && writeSaid(answered, { changes, ready, reading }, mine, writes, undoButton)}
+        {answered !== undefined && beside === undefined && seen === undefined && !(moved && stale) && writeSaid(answered, { changes, ready, reading }, mine, writes, undoButton)}
       </div>
     </div>
   );

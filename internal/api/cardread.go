@@ -35,8 +35,9 @@ type configurationOtherCards struct {
 	Unchangeable string `json:"unchangeable,omitempty"`
 }
 
-// cardsChecked is for how many cards of a machine a read composes the write of what it read: each costs
-// a composition, and a text can name very many cards. For the others the write decides.
+// cardsChecked is for how many cards of a machine a read asks the write: each question costs a
+// composition, two for each card at most, and a text can name very many cards. For the others the write
+// decides.
 const cardsChecked = 64
 
 // cardsOf is each card that a text of k names, and what holds for the others; nil, nil where the texts do
@@ -85,32 +86,13 @@ func cardsOf(k *cardCheck, contract string, brought []ingest.Sanitized, over *re
 	for _, name := range names {
 		today, was := cardReads(k.today.config, name), cardReads(k.was.config, name)
 		card := configurationCard{Name: name, Unchangeable: refused(name)}
-		c := places.Card{Name: name, DHCP: today.dhcp4}
-		addresses, gateways, hidden := []string{}, []string{}, false
-		for _, a := range today.addresses {
-			s := a.String()
-			switch {
-			case !a.IsValid():
-			case k.today.hides(s):
-				hidden = true
-			default: // an address that stands twice is read twice, as it stands
-				c.Addresses, addresses = append(c.Addresses, a), append(addresses, s)
-			}
-		}
+		c, has, hidden := cardValues(k, name, today)
 		var families [2]int
-		for _, g := range today.gateways {
-			s := g.String()
-			switch {
-			case !g.IsValid() || g.IsUnspecified():
-			case k.today.hides(s):
-				hidden = true
-			case !slices.Contains(c.Gateways, g):
-				c.Gateways, gateways = append(c.Gateways, g), append(gateways, s)
-				families[family(g)]++
-			}
+		for _, g := range c.Gateways {
+			families[family(g)]++
 		}
 		if !hidden && !stored.Reference(name) && !ignored(k.today.config, name) {
-			card.Addresses, card.Gateways, card.DHCP = &addresses, &gateways, &today.dhcp4
+			card.Addresses, card.Gateways, card.DHCP = &has.Addresses, &has.Gateways, &has.DHCP
 		}
 		switch {
 		case card.Unchangeable != "":
@@ -124,7 +106,11 @@ func cardsOf(k *cardCheck, contract string, brought []ingest.Sanitized, over *re
 			card.Unchangeable = cardOrdersDiffer
 		case asked < cardsChecked:
 			asked++
-			card.Unchangeable = kept(c)
+			// What was read is taken where its write leaves the own text as it is, so one address more is
+			// asked too: a person types another address, not the one that is there.
+			if card.Unchangeable = kept(c); card.Unchangeable == "" {
+				card.Unchangeable = kept(oneMore(c))
+			}
 		}
 		cards = append(cards, card)
 	}
@@ -140,6 +126,57 @@ func cardsOf(k *cardCheck, contract string, brought []ingest.Sanitized, over *re
 		other.Unchangeable = kept(places.Card{Name: name, Addresses: []netip.Prefix{netip.MustParsePrefix("192.0.2.1/24")}})
 	}
 	return cards, other
+}
+
+// cardValues is what today's composed texts give the card name, which they read as today: c for the
+// write to be asked about, and has in the words of the card list. hidden reports a value that is a secret
+// word, which neither holds.
+func cardValues(k *cardCheck, name string, today cardState) (c places.Card, has cardText, hidden bool) {
+	c = places.Card{Name: name, DHCP: today.dhcp4}
+	has = cardText{Addresses: []string{}, Gateways: []string{}, DHCP: today.dhcp4}
+	for _, a := range today.addresses {
+		s := a.String()
+		switch {
+		case !a.IsValid():
+		case k.today.hides(s):
+			hidden = true
+		default: // an address that stands twice is read twice, as it stands
+			c.Addresses, has.Addresses = append(c.Addresses, a), append(has.Addresses, s)
+		}
+	}
+	for _, g := range today.gateways {
+		s := g.String()
+		switch {
+		case !g.IsValid() || g.IsUnspecified():
+		case k.today.hides(s):
+			hidden = true
+		case !slices.Contains(c.Gateways, g):
+			c.Gateways, has.Gateways = append(c.Gateways, g), append(has.Gateways, s)
+		}
+	}
+	return c, has, hidden
+}
+
+// cardHas is cardValues for any card name: one that no text names has no address, no gateway and the
+// DHCP that otherCards gives.
+func cardHas(k *cardCheck, name string) (places.Card, cardText, bool) {
+	if !slices.Contains(cardNames(k.today, k.was), name) {
+		dhcp := k.today.config.RunDefaultDHCPOperators()
+		return places.Card{Name: name, DHCP: dhcp}, cardText{Addresses: []string{}, Gateways: []string{}, DHCP: dhcp}, false
+	}
+	return cardValues(k, name, cardReads(k.today.config, name))
+}
+
+// oneMore is c with one address more, of the documentation range.
+func oneMore(c places.Card) places.Card {
+	for i := 1; i < 255; i++ {
+		a := netip.AddrFrom4([4]byte{192, 0, 2, byte(i)})
+		if !slices.ContainsFunc(c.Addresses, func(p netip.Prefix) bool { return p.Addr() == a }) {
+			c.Addresses = append(slices.Clone(c.Addresses), netip.PrefixFrom(a, 24))
+			break
+		}
+	}
+	return c
 }
 
 func family(a netip.Addr) int {
