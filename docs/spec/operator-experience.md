@@ -576,12 +576,12 @@ $ bronzewardctl machine list --cluster cl_9fd…m3ka
 MACHINE         ENDPOINT          TALOS               DESIRED        APPLIED (SOURCE)          OBSERVED               STATE
 mch_k2p…7xqa    10.5.0.2:50000    v1.14.5, 2m0s ago   rel_fgqv…j6m   rel_fgqv…j6m (operation)  =applied, 2m0s ago     last read matched what was applied
 mch_tqhc…35uq   10.5.0.3:50000    v1.15.0, 1m0s ago   rel_fgqv…j6m   rel_p4nx…8wd (adoption)   =applied, 1m0s ago     release not applied yet
-mch_w4ze…n3fa   10.5.0.4:50000    not read            rel_fgqv…j6m   rel_fgqv…j6m (operation)  differs from applied, 5m0s ago  changed on the machine, frozen
+mch_w4ze…n3fa   10.5.0.4:50000    v1.14.5, 5m0s ago   rel_fgqv…j6m   rel_fgqv…j6m (operation)  differs from applied, 5m0s ago  changed on the machine, frozen
 Health is not checked in this installation.
 ```
 
-`TALOS` is the version the machine ran when a read last got it (`runningTalos`, API revision 72,
-ginsys/bronzeward#1212), with that read's age; "not read" where none has, and `-` from an older server. A
+`TALOS` is the version the latest-begun read that got one recorded (`runningTalos`, API revision 72,
+ginsys/bronzeward#1212), with that record's age; "not read" where none has, and `-` from an older server. A
 machine's view says the same in words, and a cluster's view says which version its configuration is written
 for and how many of its machines run which minor version. A version other than that one is shown as a fact,
 with no warning, and no view reads a machine for it.

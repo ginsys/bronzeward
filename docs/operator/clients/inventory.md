@@ -37,7 +37,7 @@ the output, read from the source. This page does not claim that a run printed th
 ```text
 MACHINE        ENDPOINT         TALOS             DESIRED       APPLIED (SOURCE)          OBSERVED           STATE
 mch_k2p…7xqa   10.55.0.2:50000  v1.14.5, 2m0s ago  rel_fgqv…j6m  rel_fgqv…j6m (operation)  =applied, 2m0s ago  last read matched what was applied
-mch_w4ze…n3fa  10.55.0.3:50000  not read           rel_fgqv…j6m  rel_fgqv…j6m (operation)  differs from applied, 5m0s ago  changed on the machine, frozen
+mch_w4ze…n3fa  10.55.0.3:50000  v1.14.5, 5m0s ago  rel_fgqv…j6m  rel_fgqv…j6m (operation)  differs from applied, 5m0s ago  changed on the machine, frozen
 ```
 
 The command line prints the age as a duration with seconds, such as `2m0s ago`, and prints `-` in
@@ -65,7 +65,7 @@ the State column when no state applies. The web page words a machine's state as 
 
 | Column | It says | It does not establish |
 |---|---|---|
-| Talos | the Talos version the machine's endpoint answered when a read last got it, and how long ago; "not read" where none did | that the machine runs it now |
+| Talos | the Talos version the machine's endpoint answered to the latest-begun read that got one, and how long ago that was recorded; "not read" where none did | that the machine runs it now |
 | Desired | the release the installation wants this machine to run | that anything was sent to the machine |
 | Applied (source) | the release the installation recorded as applied, and how it got there (an operation, or an adoption) | that the machine still runs it |
 | Observed | how the last configuration read compares: "= applied", "= desired" or "differs from the release applied", and how long ago | that the machine is healthy. It compares configuration only. |
@@ -88,16 +88,18 @@ says that the machine was read just now.
 
 ## The Talos version a machine runs
 
-A read of a machine asks for its Talos version. Bronzeward shows the one from the newest read that
-recorded a version, with that read's time: a later read that got none leaves both as they were.
+A read of a machine asks for its Talos version. Bronzeward shows the one from the read that began
+latest and got a version, with the time that read was recorded: a later read that got none leaves
+both as they were.
 
 - `machine show`, and the machine's web page, say "Runs Talos v1.14.5, read at <date and time>.",
   or "No read of its Talos version recorded."
 - `machine list`, and the **Machines** web page, have the Talos column.
 - `cluster show`, and the cluster's web page, say for example "Configuration written for Talos v1.14.
   Machines run v1.15 (1) and v1.14 (4).". Where some machines have a recorded version and two have
-  none, "Not read: 2." follows. Where none has, the second sentence is "No Talos version read from
-  its machines yet."
+  none, "Not read: 2." follows. Where the cluster has machines and none has a recorded version, the
+  second sentence is "No Talos version read from its machines yet." A cluster with no machine has
+  the first sentence alone.
 
 These commands and pages start no read of a machine. A machine is read when Bronzeward adopts,
 applies or publishes for it, and on its checks for drift, so the time beside a version can be old. A

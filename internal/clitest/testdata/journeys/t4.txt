@@ -34,6 +34,7 @@ Endpoint  10.55.0.3:50000                 platform container
 Hardware  node ID none                    SMBIOS UUID 0b5a6c1e-2f3d-4e5f-8a9b-0c1d2e3f4a5b
 Scope     normal
 Versions  should run none, runs not known
+No read of its Talos version recorded.
 No configuration read recorded.
 Not applied or adopted by Bronzeward.
 No release selected.
