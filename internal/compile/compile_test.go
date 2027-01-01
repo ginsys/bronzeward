@@ -9,11 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"testing/cryptotest"
 	"time"
 
+	"github.com/siderolabs/crypto/x509"
 	coreconfig "github.com/siderolabs/talos/pkg/machinery/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/config"
 	"github.com/siderolabs/talos/pkg/machinery/config/configpatcher"
@@ -42,6 +44,22 @@ func shows(rendered, s string) bool {
 		strings.Contains(rendered, strings.Trim(fmt.Sprint([]byte(s)), "[]"))
 }
 
+// serviceAccountKey is the RSA 4096 key of every generatedConfig, made once for the test process.
+// Talos makes one for each secrets bundle of testContract, which was 89% of the processor time of
+// this package's tests (ginsys/bronzeward#1843).
+var serviceAccountKey []byte
+
+// seededServiceAccountKey makes that key from a fixed seed, as PEM.
+func seededServiceAccountKey(t *testing.T) []byte {
+	t.Helper()
+	cryptotest.SetGlobalRandom(t, 1)
+	k, err := x509.NewRSAKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k.KeyPEM
+}
+
 // generatedConfig is the machinery's own controlplane configuration for a fresh cluster. Its
 // material is the same on every call and every run: the ingest guard scans every scalar for the
 // short stand-ins these tests plant, so a random id, key or certificate that held one would fail a
@@ -49,15 +67,22 @@ func shows(rendered, s string) bool {
 // Tests that call this must not run in parallel (SetGlobalRandom is process-wide).
 func generatedConfig(t *testing.T) coreconfig.Provider {
 	t.Helper()
+	// Before the seed below, so that the first call and every later one read the same random bytes.
+	if serviceAccountKey == nil {
+		serviceAccountKey = seededServiceAccountKey(t)
+	}
 	cryptotest.SetGlobalRandom(t, 1)
 	vc, err := coreconfig.ParseContractFromVersion(testContract)
 	if err != nil {
 		t.Fatal(err)
 	}
-	bundle, err := secrets.NewBundle(secrets.NewFixedClock(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)), vc)
+	// An ECDSA service account key costs little, and the shared RSA one replaces it.
+	bundle, err := secrets.NewBundle(secrets.NewFixedClock(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)), vc,
+		secrets.WithECDSAServiceAccountKey())
 	if err != nil {
 		t.Fatal(err)
 	}
+	bundle.Certs.K8sServiceAccount = &x509.PEMEncodedKey{Key: slices.Clone(serviceAccountKey)}
 	in, err := generate.NewInput("compile-test", "https://192.0.2.20:6443", "1.37.1",
 		generate.WithInstallDisk("/dev/sda"), generate.WithSecretsBundle(bundle), generate.WithVersionContract(vc))
 	if err != nil {
