@@ -62,7 +62,7 @@ function Section({ editing, have, everyone, all }: { editing: Editing; have: rea
           <span className="what"><b>{shown(s.name)}</b> · version {s.number} · {ownerWords(s.cluster)}{on < page.length && ` · on ${on} of ${page.length} machines`}</span>
           {opened?.at !== s.id && author && head !== undefined && (to !== undefined || takes) && (
             <span className="acts">
-              {to !== undefined && <button type="button" className="outline" aria-label={`Attach ${label}, version ${to.number}`} disabled={still} onClick={() => open(s.id, "attach", head, to)}>Attach</button>}
+              {to !== undefined && <button type="button" className="outline" aria-label={`Attach ${label}, version ${to.number}`} disabled={still} onClick={() => open(s.id, "attach", head, to)}>{to.number === s.number ? "Attach" : `Attach version ${to.number}`}</button>}
               {takes && <button type="button" className="outline" aria-label={`Detach ${label}`} disabled={still} onClick={() => open(s.id, "detach", head)}>Detach</button>}
             </span>
           )}

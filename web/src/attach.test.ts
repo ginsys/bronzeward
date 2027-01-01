@@ -244,6 +244,18 @@ const fromProfile = (brought: typeof machines, direct: typeof machines) => ({
 });
 
 describe("what a profile brings", () => {
+  test("has no place to stand at where only profiles bring it", async () => {
+    serve([], fromProfile(machines, []));
+    await mount();
+    expect(lineOf("time").querySelector(".what")!.textContent).toBe("time · version 3 · library");
+  });
+
+  test("keeps its place where a machine outside the page has it by itself", async () => {
+    serve([], fromProfile([BIRCH, CEDAR], [ALDER]));
+    await mount();
+    expect(lineOf("time").querySelector(".what")!.textContent).toBe("time · version 3 · library · stands at All machines");
+  });
+
   test("is said only of the page's own machines", async () => {
     serve([], fromProfile([ALDER], [BIRCH, CEDAR]));
     await mount();
@@ -570,7 +582,7 @@ describe("the profiles that stand", () => {
     expect(profileLine("base").querySelector(".what")!.textContent).toBe("base · version 2 · library · on 3 of 5 machines");
     expect(profileLine("base").textContent).toContain("Brings ntp version 1 (library), web version 3 (this cluster's).");
     expect(profileLine("base").textContent).toContain("Newer: version 3");
-    expect(buttons(profileLine("base"))).toEqual(["Attach", "Detach"]);
+    expect(buttons(profileLine("base"))).toEqual(["Attach version 3", "Detach"]);
   });
 
   test("none says so and still offers one", async () => {
@@ -596,7 +608,7 @@ describe("the profiles that stand", () => {
 describe("a press on a profile", () => {
   test("Attach of the newer version says what changes first, then the rule", async () => {
     await open("place=worker");
-    await press(button("Attach", profileLine("base")));
+    await press(button("Attach version 3", profileLine("base")));
     expect(pressed()).toContain("Profile base version 3 (library) comes to every worker. Against version 2: logs comes, ntp goes, web changes to version 4. Every other version of base goes from these machines, wherever it stands now. Version 2 stays on 1 control plane. It waits; no machine gets it yet.");
     answers = [made({})];
     await confirm("Attach");
@@ -625,13 +637,14 @@ describe("a press on a profile", () => {
 
   test("Attach on a place of the version that some of its machines lack", async () => {
     await open("place=worker", [], [stands([BIRCH], { revision: "prv_3", number: 3 })]);
+    expect(buttons(profileLine("base"))).toEqual(["Attach", "Detach"]);
     await press(button("Attach", profileLine("base")));
     expect(pressed()).toContain("Profile base version 3 (library) comes to every worker, with the fragments ntp and web. It waits; no machine gets it yet.");
   });
 
   test("on one machine one is found by name, attached and detached", async () => {
     await open("machine=mch_2");
-    await press(button("Attach", profileLine("base")));
+    await press(button("Attach version 3", profileLine("base")));
     await until(() => pressed()!.includes("It waits"), box);
     expect(pressed()).toContain("Profile base version 3 (library) comes to birch. Against version 2: logs comes, ntp goes, web changes to version 4. Every other version of base goes from it, wherever it stands now. Only birch changes. It waits; no machine gets it yet.");
     await press(button("Cancel", profiles()));
@@ -651,7 +664,7 @@ describe("a press on a profile", () => {
   test("offers no Attach and says why where what a version brings cannot be read", async () => {
     await open("place=worker");
     delete served["/fragment-revisions/frv_w4"];
-    await press(button("Attach", profileLine("base")));
+    await press(button("Attach version 3", profileLine("base")));
     expect(pressed()).not.toContain("It waits");
     expect(profiles().textContent).toContain("What this version brings could not be read.");
     expect(button("Attach", profiles().querySelector(".press")!)!.disabled).toBe(true);
@@ -684,7 +697,7 @@ describe("a profile that waits", () => {
     await press(button("Undo", waits));
     expect(sent).toEqual([{ method: "DELETE", path: `${LIST}/chg_p?baseRevision=7`, body: undefined }]);
     await until(() => text().includes("Undone:"), box);
-    expect(buttons(profileLine("base"))).toEqual(["Attach", "Detach"]);
+    expect(buttons(profileLine("base"))).toEqual(["Attach version 3", "Detach"]);
   });
 
   test("that changed in between is read again before it is replaced", async () => {
@@ -720,8 +733,8 @@ describe("a refusal of a press on a profile", () => {
     ["library-reference", "a shared revision with a secret reference cannot be adopted"],
   ])("by the rule %s is said in the server's words", async (rule, detail) => {
     await open("place=worker");
-    await press(button("Attach", profileLine("base")));
-    answers = [json(422, { type: "urn:bronzeward:problem:validation-failed", title: "validation-failed", status: 422, rule, detail }, "application/problem+json")];
+    await press(button("Attach version 3", profileLine("base")));
+    answers = [json(422,{ type: "urn:bronzeward:problem:validation-failed", title: "validation-failed", status: 422, rule, detail }, "application/problem+json")];
     await confirm("Attach");
     expect(pressed()).toContain(detail);
   });
