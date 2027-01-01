@@ -96,7 +96,8 @@ describe("the cluster page", () => {
   test.each([
     ["one version", [machine(1, ran("v1.14.5")), machine(2, ran("v1.14.2"))], `${W} Machines run v1.14 (2).`, "Machines run v1.14 (2)."],
     ["three versions, newest first by number", [machine(1, ran("v1.9.6")), machine(2, ran("v1.14.5")), machine(3, ran("v1.15.0-rc.1"))], `${W} Machines run v1.15 (1), v1.14 (1) and v1.9 (1).`, "Machines run v1.15 (1), v1.14 (1) and v1.9 (1)."],
-    ["some not read", [machine(1, ran("v1.14.5")), machine(2, null)], `${W} Machines run v1.14 (1). Not read: 1.`, "Machines run v1.14 (1)."],
+    ["a minor written with a zero", [machine(1, ran("v1.09.1")), machine(2, ran("v1.9.2"))], `${W} Machines run v1.9 (2).`, "Machines run v1.9 (2)."],
+    ["some not read", [machine(1, ran("v1.14.5")),machine(2, null)], `${W} Machines run v1.14 (1). Not read: 1.`, "Machines run v1.14 (1)."],
     ["none read", [machine(1, null)], `${W} No Talos version read from its machines yet.`, undefined],
     ["no machines", [], W, undefined],
     ["a server that does not serve it", [machine(1), machine(2)], W, undefined],

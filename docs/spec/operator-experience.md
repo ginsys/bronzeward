@@ -573,10 +573,10 @@ expiry time, labelled as the client's reading and never as the server's reason.
 
 ```text
 $ bronzewardctl machine list --cluster cl_9fd…m3ka
-MACHINE         ENDPOINT          TALOS             DESIRED        APPLIED (SOURCE)          OBSERVED             STATE
-mch_k2p…7xqa    10.5.0.2:50000    v1.14.5, 2m ago   rel_fgqv…j6m   rel_fgqv…j6m (operation)  =applied, 2m ago     last read matched what was applied
-mch_tqhc…35uq   10.5.0.3:50000    v1.15.0, 1m ago   rel_fgqv…j6m   rel_p4nx…8wd (adoption)   =applied, 1m ago     release not applied yet
-mch_w4ze…n3fa   10.5.0.4:50000    not read          rel_fgqv…j6m   rel_fgqv…j6m (operation)  differs from applied, 5m ago  changed on the machine, frozen
+MACHINE         ENDPOINT          TALOS               DESIRED        APPLIED (SOURCE)          OBSERVED               STATE
+mch_k2p…7xqa    10.5.0.2:50000    v1.14.5, 2m0s ago   rel_fgqv…j6m   rel_fgqv…j6m (operation)  =applied, 2m0s ago     last read matched what was applied
+mch_tqhc…35uq   10.5.0.3:50000    v1.15.0, 1m0s ago   rel_fgqv…j6m   rel_p4nx…8wd (adoption)   =applied, 1m0s ago     release not applied yet
+mch_w4ze…n3fa   10.5.0.4:50000    not read            rel_fgqv…j6m   rel_fgqv…j6m (operation)  differs from applied, 5m0s ago  changed on the machine, frozen
 Health is not checked in this installation.
 ```
 

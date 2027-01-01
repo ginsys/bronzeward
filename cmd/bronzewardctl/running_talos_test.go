@@ -67,6 +67,7 @@ func TestClusterShowRunningTalos(t *testing.T) {
 		{"two", []string{ran("mch_a", "v1.14.7"), ran("mch_b", "v1.15.0"), ran("mch_c", "v1.14.7")}, written + " Machines run v1.15 (1) and v1.14 (2)."},
 		{"three, newest first by number", []string{ran("mch_a", "v1.9.0"), ran("mch_b", "v1.15.0-rc.1"), ran("mch_c", "v1.14.7")},
 			written + " Machines run v1.15 (1), v1.14 (1) and v1.9 (1)."},
+		{"a minor written with a zero", []string{ran("mch_a", "v1.09.1"), ran("mch_b", "v1.9.2")}, written + " Machines run v1.9 (2)."},
 		{"some not read", []string{ran("mch_a", "v1.14.7"), listedMachine("mch_b", `,"runningTalos":null`)}, written + " Machines run v1.14 (1). Not read: 1."},
 		{"none read", []string{listedMachine("mch_a", `,"runningTalos":null`)}, written + " No Talos version read from its machines yet."},
 		{"no machines", nil, written},
@@ -103,5 +104,36 @@ func TestClusterShowReads(t *testing.T) {
 	code, out, errOut = runDrift(t, "cluster", "show", clusterA)
 	if code == 0 || out != "" || !strings.Contains(errOut, "epoch") {
 		t.Errorf("moved epoch: exit %d, out %q, stderr %q; want nothing shown", code, out, errOut)
+	}
+	// A failed read is reported as itself, not as the move that came with it.
+	answers["GET /api/v1/machines"] = `{"items":[` + listedMachine("mch_a", `,"runningTalos":{"version":"v1.14.7","at":"no time"}`) + `]}`
+	recoveryServer(t, answers, "")
+	code, out, errOut = runDrift(t, "cluster", "show", clusterA)
+	if code == 0 || out != "" || strings.Contains(errOut, "epoch") {
+		t.Errorf("moved epoch and a bad answer: exit %d, out %q, stderr %q; want the answer's own error", code, out, errOut)
+	}
+}
+
+// The epoch the cluster answer came with is what the machines are compared with: the GET /server that a new
+// epoch calls for can move it again before the machines are read (client contracts §4).
+func TestClusterShowEpochMovesAfterTheCluster(t *testing.T) {
+	for _, c := range []struct {
+		name, refreshed string
+		shown           bool
+	}{
+		{"the cluster and the machines share the new epoch", "", true},
+		{"the refresh shows a third epoch", "ep_BWSYNTH-3", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			answers := clusterAnswers()
+			answers["GET /api/v1/machines"] = `{"items":[` + ran("mch_a", "v1.14.7") + `]}`
+			setServerFacts(t, 44, map[string]string{"/api/v1/clusters/" + clusterA: "ep_BWSYNTH-2"})
+			recoveryRefreshEpoch = c.refreshed
+			recoveryServer(t, answers, "")
+			code, out, errOut := runDrift(t, "cluster", "show", clusterA)
+			if (code == 0) != c.shown || (out != "") != c.shown || !c.shown && !strings.Contains(errOut, "epoch") {
+				t.Errorf("exit %d, out %q, stderr %q; want shown %v", code, out, errOut, c.shown)
+			}
+		})
 	}
 }

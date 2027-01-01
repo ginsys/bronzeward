@@ -127,7 +127,9 @@ export function talosLine(contract: string, machines: readonly S["MachineBody"][
     if (r === undefined) return { written };
     if (r === null) unread++;
     else {
-      const minor = /^v\d+\.\d+/.exec(r.version)?.[0] ?? safeWord(r.version);
+      // By the numbers, as the command line counts them: "v1.09" and "v1.9" are one minor version.
+      const m = /^v(\d+)\.(\d+)/.exec(r.version);
+      const minor = m === null ? safeWord(r.version) : `v${Number(m[1])}.${Number(m[2])}`;
       count.set(minor, (count.get(minor) ?? 0) + 1);
     }
   }

@@ -42,7 +42,8 @@ The steps are numbered. Each one names what you do and what you should see.
    earlier role names: the buttons that read "Needs author" in it now read "Needs warden". It also
    shows the earlier navigation groups and the Machines page as the first page: the groups now read
    Work, Configuration and Records (step 5), and the first page is Clusters. Its table has no Talos
-   column: the page now shows, for each machine, the Talos version it ran when last read.
+   column: the page now shows, for each machine, the Talos version it answered the last time a read
+   got one.
 
 5. **Look around.** The left navigation has three groups. Work holds Clusters, Machines, Drafts
    and releases, Plans and Approve plans. Configuration holds Library. Records holds Operations,
