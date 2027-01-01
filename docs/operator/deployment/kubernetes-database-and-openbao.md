@@ -665,7 +665,7 @@ a patch of the live object.
 
    Take `imageName` and `storage` from `lost-cluster.yaml`: the volume must hold what the lost one held. Take
    `instances`, and whatever else you added to its `spec`, from there too. The run saved the image name only,
-   and had one instance, 10 GiB and no storage class.
+   and had one instance and 10 GiB, and set no storage class: its claim got `local-path`.
 
    `database` and `owner` make the operator's new `bronzeward-db-app` Secret fit the restored database. The two
    `serverName` values are places in the store: `<old name>` of step 3, and a `<new name>` that nothing ever
