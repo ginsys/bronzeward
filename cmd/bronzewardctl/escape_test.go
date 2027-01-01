@@ -111,7 +111,7 @@ const notShown = "AccessVersionBody.Created AccessVersionBody.NotAfter AccessVer
 var markersShown = map[string][3]int{
 	"status": {5, 7, 4}, "version": {1, 1, 1}, "whoami": {5, 5, 5}, "context list": {3, 3, 3},
 	"cluster list": {6, 6, 6}, "cluster show cl_caaaaaaaaaaaaaaaaaaaaaaaaa": {5, 5, 5},
-	"machine list": {8, 8, 8}, "machine show mch_1": {13, 13, 13}, "machine timeline mch_1": {3, 3, 3}, "machine observations mch_1": {6, 6, 6},
+	"machine list": {9, 9, 9}, "machine show mch_1": {14, 14, 14}, "machine timeline mch_1": {3, 3, 3}, "machine observations mch_1": {6, 6, 6},
 	"fragment show frg_1": {6, 6, 6}, "fragment show frv_1": {8, 8, 8}, "fragment history frg_1": {5, 5, 5},
 	"profile show prf_1": {5, 5, 5}, "profile show prv_1": {5, 5, 5}, "profile history prf_1": {5, 5, 5},
 	"assignment show a1": {4, 4, 4}, "assignment show asr_1": {6, 6, 6}, "assignment history a1": {6, 6, 6},

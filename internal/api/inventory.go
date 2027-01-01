@@ -285,6 +285,12 @@ type observedBody struct {
 	Release     *string   `json:"release"`
 }
 
+// runningTalos is the Talos version a machine answered, and when (API revision 72).
+type runningTalos struct {
+	Version string    `json:"version"`
+	At      time.Time `json:"at"`
+}
+
 // machineBody is §9.3's machine resource; openDrift is the machine's open drift record, or null.
 // PendingConvergence states whether the Desired artifact differs from the Applied one; it names
 // no digest (choice §17.38). FormOnly states that the Desired release's compiled configuration is
@@ -310,13 +316,15 @@ type machineBody struct {
 	ContentEqual       bool     `json:"contentEqual"`
 	// The version numbers of §3.8: the Desired release's; what the machine runs, null where nothing
 	// is Applied or where it runs what it was imported with, which RunsAsImported says.
-	ShouldRunVersion *int           `json:"shouldRunVersion"`
-	RunsVersion      *int           `json:"runsVersion"`
-	RunsAsImported   bool           `json:"runsAsImported"`
-	Observed         *observedBody  `json:"observed"`
-	Frozen           bool           `json:"frozen"`
-	ScopeState       string         `json:"scopeState"`
-	OpenDrift        *openDriftBody `json:"openDrift"`
+	ShouldRunVersion *int `json:"shouldRunVersion"`
+	RunsVersion      *int `json:"runsVersion"`
+	RunsAsImported   bool `json:"runsAsImported"`
+	// RunningTalos is the version the machine ran when a read last got it; null when none did.
+	RunningTalos *runningTalos  `json:"runningTalos"`
+	Observed     *observedBody  `json:"observed"`
+	Frozen       bool           `json:"frozen"`
+	ScopeState   string         `json:"scopeState"`
+	OpenDrift    *openDriftBody `json:"openDrift"`
 }
 
 // inventoryMachine records a machine with its MachineState. The unique indexes on the SMBIOS UUID and

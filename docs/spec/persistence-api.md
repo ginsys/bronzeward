@@ -6587,6 +6587,17 @@ choice §10.35), or null: `{"revision", "observation", "lastObservation",
 that opened it, the latest one recorded on it and the operation that latest
 observation may be a late landing of, or null. Its digests are not served.
 
+A machine's `runningTalos` (API revision 72) is `{"version", "at"}`: the Talos
+version the machine answered and the time of that observation, or null where no
+observation has read a version. The observation is the one of the highest basis
+(execution-recovery.md §4.1) that read the version, whatever its purpose, so a
+newer read that failed does not hide it, and it need not be the one that
+`observed` names. It is what the machine's endpoint answered: the observation's
+identity is not compared with the machine's here, so a read that another node
+answered at that endpoint counts too. The read gives no judgement on the version
+and starts no read of the machine. A server of an earlier revision leaves the
+member out, which is not null.
+
 **A machine's position** (API revision 6, served since
 [ginsys/bronzeward#879](https://github.com/ginsys/bronzeward/issues/879);
 before it a client read the separate lists, which can disagree, operator

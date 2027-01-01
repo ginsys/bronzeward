@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -188,12 +189,33 @@ func (e *env) clusterCmd(args []string) error {
 		if err != nil {
 			return err
 		}
+		// cluster show's table says which versions the machines run: a second read, of all of them.
+		running := ""
+		if len(pos) == 1 && e.output != "json" && e.output != "yaml" {
+			moves := c.EpochMoves()
+			machines, err := c.List("/machines?" + url.Values{"cluster": {pos[0]}, "limit": {"500"}}.Encode())
+			if err != nil {
+				return err
+			}
+			if c.EpochMoves() != moves {
+				return fmt.Errorf("the epoch moved while the cluster was read; nothing is shown. Read it again with: %s",
+					c.Context.Command("cluster show "+client.ShellWord(pos[0])))
+			}
+			ms, err := decode[apitypes.MachineBody](c, machines...)
+			if err != nil {
+				return err
+			}
+			running = talosLine(cs[0].Contract, machines, ms)
+		}
 		return e.emit(raw, func(w *tabwriter.Writer) {
 			fmt.Fprintln(w, "CLUSTER\tNAME\tENDPOINT\tCONTRACT\tTALOS CLUSTER ID")
 			for _, x := range cs {
 				tf(w, "%s\t%s\t%s\t%s\t%s\n", x.Id, x.Name, x.Endpoint, x.Contract, x.TalosClusterId)
 			}
 			more(w, next)
+			if running != "" {
+				fmt.Fprintln(w, running)
+			}
 		})
 	})
 }
@@ -246,13 +268,13 @@ func (e *env) machineCmd(args []string) error {
 			return err
 		}
 		return e.emit(raw, func(w *tabwriter.Writer) {
-			fmt.Fprintln(w, "MACHINE\tENDPOINT\tDESIRED\tAPPLIED (SOURCE)\tOBSERVED\tSTATE")
-			for _, m := range ms {
+			fmt.Fprintln(w, "MACHINE\tENDPOINT\tTALOS\tDESIRED\tAPPLIED (SOURCE)\tOBSERVED\tSTATE")
+			for i, m := range ms {
 				applied := "none"
 				if m.Applied != nil {
 					applied = m.Applied.Release + " (" + m.Applied.Source + ")"
 				}
-				tf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", machineLabel(m.Id, m.Name), m.TalosEndpoint, deref(m.Desired), applied, observedCell(m), stateCell(m))
+				tf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", machineLabel(m.Id, m.Name), m.TalosEndpoint, talosCell(items[i], m.RunningTalos), deref(m.Desired), applied, observedCell(m), stateCell(m))
 			}
 			more(w, next)
 			fmt.Fprintln(w, "Health is not checked in this installation.")
@@ -281,6 +303,62 @@ func machineLabel(id string, name *string) string {
 }
 
 func ago(t time.Time) string { return time.Since(t).Round(time.Second).String() + " ago" }
+
+// servesRunningTalos says whether a machine answer holds runningTalos, null included. A server below
+// API revision 72 leaves it out, and then nothing is said about the version.
+func servesRunningTalos(machine []byte) bool {
+	var held map[string]json.RawMessage
+	return json.Unmarshal(machine, &held) == nil && held["runningTalos"] != nil
+}
+
+func talosCell(machine []byte, r *apitypes.RunningTalos) string {
+	switch {
+	case r != nil:
+		return r.Version + ", " + ago(r.At)
+	case servesRunningTalos(machine):
+		return "not read"
+	}
+	return "-"
+}
+
+// talosLine is a cluster's line of Talos versions: which one its configuration is written for, and how
+// many of its machines run which minor version, newest first. answers are ms as the server sent them.
+func talosLine(contract string, answers []json.RawMessage, ms []apitypes.MachineBody) string {
+	line := sf("Configuration written for %s.", contract)
+	type minor struct{ major, minor int }
+	count, unread := map[minor]int{}, 0
+	for i, m := range ms {
+		switch r := m.RunningTalos; {
+		case r != nil:
+			var v minor
+			_, _ = fmt.Sscanf(r.Version, "v%d.%d", &v.major, &v.minor) // the server records no other form
+			count[v]++
+		case servesRunningTalos(answers[i]):
+			unread++
+		default:
+			return line
+		}
+	}
+	if len(count) == 0 {
+		if unread > 0 {
+			line += " No Talos version read from its machines yet."
+		}
+		return line
+	}
+	var run []string
+	for _, v := range slices.SortedFunc(maps.Keys(count), func(a, b minor) int { return cmp.Or(b.major-a.major, b.minor-a.minor) }) {
+		run = append(run, sf("v%d.%d (%d)", v.major, v.minor, count[v]))
+	}
+	all := run[len(run)-1]
+	if len(run) > 1 {
+		all = strings.Join(run[:len(run)-1], ", ") + " and " + all
+	}
+	line += " Machines run " + all + "."
+	if unread > 0 {
+		line += sf(" Not read: %d.", unread)
+	}
+	return line
+}
 
 // observedCell compares the last configuration read with Applied and Desired, as the machine
 // read attributes it (operator-experience.md §2.4); it is not a health result.
@@ -383,6 +461,11 @@ func (e *env) machineShow(c *client.Client, id string) error {
 		if json.Unmarshal(r.Body, &held) == nil && held.RunsAsImported != nil {
 			should, runs := versionLines(m)
 			tf(w, "Versions\tshould run %s, runs %s\n", should, runs)
+		}
+		if t := m.RunningTalos; t != nil {
+			fmt.Fprintln(w, sf("Runs Talos %s, read at %s.", t.Version, t.At.Format("2006-01-02 15:04:05 MST")))
+		} else if servesRunningTalos(r.Body) {
+			fmt.Fprintln(w, "No read of its Talos version recorded.")
 		}
 		for _, s := range sentences(m, obs) {
 			fmt.Fprintln(w, s)
