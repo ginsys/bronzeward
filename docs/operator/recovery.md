@@ -233,7 +233,9 @@ closed.
 ### 1. Stop every instance, then restore
 
 Stop every `serve` process and note the time. Restore what was lost from matched backups: PostgreSQL,
-OpenBao, the credential store, or several of them.
+OpenBao, the credential store, or several of them. For the database and OpenBao that the Kubernetes deployment
+includes, [restoring both included parts](deployment/kubernetes-database-and-openbao.md#restoring-both-included-parts)
+gives every step.
 On the fixture, with backups taken earlier by `inject db-snapshot <name>` and
 `inject bao-snapshot <name>`:
 

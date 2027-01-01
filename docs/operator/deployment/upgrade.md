@@ -344,7 +344,9 @@ between builds made before the first published release, restore the backup of st
 1. Stop every instance.
 2. Restore the database from step 1, and OpenBao or the credential store only from the same matched
    set, as
-   [Recovery: restoring from a backup](../recovery.md#restoring-from-a-backup) describes.
+   [Recovery: restoring from a backup](../recovery.md#restoring-from-a-backup) describes. For an included
+   database with a backup in a store, and the included OpenBao, see
+   [restoring both included parts](kubernetes-database-and-openbao.md#restoring-both-included-parts).
 3. Start one instance of the older binary with `serve -recovery-start`, and follow that page to the
    end. A restore always enters recovery mode. Everything after the backup is lost, and each
    machine is accounted before normal service resumes.
