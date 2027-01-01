@@ -423,7 +423,7 @@ type waitingItems struct {
 	heads    map[string]itemHead
 	attach   map[string][]placedText // by change, the texts that its row attaches, in composition order
 	composed []string                // the stored revisions, in the order that the sources which stay compose
-	brings   map[string]string       // by stored revision, the profile that still brings it
+	brings   map[string]string       // by stored revision, the profile that brings the stored text with the rows
 	gone     map[string]bool         // the stored revisions that no source keeps
 	refused  []*waitingRow           // rows that the write would no longer take
 	overSize bool                    // an attached text is over a bound, and cannot be read
@@ -537,17 +537,14 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 	if m.importBase != "" {
 		view, sel := m.after(taking, w.heads, pins, sources)
 		w.composed = slices.DeleteFunc(sel.compose(view, m.assignment), func(frv string) bool { return frv == "" })
-		w.brings = map[string]string{}
-		sel.walk(view, m.assignment, func(frv, profile, _ string) {
-			if w.brings[frv] == "" {
-				w.brings[frv] = profile
-			}
-		})
-		// A stored text stays at its place where a route that no row cuts holds its revision.
+		// A stored text stays at its place where a route that no row cuts holds its revision, and names
+		// the profile of such a route. What a row attaches stands at the row's place, with its own.
 		stays := map[string]bool{}
+		w.brings = map[string]string{}
 		m.sel.walk(m.view, m.assignment, func(frv, profile, selected string) {
 			if !slices.ContainsFunc(taking, func(row *waitingRow) bool { return cuts(row, frv, profile, selected) }) {
 				stays[frv] = true
+				w.brings[frv] = cmp.Or(w.brings[frv], profile)
 			}
 		})
 		for _, frv := range m.fragments {
@@ -729,6 +726,7 @@ func (w waitingItems) apply(stored []placedText) (texts []placedText, kept, adde
 		if w.gone[t.revision] {
 			gone = append(gone, t)
 		} else {
+			t.profile = w.brings[t.revision]
 			stays[t.revision] = t
 		}
 	}
@@ -763,11 +761,6 @@ func (w waitingItems) apply(stored []placedText) (texts []placedText, kept, adde
 	for _, t := range rest {
 		added[len(texts)] = true
 		texts = append(texts, t)
-	}
-	for i, t := range texts {
-		if slices.Contains(w.composed, t.revision) {
-			texts[i].profile = w.brings[t.revision]
-		}
 	}
 	for _, row := range w.rows {
 		row.in = nil
