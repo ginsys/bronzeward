@@ -31,6 +31,7 @@ type configurationBody struct {
 	Refused        []configurationFault   `json:"refused"`
 	Release        *configurationRelease  `json:"release"`
 	Hostname       *string                `json:"hostname"`
+	Profiles       []configurationProfile `json:"profiles"`
 	// Both are absent but for a caller who reads the own text, over texts that compose.
 	Cards      []configurationCard      `json:"cards,omitempty"`
 	OtherCards *configurationOtherCards `json:"otherCards,omitempty"`

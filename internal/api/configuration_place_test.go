@@ -47,6 +47,12 @@ func (e placeEnv) text(name, layer, text string, marks ...ingest.Path) string {
 // joins is a machine that runs the release of the first one, "" for none, with the fragments, each as layer/name.
 func (e placeEnv) joins(name, role string, based bool, fragments ...string) string {
 	e.t.Helper()
+	return e.joinsWith(name, role, based, nil, fragments...)
+}
+
+// joinsWith is joins with an assignment that selects the profiles too.
+func (e placeEnv) joinsWith(name, role string, based bool, profiles []string, fragments ...string) string {
+	e.t.Helper()
 	m, ibr := id.New(id.Machine), id.New(id.ImportBase)
 	mustExec(e.t, e.db, `INSERT INTO machine (id, cluster, talos_node_id, name, scope_state, created_at, talos_endpoint, platform)
 		SELECT $1, cluster, $1, $2, scope_state, now(), talos_endpoint, platform FROM machine WHERE id = $3`, m, name, e.machine)
@@ -67,7 +73,7 @@ func (e placeEnv) joins(name, role string, based bool, fragments ...string) stri
 	d := *p.draftEnv
 	d.machine, p.draftEnv = m, &d
 	mustExec(e.t, e.db, `INSERT INTO assignment (id, cluster, machine, head_revision_id, head_revision, etag_token, created_at)
-		VALUES ($1, $2, $3, $4, 1, 'm3oxmlfh6phr7aigshdydcb4ji', now())`, id.New(id.Assignment), e.cluster, m, p.assignmentRevision(nil, fragments...))
+		VALUES ($1, $2, $3, $4, 1, 'm3oxmlfh6phr7aigshdydcb4ji', now())`, id.New(id.Assignment), e.cluster, m, p.assignmentRevision(profiles, fragments...))
 	return m
 }
 
