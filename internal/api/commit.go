@@ -281,19 +281,20 @@ func (a *API) commitTx(ctx context.Context, tx *sql.Tx, plan string) (committed,
 	var obs sql.NullString
 	var basis int64
 	var startedAt time.Time
-	var identityMatches, digestMatches, minorMatches bool
+	var identityMatches, digestMatches bool
+	var running string
 	var unread sql.NullString
 	err = tx.QueryRowContext(ctx, `SELECT o.id, o.basis, se.at,
 			(SELECT string_agg(k, ', ' ORDER BY k) FROM jsonb_object_keys(o.unread) k
 				WHERE k IN ('identity', 'configuration', 'runningVersion')),
-			`+identityMatch+`, o.configuration_digest IS NOT DISTINCT FROM p.expected_digest, `+minorMatch+`
+			`+identityMatch+`, o.configuration_digest IS NOT DISTINCT FROM p.expected_digest, coalesce(`+runningMinor+`, '')
 		FROM observation o JOIN observation_start s ON s.machine = o.machine AND s.revision = o.basis
 			JOIN machine_event se ON se.machine = o.machine AND se.revision = o.basis
-			JOIN plan p ON p.id = s.plan JOIN release rl ON rl.id = p.release
+			JOIN plan p ON p.id = s.plan
 			JOIN machine m ON m.id = o.machine JOIN cluster c ON c.id = m.cluster
 		WHERE o.machine = $1 AND s.purpose = 'evidence' AND s.plan = $2 AND s.controller = $3
 		ORDER BY o.basis DESC LIMIT 1`, machine, plan, a.d.owner.ID).Scan(&obs, &basis, &startedAt, &unread, &identityMatches,
-		&digestMatches, &minorMatches)
+		&digestMatches, &running)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return r, machine, err
 	}
@@ -320,7 +321,11 @@ func (a *API) commitTx(ctx context.Context, tx *sql.Tx, plan string) (committed,
 	// The evidence's identity, digest and running minor, then any later observation, of any purpose
 	// and by any process, that read one of them otherwise. A refusal names the observation that
 	// showed it, not the digest: no read answers a digest (choice §17.38).
-	newer, err := newerContradiction(ctx, tx, machine, plan, basis)
+	sent, err := readPlanRelease(ctx, tx, plan)
+	if err != nil {
+		return r, machine, err
+	}
+	newer, err := newerContradiction(ctx, tx, machine, plan, basis, sent)
 	if err != nil {
 		return r, machine, err
 	}
@@ -333,8 +338,8 @@ func (a *API) commitTx(ctx context.Context, tx *sql.Tx, plan string) (committed,
 	case !digestMatches:
 		return r, machine, &commitRefused{Comparison: "3", Cause: "the evidence shows a configuration digest other than the plan's",
 			Observation: obs.String, Drift: true}
-	case !minorMatches:
-		return r, machine, refused("the evidence shows a running Talos minor other than the release's contract", obs.String)
+	case sent.cause(running) != "":
+		return r, machine, refused(sent.cause(running), obs.String)
 	case newer.Valid:
 		return r, machine, refused("a newer observation contradicts the evidence", newer.String)
 	}
@@ -448,28 +453,25 @@ const rolloutCause = "an operation holds the cluster's rollout scope"
 // hashed id is its object. Two clusters whose ids hash alike only share a lock.
 const rolloutLockClass = 0x62777273 // "bwrs"
 
-// identityMatch and minorMatch compare an observation o of machine m in cluster c with what they
-// bind (§3.2 comparison 3, choice §10.26): the identity under the machine's identity key and the
-// cluster's Talos ID; the running minor with release rl's contract.
-const (
-	identityMatch = `(CASE WHEN m.smbios_uuid IS NOT NULL THEN o.smbios_uuid IS NOT DISTINCT FROM m.smbios_uuid
-			ELSE o.talos_node_id IS NOT DISTINCT FROM m.talos_node_id AND o.smbios_uuid IS NULL END
-		AND o.talos_cluster_id IS NOT DISTINCT FROM c.talos_cluster_id)`
-	minorMatch = `(substring(o.running_version FROM '^v[0-9]+\.[0-9]+') IS NOT DISTINCT FROM rl.contract)`
-)
+// identityMatch compares an observation o of machine m in cluster c with what they bind (§3.2
+// comparison 3, choice §10.26): the identity under the machine's identity key and the cluster's
+// Talos ID.
+const identityMatch = `(CASE WHEN m.smbios_uuid IS NOT NULL THEN o.smbios_uuid IS NOT DISTINCT FROM m.smbios_uuid
+		ELSE o.talos_node_id IS NOT DISTINCT FROM m.talos_node_id AND o.smbios_uuid IS NULL END
+	AND o.talos_cluster_id IS NOT DISTINCT FROM c.talos_cluster_id)`
 
 // newerContradiction answers the first observation of machine after basis, of any purpose and by
-// any process, that read the identity, the configuration digest or the running minor otherwise
-// than plan binds (§3.2 and §3.3 comparison 3).
-func newerContradiction(ctx context.Context, tx *sql.Tx, machine, plan string, basis int64) (sql.NullString, error) {
+// any process, that read the identity or the configuration digest otherwise than plan binds, or a
+// running minor that does not take plan's release (§3.2 and §3.3 comparison 3).
+func newerContradiction(ctx context.Context, tx *sql.Tx, machine, plan string, basis int64, sent planRelease) (sql.NullString, error) {
 	var newer sql.NullString
 	err := tx.QueryRowContext(ctx, `SELECT o.id FROM observation o JOIN machine m ON m.id = o.machine
-			JOIN cluster c ON c.id = m.cluster JOIN plan p ON p.id = $2 JOIN release rl ON rl.id = p.release
+			JOIN cluster c ON c.id = m.cluster JOIN plan p ON p.id = $2
 		WHERE o.machine = $1 AND o.basis > $3 AND (
 			(o.unread->'identity' IS NULL AND NOT (`+identityMatch+`))
 			OR (o.unread->'configuration' IS NULL AND o.configuration_digest IS DISTINCT FROM p.expected_digest)
-			OR (o.unread->'runningVersion' IS NULL AND NOT `+minorMatch+`))
-		ORDER BY o.basis LIMIT 1`, machine, plan, basis).Scan(&newer)
+			OR (o.unread->'runningVersion' IS NULL AND NOT coalesce(`+runningMinor+` = ANY($4), false)))
+		ORDER BY o.basis LIMIT 1`, machine, plan, basis, sent.takes()).Scan(&newer)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}

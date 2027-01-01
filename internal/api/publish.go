@@ -62,6 +62,7 @@ type usedHead struct {
 type unitMachine struct {
 	machine, importBase, assignment, mode string
 	observation                           string
+	images                                compile.Naming // what its configuration names, for a newer Talos
 	ciphertext                            provider.Ciphertext
 	configuration                         [32]byte
 	redacted                              *string
@@ -391,7 +392,11 @@ func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, u rel
 	}
 
 	for _, m := range u.machines {
-		if ref, err := a.publicationEvidence(ctx, tx, j, m.machine, m.observation, u.renderer.Contract, true); ref != nil || err != nil {
+		images := compiledImages{kubernetes: u.renderer.KubernetesVersion, unnamed: m.images.Unnamed, record: u.renderer.KubernetesVersion}
+		if ref, err := a.publicationEvidence(ctx, tx, j, m.machine, m.observation, u.renderer.Contract, images, true); ref != nil || err != nil {
+			return "", ref, err
+		}
+		if ref, err := imageNameRefusal(ctx, tx, m); ref != nil || err != nil {
 			return "", ref, err
 		}
 	}

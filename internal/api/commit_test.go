@@ -28,7 +28,13 @@ type commitEnv struct {
 
 func newCommitEnv(t *testing.T, extra string) *commitEnv {
 	t.Helper()
-	ce := &commitEnv{planEnv: newPlanEnv(t)}
+	return commitOn(t, newPlanEnv(t), extra)
+}
+
+// commitOn is newCommitEnv on p's releases.
+func commitOn(t *testing.T, p *planEnv, extra string) *commitEnv {
+	t.Helper()
+	ce := &commitEnv{planEnv: p}
 	b := decode[planBody](t, ce.plan(ce.robot, "k-apply-0123456789ab", applyBody(ce.target.rel, ce.machine, extra)), http.StatusCreated)
 	ce.pid, ce.expires = b.ID, b.ExpiresAt
 	ce.a = observer(t, ce.env, &fakeExecutor{}, options{})
@@ -79,6 +85,7 @@ func (ce *commitEnv) second(t *testing.T) {
 type evSeed struct {
 	age                       time.Duration
 	purpose, controller, plan string
+	operation                 string // of an evidence read for a retry
 	uuid, nodeID              any
 	clusterID                 string
 	digest                    []byte
@@ -145,8 +152,8 @@ func (ce *commitEnv) evidence(t *testing.T, plan string, change func(*evSeed)) s
 		SELECT $1, $2, epoch, 'observation-started', jsonb_build_object('purpose', $3::text, 'plan', $4::text, 'endpoint', $5::text,
 			'controller', $6::text), now() - make_interval(secs => $7)
 		FROM installation_state`, machine, basis, s.purpose, startPlan, route, s.controller, s.age.Seconds())
-	mustExec(t, tx, `INSERT INTO observation_start (machine, revision, purpose, plan, endpoint, controller)
-		VALUES ($1, $2, $3, $4, $5, $6)`, machine, basis, s.purpose, startPlan, route, s.controller)
+	mustExec(t, tx, `INSERT INTO observation_start (machine, revision, purpose, plan, operation, endpoint, controller)
+		VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6, $7)`, machine, basis, s.purpose, startPlan, s.operation, route, s.controller)
 	obs := ""
 	if !s.startOnly {
 		obs = id.New(id.Observation)
@@ -394,9 +401,9 @@ func TestCommitmentRefusals(t *testing.T) {
 			named: evWith(func(s *evSeed) { s.digest = bytes.Repeat([]byte{9}, 32) })},
 		{name: "no digest", comparison: "3", cause: "the evidence shows a configuration digest other than the plan's",
 			named: evWith(func(s *evSeed) { s.digest = nil })},
-		{name: "another minor", comparison: "3", cause: "the evidence shows a running Talos minor other than the release's contract",
+		{name: "an older minor", comparison: "3", cause: causeOlder,
 			named: evWith(func(s *evSeed) { s.version = "v1.12.4" })},
-		{name: "no version", comparison: "3", cause: "the evidence shows a running Talos minor other than the release's contract",
+		{name: "no version", comparison: "3", cause: causeNoVersion,
 			named: evWith(func(s *evSeed) { s.version = "" })},
 		{name: "a newer observation shows another digest", comparison: "3", cause: "a newer observation contradicts the evidence",
 			named: func(t *testing.T, ce *commitEnv) string {

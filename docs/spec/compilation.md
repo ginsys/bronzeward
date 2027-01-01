@@ -3114,11 +3114,23 @@ outcomes through both implementations (E3 §4.3); the choice belongs to
 
 ### 10.2 Pinning and refusals
 
-- **Pin to the node's minor.** The cluster's contract is the target node's
-  running Talos minor, and a node's running minor must match it at
-  publication. A renderer is no stand-in for the node's contract: in E3, a
-  v1.13 renderer's output was accepted by the v1.13.6 node and a v1.14
+- **A node runs the cluster's contract or a newer listed minor.** Releases are
+  compiled for the cluster's contract. At publication and at apply, each node
+  runs that minor or a newer one on the list of supported contracts
+  ([ginsys/bronzeward#1212](https://github.com/ginsys/bronzeward/issues/1212)).
+  An older minor and an unlisted one are refused. A renderer is no stand-in for the contract: in
+  E3, a v1.13 renderer's output was accepted by the v1.13.6 node and a v1.14
   renderer's was refused (E3 §8).
+- **A newer node changes no Kubernetes version unasked.** Talos fills an unset
+  Kubernetes image with its own version. Where a node runs a newer minor than
+  the contract, the release for that node names the kubelet image, and on a
+  control plane also the API server, controller manager, scheduler and proxy
+  images, each unless the component is switched off. The release's Kubernetes
+  version is also inside the window of the node's running minor. An image that
+  the redacted configuration hides counts as named.
+- **A name is not taken away.** A publication is refused where a machine's newest
+  release names one of these images and the new one leaves it unnamed, whatever
+  the node runs. The version in the name may change.
 - **The PoC compiles only the contracts on the list of supported contracts
   (choices §16.25 and §16.33), and the list holds v1.14 and v1.15.** A v1.12
   contract was also accepted, but v1.10 and v1.11 contracts were refused in
@@ -3484,7 +3496,7 @@ previous release with `wipe: false` shows `-wipe: <redacted:paired>` beside
 | Compilation | Kind mismatch, or `base64` on a non-string | Publication refused | Nothing |
 | Compilation | A reference to a secret of another cluster (§5.1) | Publication refused | Nothing |
 | Compilation | An ordinary fragment overrides or deletes an import-base reference (§6) | Publication refused, naming the fragment and path | Nothing |
-| Compilation | Contract newer than renderer or not the node's minor; Kubernetes outside the window | Publication refused | Nothing |
+| Compilation | Contract newer than renderer; node older than the contract or on an unlisted minor; Kubernetes outside the window of the contract or of a newer node; an image unnamed for a newer node or taken away (§10.2) | Publication refused | Nothing |
 | Compilation | A stored text has a merge key beside a key that is not a plain string (§6 step 5) | Publication refused, rule `merge-key`, naming the input and its documents | Nothing |
 | Compilation | A stored text has a document that the machinery would drop (§6 step 5) | Publication refused, rule `schema-unloadable`, naming the input and its documents | Nothing |
 | Compilation | A stored text has a null key (§6 step 5) | Publication refused, rule `non-string-key`, naming the input, its documents and the lines of the keys | Nothing |
@@ -3530,8 +3542,9 @@ check.
    plaintext are the whole-configuration digests of §4.1; an artifact's
    ciphertext digest (§11) is over ciphertext.
 9. **The target contract is on the list of supported contracts and not newer
-   than the renderer's minor, and equals the node's running minor**;
-   Kubernetes is inside the contract's window.
+   than the renderer's minor, and the node's running minor is that contract or
+   a newer listed one**; Kubernetes is inside the window of both, and a newer
+   node's release names its Kubernetes images (§10.2).
 
 ## 15. Verification and evidence limits
 

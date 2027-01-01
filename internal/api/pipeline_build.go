@@ -68,6 +68,9 @@ func (a *API) buildRelease(ctx context.Context, j publishJob, c publishClients) 
 	u := releaseUnit{unchanged: s.unchanged, statuses: pins.statuses}
 	var kubernetes, first string // the version of the first machine, and what names that machine
 	var firstUnset bool
+	var differs *refusal          // the first machine whose version differs, said after the tests of a newer Talos
+	var named string              // the version of the first machine that sets a kubelet image
+	var versions []compiledImages // of u.machines, in order
 	var claims []nodeClaim
 	artifacts := make([]compile.Materialized, 0, len(s.machines))
 	for _, m := range s.machines {
@@ -77,15 +80,18 @@ func (a *API) buildRelease(ctx context.Context, j publishJob, c publishClients) 
 		}
 		if kubernetes == "" {
 			kubernetes, first, firstUnset = k, machineLabel(m.name, m.machine), compiled.KubeletImageUnset()
-		} else if k != kubernetes {
+		} else if k != kubernetes && differs == nil {
 			// Both versions are release tags that the redacted configuration or the contract's list holds.
 			detail := fmt.Sprintf("Publication refused: the covered machines' configurations come to different Kubernetes versions: "+
 				"%s for machine %s and %s for machine %s.", kubernetes, first, k, machineLabel(m.name, m.machine))
 			if firstUnset || compiled.KubeletImageUnset() {
 				detail += " A configuration that sets no kubelet image counts as its contract's default version."
 			}
-			return releaseUnit{}, refuse(http.StatusUnprocessableEntity, "validation-failed", detail).
-				with("machine", m.machine).with("rule", string(compile.RuleKubernetes)), nil
+			differs = refuse(http.StatusUnprocessableEntity, "validation-failed", detail).
+				with("machine", m.machine).with("rule", string(compile.RuleKubernetes))
+		}
+		if named == "" && !compiled.KubeletImageUnset() {
+			named = k
 		}
 		um, err := machineRecords(m, compiled, s, pins)
 		err = a.fault("records", err)
@@ -96,8 +102,29 @@ func (a *API) buildRelease(ctx context.Context, j publishJob, c publishClients) 
 			claims = append(claims, claim)
 		}
 		um.observation = observations[m.machine]
+		um.images, err = compiled.ImageNaming()
+		if err != nil {
+			return releaseUnit{}, nil, fmt.Errorf("machine %s: %w", m.machine, err)
+		}
 		u.machines = append(u.machines, um)
+		versions = append(versions, compiledImages{kubernetes: k, unnamed: um.images.Unnamed})
 		artifacts = append(artifacts, compiled.Materialized())
+	}
+	if named == "" {
+		named = kubernetes
+	}
+	// A machine on a newer Talos is tested before the versions are compared: where it leaves its
+	// kubelet unnamed, the version it comes to here is not the one it runs.
+	for i, m := range u.machines {
+		images := versions[i]
+		images.record = named
+		ref, err := a.publicationEvidence(ctx, a.db, j, m.machine, m.observation, s.contract, images, false)
+		if ref != nil || err != nil {
+			return releaseUnit{}, ref, err
+		}
+	}
+	if differs != nil {
+		return releaseUnit{}, differs, nil
 	}
 	if ref := hostnameClash(claims); ref != nil { // the release covers every machine with an import base (choice §17.33)
 		return releaseUnit{}, ref, nil

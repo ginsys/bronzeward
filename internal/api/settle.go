@@ -225,23 +225,31 @@ func (a *API) settleOperation(ctx context.Context, operation string, generation 
 		var basis, revision int64
 		var obsAt time.Time
 		var identity, digest, assignment, atExpected, minor sql.NullBool
+		var running sql.NullString
 		err = tx.QueryRowContext(ctx, `SELECT s.purpose, s.operation, o.basis, o.revision, o.at,
 				CASE WHEN o.unread->'identity' IS NULL THEN `+identityMatch+` END,
 				CASE WHEN o.unread->'configuration' IS NULL THEN o.configuration_digest IS NOT DISTINCT FROM rm.configuration_digest END,
 				CASE WHEN o.unread->'assignmentEvidence' IS NULL THEN o.assignment_evidence IS NOT DISTINCT FROM p.assignment_revision END,
 				CASE WHEN o.unread->'configuration' IS NULL THEN o.configuration_digest IS NOT DISTINCT FROM p.expected_digest END,
-				CASE WHEN o.unread->'runningVersion' IS NULL THEN `+minorMatch+` END, p.id
+				CASE WHEN o.unread->'runningVersion' IS NULL THEN coalesce(`+runningMinor+`, '') END, p.id
 			FROM observation o JOIN observation_start s ON s.machine = o.machine AND s.revision = o.basis
 				JOIN machine m ON m.id = o.machine JOIN cluster c ON c.id = m.cluster
-				JOIN operation op ON op.id = $2 JOIN plan p ON p.id = op.plan JOIN release rl ON rl.id = p.release
+				JOIN operation op ON op.id = $2 JOIN plan p ON p.id = op.plan
 				JOIN release_machine rm ON rm.release = p.release AND rm.machine = p.machine
 			WHERE o.id = $1 AND o.machine = $3`, observation, operation, l.machine).Scan(&purpose, &forOperation, &basis, &revision,
-			&obsAt, &identity, &digest, &assignment, &atExpected, &minor, &plan)
+			&obsAt, &identity, &digest, &assignment, &atExpected, &running, &plan)
 		if errors.Is(err, sql.ErrNoRows) {
 			return refuseOutcome("settle", "no such observation of the operation's machine")
 		}
 		if err != nil {
 			return err
+		}
+		if running.Valid {
+			sent, err := readPlanRelease(ctx, tx, plan)
+			if err != nil {
+				return err
+			}
+			minor = sql.NullBool{Valid: true, Bool: sent.cause(running.String) == ""}
 		}
 		order := basis // when its read began (ER §4.1)
 		if a.o.recordOrder {
@@ -334,8 +342,8 @@ func (a *API) settleOperation(ctx context.Context, operation string, generation 
 }
 
 // safeToRetry is §5.1's safe-to-retry evidence and §10.10's bound: the observation read the
-// identity, assignment and running minor as bound and the configuration at the plan's pre-dispatch
-// digest; no attempt was accepted or definitively rejected; attempts are left; the approval passes
+// identity and assignment as bound, a running minor that takes the release, and the configuration at
+// the plan's pre-dispatch digest; no attempt was accepted or definitively rejected; attempts are left; the approval passes
 // comparison 1 at the observation's time of settle; and the scope gate is open. It answers the
 // reason when not.
 func (a *API) safeToRetry(ctx context.Context, tx *sql.Tx, l operationLock, plan string, attempts int, _ time.Time,

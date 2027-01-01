@@ -30,7 +30,8 @@ Results hold for that topology only. A cluster can also have Talos v1.15; the fi
   E3 compatibility evidence is not complete E3
   ([specification review §8](../design/research/20260927-poc-specification-review.md)).
 - Changing the Talos version of an existing cluster in Bronzeward. The change from v1.14 to v1.15 is
-  open in [ginsys/bronzeward#1212](https://github.com/ginsys/bronzeward/issues/1212).
+  open in [ginsys/bronzeward#1212](https://github.com/ginsys/bronzeward/issues/1212). A machine of a
+  v1.14 cluster can run v1.15: [what Bronzeward then asks](#behaviour-to-know).
 - Remote transports, and recovery of a managed cluster's etcd.
 - Applying to a control plane: the acceptance tests applied only to worker machines, and applying to a
   control plane machine was not covered by them. The console's apply page labels each machine as a control
@@ -45,6 +46,16 @@ Results hold for that topology only. A cluster can also have Talos v1.15; the fi
 
 ## Behaviour to know
 
+- **A machine may run a newer Talos version than its cluster.** Bronzeward publishes for it and applies
+  to it when its configuration names the Kubernetes images: the kubelet, and on a control plane also the
+  API server, controller manager, scheduler and proxy that are switched on. Name them and apply before
+  you upgrade the machine, because Talos fills an unnamed image with its own newer version. It also
+  refuses a Kubernetes version that the machine's Talos does not take. An older machine, or a version
+  that Bronzeward does not support, is refused as before. A name that a machine's last published
+  configuration has cannot be taken away; you can change its version.
+- **Naming the older version after an upgrade moves Kubernetes back.** A machine that you upgraded
+  without a named kubelet runs a newer one. The refusal says to name the version that your last release
+  records; applying it puts that machine's kubelet back by one minor version.
 - **A stored text has three limits.** A text with YAML aliases writes out to at most 512 KiB; the
   paths of all keys and list items of any text, with the indentation of its further lines, come to
   at most 4 MiB, so a very long list is refused too; and lists and blocks nest at most 128 deep. A

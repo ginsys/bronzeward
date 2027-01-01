@@ -5,6 +5,7 @@ package contract
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 
 	"github.com/siderolabs/talos/pkg/machinery/compatibility/talos114"
@@ -98,6 +99,65 @@ func (l List) Default(contract string) ([3]uint64, bool) {
 		}
 	}
 	return [3]uint64{}, false
+}
+
+// Reason is why a machine's running minor does not take a release, "" when it does.
+type Reason string
+
+const (
+	Unread     Reason = "unread"     // the running minor does not read
+	Older      Reason = "older"      // below the release's contract
+	Unlisted   Reason = "unlisted"   // above it, and not on the list
+	Unnamed    Reason = "unnamed"    // newer, and the release leaves an image to Talos's default
+	Kubernetes Reason = "kubernetes" // newer, and its window does not hold the release's Kubernetes version
+)
+
+// Judge says whether a machine running the minor running takes a release of the contract release: its
+// own minor does, and a newer listed one does when the release names every Kubernetes image (unnamed
+// is false) and that minor's window holds its Kubernetes version. An image left unnamed would change
+// version with the machine's Talos, unasked. An empty kubernetes, a version not yet compiled, is not
+// judged.
+func (l List) Judge(running, release, kubernetes string, unnamed bool) Reason {
+	have, want := contractRe.FindStringSubmatch(running), contractRe.FindStringSubmatch(release)
+	if have == nil || want == nil {
+		return Unread
+	}
+	if running == release {
+		return ""
+	}
+	if number(have[1]) < number(want[1]) || have[1] == want[1] && number(have[2]) < number(want[2]) {
+		return Older
+	}
+	min, max, ok := l.Window(running)
+	switch {
+	case !ok:
+		return Unlisted
+	case unnamed:
+		return Unnamed
+	case kubernetes == "":
+		return ""
+	}
+	m := moduleVersion.FindStringSubmatch(kubernetes)
+	if m == nil {
+		return Kubernetes
+	}
+	v := [3]uint64{number(m[1]), number(m[2]), number(m[3])}
+	if slices.Compare(v[:], min[:]) < 0 || slices.Compare(v[:], max[:]) >= 0 {
+		return Kubernetes
+	}
+	return ""
+}
+
+// Takes are the running minors that take a release: its contract and, of the list, each that Judge
+// lets take it.
+func (l List) Takes(release, kubernetes string, unnamed bool) []string {
+	out := []string{release}
+	for _, e := range l {
+		if e.Contract != release && l.Judge(e.Contract, release, kubernetes, unnamed) == "" {
+			out = append(out, e.Contract)
+		}
+	}
+	return out
 }
 
 // Newer reports whether library, a machinery module version, is a minor above contract; false where

@@ -65,8 +65,8 @@ Design: [§12.1](../design/Talos_Configuration_and_Machine_Management_Design.md#
 The PoC supports one operation class, the one E4 exercised: applying a
 published, encrypted per-machine artifact to an existing **worker** with Talos
 `apply-config` in `no-reboot` mode, over direct Talos access (DS §2.1, §6.3).
-The artifact's contract minor is the node's running minor (compilation
-contract §10.2); a v1.14 worker running v1.14.7 is the target, and the evidence so far is on a
+The node runs the artifact's contract minor, or a newer listed minor that takes
+the release (compilation contract §10.2); a v1.14 worker running v1.14.7 is the target, and the evidence so far is on a
 v1.13 worker running v1.13.6; the fixture now runs v1.14.7, and on the v1.14.5 fixture a no-reboot apply of a node label was measured active and no other class is evidenced (ginsys/bronzeward#714)
 ([E3 §4.3](../design/research/20260925-talos-compatibility.md#43-operationrpc-compatibility-against-v1136)).
 Publication, observation, adoption and recovery are separate capabilities that
@@ -177,8 +177,8 @@ silently substitutes a newer artifact. The immutable plan binds:
   (§6.3, **choice §10.38**);
 - operation `apply-config`, mode `no-reboot`, the transport route (§3.5) and
   every other parameter value that reaches the Talos request;
-- expected preconditions: the machine identity, the node's running Talos
-  minor, the maximum age of the execution-time observation, the validity window of the use-time
+- expected preconditions: the machine identity, a running Talos minor that
+  takes the release, the maximum age of the execution-time observation, the validity window of the use-time
   dependency check (§3.1), and any health or capacity check;
 - expected postconditions: the machine identity, the assignment revision and
   the artifact's configuration digest, plus any bound health check;
@@ -338,8 +338,12 @@ item 4).
 
 A stored observation older than the plan's maximum age never satisfies item 1,
 whatever it says. A machine that cannot be observed cannot be dispatched to. A
-node whose running minor differs from the artifact's contract minor fails the
-precondition: it is outside the proven path (§1).
+node whose running minor does not take the release fails the precondition
+([compilation §10.2](compilation.md#102-pinning-and-refusals)): an older or
+unlisted minor, and a newer one where the release leaves a Kubernetes image
+unnamed or holds a version that the minor does not take. A send rests on the
+newest read that Bronzeward stored before it; an upgrade after that read is not
+seen.
 
 ### 3.2 The commitment transaction
 

@@ -4682,13 +4682,20 @@ requires identity and running version, not a configuration or health match.
 No health check is bound. A failed access read records no node values.
 
 The reported identity must match the immutable inventory identity and Talos
-cluster identity; the running minor must equal the snapshot's target contract.
-A known mismatch is `422 validation-failed`; missing or unreadable identity,
-version or access is `503 dependency-unavailable`. Refusals name the machine,
-rule (`publication-identity`, `publication-version` or `publication-evidence`),
+cluster identity; the running minor must take the release (compilation §10.2):
+it is the snapshot's target contract or a newer listed minor. A known mismatch
+is `422 validation-failed`; missing or unreadable identity, version or access is
+`503 dependency-unavailable`. Refusals name the machine, rule
+(`publication-identity`, `publication-version` or `publication-evidence`),
 observation and safe cause, never credentials, configuration or provider text.
 No release or Desired change is committed on refusal; the timeline evidence
-remains. Compilation and encryption do not begin after this check has failed.
+remains. An older or unlisted minor is refused before compilation. A newer one
+is also tested once the machines are compiled, before encryption, with these
+causes: `unnamed-image` (an image left to its default) and
+`unsupported-kubernetes` (a version that the running minor does not take). They
+come before the refusal of differing Kubernetes versions. T3 refuses, as
+`image-name-removed`, a release that leaves unnamed an image which the
+machine's newest release names.
 
 T3, under its covered-machine locks and current operation ownership fence,
 requires each supplied observation to be of that machine, purpose, operation,
@@ -4696,7 +4703,7 @@ owner generation, controller and epoch. It rechecks identity, access path and
 version, and refuses `409 stale-input` if the endpoint changed since the start
 (including changed away and back), or a completed higher-basis observation
 lacks usable identity/version or contradicts them. A higher-basis observation
-with matching identity and minor is allowed; a later completion with lower
+with matching identity and a minor that takes the release is allowed; a later completion with lower
 basis cannot supersede the chosen read. There is no remote read inside T3.
 
 Each release machine stores the chosen observation ID; the release API's
@@ -9405,7 +9412,7 @@ or Desired change; it does not erase earlier evidence.
 | Publish | Assignment change, or a thinned import base entry, while its scope is held | `failed`, `409 scope-busy` | operation, act |
 | Publish | Dependency `blocked` or `lost`, or its identity changed (§6.1), a concurrent publication's seed of another KV creation time included (§6.2) | `failed`, `422 validation-failed` naming it | operation, act |
 | Publish | Missing or unreadable publication identity, running version or Talos access (§6.1.1); otherwise a dependency left `unknown` (a value read or encryption refused, absent or not understood; an artifact key read with no `Date`), or provider sealed or unreachable (§6.1) | `failed`, `503 dependency-unavailable`; the early evidence refusal names machine/observation/rule/cause, a later dependency refusal names the dependency | operation, act |
-| Publish | Known publication identity or running-minor mismatch (§6.1.1); compilation refuses, or covered machines name different Kubernetes versions (§6.1) | `failed`, `422 validation-failed`; node evidence names machine/observation/rule/cause, compilation names rule and redacted paths | operation, act |
+| Publish | Known publication identity or running-minor mismatch, an image left unnamed for a newer node or taken away, or a Kubernetes version that a newer node does not take (§6.1.1); compilation refuses, or covered machines name different Kubernetes versions (§6.1) | `failed`, `422 validation-failed`; node evidence names machine/observation/rule/cause, compilation names rule and redacted paths | operation, act |
 | Publish | Stale pin or selection; a changed assignment of a machine with no import base; no covered machine (§6.1) | `failed`, `422 validation-failed` | operation, act |
 | Publish | Commit-unknown | resolved by reading the natural key | the release once, with its original evidence links; any earlier observations |
 | Publish | Deadlock retries exhausted, `COMMIT` rejected (a deferred constraint), or a statement breaking an integrity constraint (a release machine whose mode is not its machine's platform, for one) | operation `failed`, `503 transient-conflict` or `500 internal-error` | operation, act |
