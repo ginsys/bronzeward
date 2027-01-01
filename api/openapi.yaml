@@ -498,7 +498,7 @@ paths:
       description: >-
         The versions of the cluster, newest first (persistence and API §3.8). Each release of the cluster is a
         version; its number is its place in the order of the publication times, from 1. The answer holds no text.
-        API revision 68.
+        API revision 70.
       x-bronzeward-roles: [viewer, author, publisher, warden, admin]
       parameters:
       - name: id
@@ -6292,12 +6292,12 @@ components:
             publication recorded that it equals it in content, with the same sources: the machine is then not pending convergence. False
             otherwise, and always for a machine with no Desired release (persistence and API §9.3, choice §17.87, API revision 49).'}
         shouldRunVersion: {type: [integer, 'null'], description: 'The number of the version that is the Desired release; null
-            with no Desired release (persistence and API §3.8, API revision 68).'}
+            with no Desired release (persistence and API §3.8, API revision 70).'}
         runsVersion: {type: [integer, 'null'], description: 'The number of the version the machine runs: the Desired release''s
             where pendingConvergence is false, else the Applied release''s; null with no Applied state, and where runsAsImported
-            is true (persistence and API §3.8, API revision 68).'}
+            is true (persistence and API §3.8, API revision 70).'}
         runsAsImported: {type: boolean, description: 'True when the Applied state is an adoption and pendingConvergence is true:
-            the machine runs what it was imported with, and no version (persistence and API §3.8, API revision 68).'}
+            the machine runs what it was imported with, and no version (persistence and API §3.8, API revision 70).'}
         observed:
           oneOf:
           - {$ref: '#/components/schemas/ObservedBody'}

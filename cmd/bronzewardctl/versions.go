@@ -12,7 +12,7 @@ import (
 
 // versionsRevision is the API revision that serves the versions of a cluster and a machine's two
 // numbers. A server below it says nothing of either.
-const versionsRevision = 68
+const versionsRevision = 70
 
 // versionList prints the versions of a cluster, newest first (persistence-api.md §3.8). They are not
 // this client's version, which `version` alone prints.

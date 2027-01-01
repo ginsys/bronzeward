@@ -72,7 +72,7 @@ var clusterLeaves = map[string]clusterLeaf{
 	"draft create": {args: "draft create --cluster {c} --title t", sends: `"cluster":"{a}"`},
 	"release list": {args: "release list --cluster {c}", says: "rel_a", not: "rel_b"},
 	// The fake server serves an older API revision, which the command refuses first; TestVersionList has the request.
-	"version list":  {args: "version list --cluster {c}", says: "needs revision 68 or later"},
+	"version list":  {args: "version list --cluster {c}", says: "needs revision 70 or later"},
 	"proposal list": {args: "proposal list --cluster {c}", sends: "/api/v1/clusters/{a}/proposals"},
 	// proposal show and accept refuse here without a terminal, before any lookup: what they send is asserted by
 	// TestProposalClusterByNameAndIdentifier on a terminal.

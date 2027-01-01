@@ -3713,7 +3713,7 @@ Each with a control that can fail.
 working: a person saves the changes that wait (§3.7) as a version, reads all
 versions and goes back to one. Today's plan and approval send a version.
 **Built:** the list of versions and the two numbers of a machine (API revision
-68). The rest is **decided, not built**: until it is built, drafts and
+70). The rest is **decided, not built**: until it is built, drafts and
 publication (§3.1, §6) work as written there, and a release is made by a
 publication only. Places,
 and which text wins, are
@@ -5742,7 +5742,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | --- | --- | --- |
 | `GET /clusters`, `/clusters/{id}`, `/machines`, `/machines/{id}`, `/machines/{id}/observations`, `/machines/{id}/timeline` | 200 | any role |
 | `GET /machines/{id}/position` (where one machine stands in import, publish, plan, approve and apply, read in one snapshot; no query, no ETag, not paged; API revision 6, §9.3) | 200 | any role |
-| `GET /clusters/{id}/versions` (the cluster's versions, paged, newest first, §3.8; no text; API revision 68) | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | any role |
+| `GET /clusters/{id}/versions` (the cluster's versions, paged, newest first, §3.8; no text; API revision 70) | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | any role |
 | `GET /clusters/{id}/changes` (the changes that wait, paged, oldest first, §3.7; API revision 55); a value only for a caller who may read it | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | any role |
 | `GET /clusters/{id}/changes/comparison?machine=…` (the stored cluster against the cluster with the changes that wait, for one machine, §3.7; no ETag; API revision 62); a value only for a caller who may read it | 200, `Cache-Control: no-store`; `404 not-found` for no such machine in the cluster | any role |
 | `POST /clusters/{id}/changes` (writes a change, §3.7; keyed, §7.1; API revision 55, `unset` and `leave-out` 58, `attach` and `detach` of a fragment 65) | 201 for a new row, 200 for a replaced one; the refusals of §3.7 | `author` |
@@ -7849,7 +7849,7 @@ ladder, required; a route added since says that it did not exist.
 | `admin`, human only | the route did not exist (API revision 50, §9.2) | `GET /identities` | 1 |
 | human `author`; service `publisher` | the routes did not exist (API revision 57, §3.1.3) | `PUT /library/fragments/{name}`, `DELETE /library/fragments/{name}` | 2 |
 | human `author`; service `publisher` | the routes did not exist (API revision 59, §3.1.3) | `PUT /library/profiles/{name}`, `DELETE /library/profiles/{name}` | 2 |
-| `viewer` | the route did not exist (API revision 68, §3.8) | `GET /clusters/{id}/versions` | 1 |
+| `viewer` | the route did not exist (API revision 70, §3.8) | `GET /clusters/{id}/versions` | 1 |
 | **All** | | | **121** |
 
 **What a person loses.** On the thirteen operations of the three rows from
