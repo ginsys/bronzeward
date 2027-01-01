@@ -331,13 +331,18 @@ func SecretPaths(s Sanitized) ([]Path, error) { return secretPaths(s, false) }
 // delete can stand for any kind (persistence-api.md §3.7); the machinery takes it for one kind alone.
 func SecretPathsPastDeletes(s Sanitized) ([]Path, error) { return secretPaths(s, true) }
 
-// Anchored reports whether the value at one of paths of s stands under a YAML anchor, through an alias
-// too: any other place of its document can then be that value. It does so where s does not parse.
+// Anchored reports whether the value at one of paths of s, or a block around it, stands under a YAML
+// anchor, through an alias too: another place of its document can then be that value. It does so where s
+// does not parse.
 func Anchored(s Sanitized, paths []Path) bool {
 	docs, err := parseStream(s.Documents())
 	return err != nil || slices.ContainsFunc(paths, func(p Path) bool {
-		n, ok := resolve(docs, p.Doc, p.Pointer)
-		return ok && deref(n).Anchor != ""
+		for i := range len(p.Pointer) + 1 {
+			if n, ok := resolve(docs, p.Doc, p.Pointer[:i]); ok && deref(n).Anchor != "" {
+				return true
+			}
+		}
+		return false
 	})
 }
 

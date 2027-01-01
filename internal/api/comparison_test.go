@@ -485,24 +485,34 @@ func TestComparisonSecretAliasWarning(t *testing.T) {
 	const nameless = "two-default-gateways: Two cards have a default gateway of the same priority (IPv4). " +
 		"Only one is used. Take one away or give one another metric."
 	set := waiting("r", "machine", "set", "/machine/env/A", "v")
+	auth := func(password string) string { return "{username: u, password: " + password + "}" }
+	named := route("eth0", "1") + route("eth1", "2")
 	for name, c := range map[string]struct {
-		password, interfaces string
-		row                  waitingRow
-		want                 []string
+		auth, interfaces string
+		row              waitingRow
+		want             []string
 	}{
-		"an alias":  {"&p " + plain, first, set, []string{nameless}},
-		"binary":    {"&p !!binary QldTWU5USC1iaW4=", first, set, []string{nameless}},
-		"taken out": {"&p " + plain, first, waiting("r", "machine", "unset", password, ""), []string{nameless}},
-		"a VLAN id": {"&p 37", vlan + route("eth1", "2"), set, []string{nameless}},
-		"no anchor": {plain, route("eth0", "1") + route("eth1", "2"), set, []string{twoGatewaysSaid}},
-		"the limits": {"&p " + plain, first + limit, set, []string{nameless, "eviction-limits: This list of eviction limits may " +
+		"an alias":  {auth("&p " + plain), first, set, []string{nameless}},
+		"binary":    {auth("&p !!binary QldTWU5USC1iaW4="), first, set, []string{nameless}},
+		"taken out": {auth("&p " + plain), first, waiting("r", "machine", "unset", password, ""), []string{nameless}},
+		"a VLAN id": {auth("&p 37"), vlan + route("eth1", "2"), set, []string{nameless}},
+		"no anchor": {auth(plain), named, set, []string{twoGatewaysSaid}},
+		// An anchor on a block around the secret gives it to another place too. A text that merges such a
+		// block reads as no settings: nothing of it is shown, and no warning is given.
+		"a block anchored": {"&a " + auth(plain), named, set, []string{nameless}},
+		"merged":           {"{<<: *a, username: u}", first, set, nil},
+		"the limits": {auth("&p " + plain), first + limit, set, []string{nameless, "eviction-limits: This list of eviction limits may " +
 			"switch others off: nodefs.available, nodefs.inodesFree, imagefs.available, imagefs.inodesFree. " +
 			"Add them, or set mergeDefaultEvictionSettings to true."}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := storedShape{}.build(t, shapeBase(t, "v1.14", machine.TypeWorker))
-			m.sources["ibr"] = storedSource{document: "version: v1alpha1\nmachine:\n  type: worker\n  token: t\n" +
-				"  registries: {config: {reg.example.test: {auth: {username: u, password: " + c.password + "}}}}\n" +
+			env := ""
+			if name == "merged" {
+				env = "  env: &a {password: &p " + plain + "}\n"
+			}
+			m.sources["ibr"] = storedSource{document: "version: v1alpha1\nmachine:\n  type: worker\n  token: t\n" + env +
+				"  registries: {config: {reg.example.test: {auth: " + c.auth + "}}}\n" +
 				"  network:\n    interfaces:\n" + c.interfaces}
 			b := comparisonBody{Settings: []comparisonSetting{}, Compared: new(bool)}
 			if err := b.compare(m, "v1.14", []waitingRow{c.row}, waitingItems{}, noReferences); err != nil {

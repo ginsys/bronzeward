@@ -3549,8 +3549,8 @@ A warning refuses nothing. Each has a `kind` and a `message` that the page and t
 command show as it is. A message holds names of cards and of eviction limits, and
 no other value of a setting. Where a card's name comes from a secret, the message
 says no card's name. Where a text of the machine, stored or with the changes,
-holds a secret as itself under a YAML anchor, no warning names a card, and the
-warning is still given.
+holds a secret as itself under a YAML anchor, on it or on a block around it, no
+warning names a card, and the warning is still given.
 
 | `kind` | When | The message |
 | --- | --- | --- |
