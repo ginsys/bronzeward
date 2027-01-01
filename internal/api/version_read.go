@@ -18,10 +18,12 @@ const ownNotRead = "not-read"
 
 // versionItem is one fragment revision that a version gives a machine, through its assignment.
 type versionItem struct {
-	Fragment       string  `json:"fragment"`
-	Revision       string  `json:"revision"`
-	RevisionNumber int     `json:"revisionNumber"`
-	Profile        *string `json:"profile"` // the profile that brings it, null where a name selects it
+	Fragment       string `json:"fragment"`
+	Revision       string `json:"revision"`
+	RevisionNumber int    `json:"revisionNumber"`
+	// Profile is the profile that brings it, also where the assignment names the fragment too, and
+	// the first in the order of the assignment where two bring it; null where only a name selects it.
+	Profile *string `json:"profile"`
 }
 
 type versionPlaceItem struct {
