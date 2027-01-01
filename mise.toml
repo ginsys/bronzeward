@@ -48,7 +48,7 @@ env -u SHELLCHECK_OPTS shellcheck -x fixtures/lib.sh fixtures/dev-idp fixtures/b
 """
 
 [tasks.test]
-description = "Fixture tests for scripts/ci/commit-lint.sh, scripts/ci/needs-check.sh, scripts/ci/release-scope.sh, the test skip that ci.yml sets, scripts/ci/report-browser-run.sh, scripts/ci/report-pin-drift.sh, scripts/ci/previous-major-pins.py, scripts/ci/browser-tmp.sh, scripts/ci/browser-artifact.sh (with a planted value, and with a find that has no -printf), scripts/dev/instance.sh, scripts/dev/native-services.sh's host guard, fixtures/dev-idp's web-origin check and its native down's wait for the processes, the participant session and its t5 leak scan, the web watch comparison of fixtures/participants/compare.mjs, scenarios/s5 cli's unseen-overwrite and unfreeze-refusal checks, and scripts/release/compare-sums.sh, render-caddy.py, previous-assets.sh (over a stand-in forge), stop.sh, schema.sh with previous-tag.sh and scripts/ci/next-release.sh, and run-doc-blocks.sh (with planted blocks, and no Docker) and fixtures/lib.sh's isolated_run and leak_shape, and what scripts/test/slow-init/observe.py makes of a removed condition and of an empty read"
+description = "Fixture tests for scripts/ci/commit-lint.sh, scripts/ci/needs-check.sh, scripts/ci/release-scope.sh, scripts/ci/tagged-tests.sh, the test skip that ci.yml sets, scripts/ci/report-browser-run.sh, scripts/ci/report-pin-drift.sh, scripts/ci/previous-major-pins.py, scripts/ci/browser-tmp.sh, scripts/ci/browser-artifact.sh (with a planted value, and with a find that has no -printf), scripts/dev/instance.sh, scripts/dev/native-services.sh's host guard, fixtures/dev-idp's web-origin check and its native down's wait for the processes, the participant session and its t5 leak scan, the web watch comparison of fixtures/participants/compare.mjs, scenarios/s5 cli's unseen-overwrite and unfreeze-refusal checks, and scripts/release/compare-sums.sh, render-caddy.py, previous-assets.sh (over a stand-in forge), stop.sh, schema.sh with previous-tag.sh and scripts/ci/next-release.sh, and run-doc-blocks.sh (with planted blocks, and no Docker) and fixtures/lib.sh's isolated_run and leak_shape, and what scripts/test/slow-init/observe.py makes of a removed condition and of an empty read"
 run = ["bash scripts/test/commit-lint-test.sh", "bash scripts/test/needs-check-test.sh", "bash scripts/test/release-scope-test.sh","bash scripts/test/report-browser-run-test.sh", "bash scripts/test/report-pin-drift-test.sh", "python3 scripts/test/previous-major-pins-test.py","bash scripts/test/browser-tmp-test.sh", "bash scripts/test/browser-artifact-test.sh","bash scripts/test/dev-instance-test.sh", "bash scripts/test/dev-idp-origin-test.sh", "bash scripts/test/dev-idp-native-down-test.sh", "bash scripts/test/native-services-test.sh","bash scripts/test/participant-session-test.sh", "bash scripts/test/scenario-ctl-env-test.sh", "bash scripts/test/s5-cli-test.sh", "node --test scripts/test/collide-scan-test.mjs", "node --test scripts/test/watch-compare-test.mjs","bash scripts/test/compare-sums-test.sh", "python3 scripts/test/render-caddy-test.py", "bash scripts/test/previous-assets-test.sh","bash scripts/test/stop-test.sh", "bash scripts/test/schema-test.sh", "bash scripts/test/two-releases-test.sh","bash scripts/test/go-ci-tests-test.sh","bash scripts/test/run-doc-blocks-test.sh", "bash scripts/test/isolated-run-test.sh", "bash scripts/test/leak-shape-test.sh", "python3 scripts/test/slow-init-observe-test.py"]
 
 [tasks.manifests]
@@ -190,8 +190,8 @@ go vet ./...
 # compiles (ginsys/bronzeward#628). No cgo, as the release builds. vet also type-checks its tests.
 GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o /dev/null ./cmd/bronzewardctl
 GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go vet ./internal/client ./cmd/bronzewardctl
-# -timeout 25m here and in go:seam, the runs that include internal/api (go-db's 40m is for a database): go test's
-# 10 min per package is below that package's runtime on a loaded host, where it ran 623 s to 791 s.
+# -timeout 25m, for internal/api (go-db's 40m is for a database): go test's 10 min per package is below
+# that package's runtime on a loaded host, where it ran 623 s to 791 s.
 go test -timeout 25m ./...
 # The client's dependency-closure test reads the closure through a child go list, which go test's
 # cache does not track, so a cached pass could hide a new forbidden import: it runs uncached.
@@ -204,13 +204,16 @@ description = "Run all cases of the comparison's tables, when internal/places or
 run = "BW_FULL_TABLES=1 go test -count=1 -timeout 45m -run '^TestComparisonNested(Value)?$' -v ./internal/api"
 
 [tasks."go:seam"]
-description = "Vet with the tag fixtureinterrupt, and test the interruption seam and its callers with it"
+description = "Vet with the tag fixtureinterrupt, test the interruption seam and ingest with it, and of internal/api the tests the tag adds"
 wait_for = ["go:root"]
 run = """
 # The fixture's instance C binary: the interruption seam (internal/seam) and its callers, built with
-# its tag; the tests of every other package also pass with the seam compiled in but not armed.
+# its tag. Of internal/api only the tests that the tag adds run here (scripts/ci/tagged-tests.sh): the
+# others run without the tag in go:root and go-db, and the seam does nothing until a control file names
+# a step (ginsys/bronzeward#1843). Those that need a database skip here and run in go-db.
 go vet -tags fixtureinterrupt ./...
-go test -timeout 25m -tags fixtureinterrupt ./internal/seam ./internal/ingest ./internal/api
+go test -timeout 25m -tags fixtureinterrupt ./internal/seam ./internal/ingest
+bash scripts/ci/tagged-tests.sh internal/api
 """
 
 [tasks."go:experiments"]
@@ -310,6 +313,9 @@ export BW_TEST_PG_DSN BW_TEST_BAO_ADDR BW_TEST_BAO_TOKEN BW_TEST_BAO_CALLBACK_HO
 export BW_DOC_RECORD="$PWD/.dev/doc-journeys"
 rm -rf "$BW_DOC_RECORD"
 BW_TEST_BAO_EXCLUSIVE=0 BW_REQUIRE_PG=1 BW_REQUIRE_BAO=1 go test -count=1 -timeout 40m ./... || exit 1
+# The tests that only a build with the tag fixtureinterrupt holds, against the same services: go:seam
+# runs without a database, so they run with one here and in no other task (ginsys/bronzeward#1843).
+BW_TEST_BAO_EXCLUSIVE=0 BW_REQUIRE_PG=1 BW_REQUIRE_BAO=1 bash scripts/ci/tagged-tests.sh || exit 1
 # The token mount maximum test changes the whole OpenBao while it runs (it tunes the root's token/
 # mount, and leaves the server's default), so it runs alone, after the others, and only against a
 # server this run has to itself: CI's service container, or the dev-bao of a named BW_DEV_INSTANCE.
