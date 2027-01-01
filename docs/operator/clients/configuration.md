@@ -414,8 +414,8 @@ machine gets it yet.
   text stays.
 - Where a card cannot be changed here, the page says why before you type. Change it in the
   configuration text that gives it. **Set by** names that text where the page has the line.
-- Where a shared text gives a card its address, the page says that another address cannot be added
-  here, beside the card and in the form, and names the fragment. You can still change the card's
+- Where a fragment gives a card its address and this page cannot add another, the page says so
+  beside the card and in the form, and names the fragment. You can still change the card's
   gateways, or take all addresses away and set DHCPv4 on. Change an address in that fragment.
 - On **Changes**, open the machine under **What each machine would get** to read its warnings, such
   as a second default gateway.
