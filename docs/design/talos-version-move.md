@@ -17,7 +17,7 @@ when a person says so, after the machines.
 
 | What the person does | What the pages and commands say |
 | --- | --- |
-| **1. Prepares.** Opens the cluster's page, presses **Move to Talos v1.15** and reads the list on top. Nothing has to be upgraded yet. | The machines that leave a Kubernetes image unnamed: name the version, save, and send it to each before it is upgraded. The machines on a Kubernetes that v1.15 does not take: upgrade Kubernetes outside Bronzeward and import them again before upgrading them. The settings that name a v1.14 installer. |
+| **1. Prepares.** Opens the cluster's page, presses **Move to Talos v1.15** and reads the list on top. Nothing has to be upgraded yet. | The machines that leave a Kubernetes image unnamed: name the version, save, and send it to each before it is upgraded. The machines on a Kubernetes that v1.15 does not take: upgrade Kubernetes outside Bronzeward to a version that both Talos versions take, then import them again and save, before upgrading them. The settings that name a v1.14 installer. |
 | **2. Upgrades one machine** with `talosctl upgrade`. | The machine: "Runs Talos v1.15.0". The cluster: "Configuration written for v1.14. Machines run v1.15 (1) and v1.14 (4)." A version that Bronzeward does not support, such as v1.16, stays refused. |
 | **3. Goes on working** for hours or days: changes, saves, sends. | Everything works as before, on both kinds of machine. A setting that only v1.15 knows is refused: "not known in Talos v1.14". |
 | **4. Upgrades the rest.** | The counts move. The move page lists the machines that still run v1.14 or cannot be read. |
@@ -59,8 +59,9 @@ release would then depend on a read that is old after the next upgrade. Not chos
 mark that a cluster was moved, because the running versions and the newest saved version say enough.
 
 **Moving is its own act, like going back.** It saves a version with the same settings and the new
-cluster's version. It is refused while a change or an import waits. The cluster's version changes
-in that save and in nothing else. Whoever may save may move. Not chosen: a waiting change, because every
+cluster's version. It is refused while a change or an import waits, also one that arrives while the
+move runs: nothing written for v1.14 is left waiting under v1.15. The cluster's version changes in that
+save and in nothing else. Whoever may save may move. Not chosen: a waiting change, because every
 other waiting value would have to be judged against one of two versions.
 
 **Going back keeps the cluster's version.** An older version's settings are saved for the version the
@@ -77,7 +78,7 @@ Each line names the machine, and nothing is changed.
 | --- | --- |
 | a machine runs an older version than the target, or cannot be read | upgrades it, or brings it back |
 | a change or an import waits | saves it, or undoes it |
-| a machine's Kubernetes version is outside the target's: v1.15 does not take 1.32 | upgrades Kubernetes first, outside Bronzeward, and imports the machines again |
+| a machine's Kubernetes version is outside the target's: v1.15 does not take 1.32 | upgrades Kubernetes first, outside Bronzeward, to a version both take, and imports the machines again |
 | a machine leaves a Kubernetes image unnamed, or machines would come to different Kubernetes versions | names the version the cluster runs, for all machines |
 | the target version refuses a setting | changes or removes the setting |
 
@@ -155,12 +156,15 @@ Each step is one pull request with its own use. Line numbers below are of commit
   say "the same minor version" today.
 - **Also:** the cluster's page names the machines that leave a Kubernetes image unnamed, and a
   publication and an apply refuse them as said above. Both also refuse a release whose Kubernetes
-  version is outside what the machine's running Talos takes: an apply tests the release it sends against
-  the read it just made, so a version saved before the upgrade is held back. The compiler tells an
-  unnamed image for the kubelet today (`KubeletImageUnset`); the four control plane images need the same
-  test.
-- **To settle in the build:** where the names are computed; the refusal's words for a machine that is
-  older. A server of the release before, beside this one, still asks for the same version.
+  version is outside what the machine's running Talos takes, so a version saved before the upgrade is
+  held back.
+- **To settle in the build:**
+  - where the names are computed, and the test for an unnamed control plane image (the kubelet's is
+    `KubeletImageUnset`);
+  - that an apply makes both tests on the newest read, also a read after the plan was committed, at
+    dispatch and on a retry (`internal/api/attempt.go:247`, `internal/api/commit.go:461`);
+  - the refusal's words for a machine that is older. A server of the release before, beside this one,
+    still asks for the same version.
 
 ### C. Move the cluster
 
@@ -171,13 +175,12 @@ Each step is one pull request with its own use. Line numbers below are of commit
   ([persistence and API §3.8](../spec/persistence-api.md#38-versions)). The version list says the move.
 - **Tables:** `cluster.contract`, written only by that save's commit; the save's request holds the
   target; `release.contract` already records each version's.
-- **A change or an import that arrives while the move runs:** the move's commit locks the cluster's row,
-  as a waiting-change write does, and fails where a change or an import waits at that moment. An import's
-  commit does not take that lock today (`internal/api/runner.go:394`). It gets it, so an import that
-  commits first stops the move, and one that commits after is checked against v1.15.
-- **To settle in the build:** the command's name; that a machine whose configuration does not change
-  is not asked to be sent again; what a page reads while a move is queued; a test that moves a cluster
-  with an imported v1.14 machine and compares the result on a v1.15 node.
+- **To settle in the build:**
+  - how the move's commit is ordered with a change's and an import's, so that neither passes the other:
+    an import's commit takes no lock on the cluster's row today (`internal/api/runner.go:394`);
+  - the command's name, and what a page reads while a move is queued;
+  - that a machine whose configuration does not change is not asked to be sent again;
+  - a test that moves a cluster with an imported v1.14 machine and compares the result on a v1.15 node.
 
 ## Not covered
 
