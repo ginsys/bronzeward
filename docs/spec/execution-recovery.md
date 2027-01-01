@@ -342,8 +342,8 @@ node whose running minor does not take the release fails the precondition
 ([compilation §10.2](compilation.md#102-pinning-and-refusals)): an older or
 unlisted minor, and a newer one where the release leaves a Kubernetes image
 unnamed or holds a version that the minor does not take. A send rests on the
-newest read that Bronzeward stored before it; an upgrade after that read is not
-seen.
+newest read that Bronzeward had stored when it recorded the attempt; an upgrade
+that only a later read shows does not stop that send.
 
 ### 3.2 The commitment transaction
 

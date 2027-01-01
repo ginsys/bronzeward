@@ -196,7 +196,11 @@ func TestPublicationUpgradedBeforeCommit(t *testing.T) {
 	for _, c := range []struct {
 		name, text string
 		refused    bool
-	}{{"named", all, false}, {"unnamed", without(all, "KubeletConfig"), true}} {
+	}{
+		{"named", all, false},
+		{"unnamed", without(all, "KubeletConfig"), true},
+		{"named, a Kubernetes the newer does not take", generatedConfig(t, "1.32.4"), true},
+	} {
 		t.Run(c.name, func(t *testing.T) {
 			b := newBuildEnv(t)
 			_, r := b.publicationReader()
@@ -233,7 +237,8 @@ const (
 	causeUnlisted = "the machine runs Talos v1.16, which this Bronzeward does not support; a newer Bronzeward may"
 	causeUnnamed  = "the machine runs Talos v1.15 and the release names no image for the kubelet; publish a version that " +
 		"names Kubernetes v1.36.0, then plan again"
-	causeUnshown    = "the machine runs Talos v1.15, and whether the release names its Kubernetes images cannot be read"
+	causeUnshown = "the machine runs Talos v1.15, and whether the release names its Kubernetes images cannot be read; " +
+		"publish a new version, then plan again"
 	causeKubernetes = "the machine runs Talos v1.15, which does not take the release's Kubernetes v1.32.4; upgrade Kubernetes " +
 		"outside Bronzeward, import the machine again, publish, then plan again"
 	causeNoVersion  = "the evidence shows no running Talos version"
@@ -254,6 +259,15 @@ func newerAttemptEnv(t *testing.T, target string) *attemptEnv {
 	return ae
 }
 
+// releaseKubernetes rewrites the Kubernetes version the plan's release records.
+func releaseKubernetes(t *testing.T, ce *commitEnv, version string) {
+	t.Helper()
+	mustExec(t, ce.db, `ALTER TABLE release DISABLE TRIGGER immutable_rows`)
+	mustExec(t, ce.db, `UPDATE release SET kubernetes_version = $2 WHERE id = (SELECT release FROM plan WHERE id = $1)`,
+		ce.pid, version)
+	mustExec(t, ce.db, `ALTER TABLE release ENABLE TRIGGER immutable_rows`)
+}
+
 func TestCommitmentNewerMachine(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ name, target, kubernetes, version, cause string }{
@@ -270,10 +284,7 @@ func TestCommitmentNewerMachine(t *testing.T) {
 			t.Parallel()
 			ce := newerCommitEnv(t, c.target)
 			if c.kubernetes != "" {
-				mustExec(t, ce.db, `ALTER TABLE release DISABLE TRIGGER immutable_rows`)
-				mustExec(t, ce.db, `UPDATE release SET kubernetes_version = $2 WHERE id = (SELECT release FROM plan WHERE id = $1)`,
-					ce.pid, c.kubernetes)
-				mustExec(t, ce.db, `ALTER TABLE release ENABLE TRIGGER immutable_rows`)
+				releaseKubernetes(t, ce, c.kubernetes)
 			}
 			ce.approveIt(t)
 			obs := ce.evidence(t, ce.pid, func(s *evSeed) { s.version = c.version })
@@ -292,12 +303,19 @@ func TestCommitmentNewerMachine(t *testing.T) {
 func TestAttemptAfterUpgrade(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
-		name, target string
-		refused      bool
-	}{{"named", namesKubelet, false}, {"unnamed", "", true}} {
+		name, target, kubernetes string
+		refused                  bool
+	}{
+		{"named", namesKubelet, "", false},
+		{"unnamed", "", "", true},
+		{"named, a Kubernetes the newer does not take", namesKubelet, "v1.32.4", true},
+	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			ae := newerAttemptEnv(t, c.target)
+			if c.kubernetes != "" {
+				releaseKubernetes(t, ae.commitEnv, c.kubernetes)
+			}
 			obs := ae.evidence(t, ae.pid, func(s *evSeed) { s.purpose, s.controller, s.version = "drift", "another", "v1.15.0" })
 			_, err := ae.a.recordAttempt(context.Background(), ae.op, 1)
 			if c.refused {

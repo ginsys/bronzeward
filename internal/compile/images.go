@@ -31,9 +31,9 @@ var components = []component{
 		off: []string{"cluster", "proxy", "disabled"}},
 }
 
-// ImageNaming reads a configuration text, composed or redacted. A worker runs the kubelet alone; a
-// role that does not read counts as a control plane. A value redaction hid is a name; a section it
-// hid shows none.
+// ImageNaming reads a configuration text, which publication and apply take redacted. A worker runs
+// the kubelet alone; a role that does not read counts as a control plane. A value redaction hid is a
+// name; a section it hid shows none, and a switch it hid counts as on.
 func ImageNaming(text string) (Naming, error) {
 	var v1alpha1 map[string]any
 	own := map[string]map[string]any{}
@@ -54,7 +54,8 @@ func ImageNaming(text string) (Naming, error) {
 			v1alpha1 = doc
 		}
 	}
-	worker := at(v1alpha1, "machine", "type") == "worker"
+	role := at(v1alpha1, "machine", "type")
+	worker := role == "worker" || role == "join" // Talos's old word for a worker
 	var n Naming
 	for i, c := range components {
 		if worker && i > 0 {
@@ -72,14 +73,6 @@ func ImageNaming(text string) (Naming, error) {
 		}
 	}
 	return n, nil
-}
-
-// ImageNaming is ImageNaming of the composed configuration.
-func (c Compiled) ImageNaming() (Naming, error) {
-	if c.m.s == nil {
-		return Naming{}, errors.New("compile: no compiled configuration")
-	}
-	return ImageNaming(string(c.m.bytes()))
 }
 
 // at is the value at path in a decoded document, nil where there is none.

@@ -3126,11 +3126,13 @@ outcomes through both implementations (E3 §4.3); the choice belongs to
   the contract, the release for that node names the kubelet image, and on a
   control plane also the API server, controller manager, scheduler and proxy
   images, each unless the component is switched off. The release's Kubernetes
-  version is also inside the window of the node's running minor. An image that
-  the redacted configuration hides counts as named.
+  version is also inside the window of the node's running minor. The images and
+  switches are read from the redacted configuration: an image that it hides
+  counts as named, and a switch that it hides counts as on.
 - **A name is not taken away.** A publication is refused where a machine's newest
   release names one of these images and the new one leaves it unnamed, whatever
-  the node runs. The version in the name may change.
+  the node runs. The version in the name may change. A release that stores no
+  redacted configuration shows no name, and this refusal does not happen.
 - **The PoC compiles only the contracts on the list of supported contracts
   (choices §16.25 and §16.33), and the list holds v1.14 and v1.15.** A v1.12
   contract was also accepted, but v1.10 and v1.11 contracts were refused in

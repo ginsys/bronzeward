@@ -52,10 +52,11 @@ Results hold for that topology only. A cluster can also have Talos v1.15; the fi
   you upgrade the machine, because Talos fills an unnamed image with its own newer version. It also
   refuses a Kubernetes version that the machine's Talos does not take. An older machine, or a version
   that Bronzeward does not support, is refused as before. A name that a machine's last published
-  configuration has cannot be taken away; you can change its version.
-- **Naming the older version after an upgrade moves Kubernetes back.** A machine that you upgraded
-  without a named kubelet runs a newer one. The refusal says to name the version that your last release
-  records; applying it puts that machine's kubelet back by one minor version.
+  configuration has cannot be taken away; you can change its version. Where that published
+  configuration cannot be shown, Bronzeward knows none of its names and does not refuse.
+- **Read the running Kubernetes version before you name one after a Talos upgrade.** A machine that you
+  upgraded without a named kubelet runs a newer one. The refusal names the version that the release
+  records, not the one the machine runs, so applying it can move that machine's kubelet back.
 - **A stored text has three limits.** A text with YAML aliases writes out to at most 512 KiB; the
   paths of all keys and list items of any text, with the indentation of its further lines, come to
   at most 4 MiB, so a very long list is refused too; and lists and blocks nest at most 128 deep. A
