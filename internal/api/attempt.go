@@ -244,16 +244,21 @@ func (a *API) recordAttemptTx(ctx context.Context, tx *sql.Tx, operation string,
 	}
 	var basis int64
 	var startedAt time.Time
-	var identityMatches, digestMatches, minorMatches bool
+	var identityMatches, digestMatches bool
+	var running string
 	if err := tx.QueryRowContext(ctx, `SELECT o.basis, se.at, `+identityMatch+`,
-			o.configuration_digest IS NOT DISTINCT FROM p.expected_digest, `+minorMatch+`
+			o.configuration_digest IS NOT DISTINCT FROM p.expected_digest, coalesce(`+runningMinor+`, '')
 		FROM observation o JOIN machine_event se ON se.machine = o.machine AND se.revision = o.basis
-			JOIN plan p ON p.id = $2 JOIN release rl ON rl.id = p.release
+			JOIN plan p ON p.id = $2
 			JOIN machine m ON m.id = o.machine JOIN cluster c ON c.id = m.cluster
-		WHERE o.id = $1`, obs, plan).Scan(&basis, &startedAt, &identityMatches, &digestMatches, &minorMatches); err != nil {
+		WHERE o.id = $1`, obs, plan).Scan(&basis, &startedAt, &identityMatches, &digestMatches, &running); err != nil {
 		return r, machine, plan, err
 	}
-	newer, err := newerContradiction(ctx, tx, machine, plan, basis)
+	sent, err := readPlanRelease(ctx, tx, plan)
+	if err != nil {
+		return r, machine, plan, err
+	}
+	newer, err := newerContradiction(ctx, tx, machine, plan, basis, sent)
 	if err != nil {
 		return r, machine, plan, err
 	}
@@ -275,8 +280,8 @@ func (a *API) recordAttemptTx(ctx context.Context, tx *sql.Tx, operation string,
 		return r, machine, plan, refused("the evidence shows another machine identity", obs)
 	case !digestMatches:
 		return r, machine, plan, refused("the evidence shows a configuration digest other than the plan's", obs)
-	case !minorMatches:
-		return r, machine, plan, refused("the evidence shows a running Talos minor other than the release's contract", obs)
+	case sent.cause(running) != "":
+		return r, machine, plan, refused(sent.cause(running), obs)
 	case newer.Valid:
 		return r, machine, plan, refused("a newer observation contradicts the evidence", newer.String)
 	}
