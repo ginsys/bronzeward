@@ -122,6 +122,13 @@ bronzewardctl release provenance <release> <machine>
    one was not redacted.", where the release's hostname came from (taken from the machine's name, set in the configuration, left to the node, the legacy stable-hostname setting, or not recorded) and, for a name taken from the machine's name, how it differs from the release last applied to the machine and from the machine's current name, a line "Not checked: ..." where a clash with another machine's node name could not be checked (the review hides an input to the node name, or the release was made before node names were recorded), and a table "Provenance (secret references only)" with the
    same records as the command, with the source revision and its path in separate columns. Under "Next step" it offers **Plan adopt** or **Plan apply** for a
    machine that needs one; for an adopted machine **Plan apply** is outlined, since nothing has to be applied. Pressing it opens the plan page and sends nothing.
+5. Open the cluster and press **Versions**. Each release of the cluster is a version, with its
+   number, who made it, when, and the machines that run it, such as "Runs on 2 of 3 that should".
+   Above the list stand the machines that run **as imported** and those whose version is not known.
+   Press a version to read which fragments it holds for all machines, for the control plane, for
+   workers and on one machine alone. The page shows no machine's own settings; where you may read
+   them, it links to the imported configuration. A machine's own page has the rows **Should run**
+   and **Runs**. The pages need a server of API revision 69.
 
 ## What can go wrong
 

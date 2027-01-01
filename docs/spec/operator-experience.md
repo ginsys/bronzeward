@@ -2616,6 +2616,19 @@ The page also links **Standing approval rules** ([§5.10](#510-standing-approval
 `web/src/cluster-page.tsx`, [#1318](https://github.com/ginsys/bronzeward/issues/1318)); the link reads
 nothing.
 
+The page links **Versions** too (`/clusters/{id}/versions`, `web/src/versions.tsx`,
+[#1733](https://github.com/ginsys/bronzeward/issues/1733)), which needs API revision 69: the versions of the cluster
+([persistence and API §3.8](persistence-api.md#38-versions)), newest first, each with its number, how and by whom it
+was made, when, and how many machines run it. The page counts that from `runsVersion` over every page of
+`GET /machines`; until the last page is read it says "reading", and "not counted" where a page is not read. It says how
+many should run a version where those are not the same machines, how many of those that run it were changed on the
+machine, and above the list which machines run as imported or at a version that is not known, by name up to five, each
+one changed on the machine marked so (above five, how many of them were). One
+version (`/clusters/{id}/versions/{release}`) shows the fragments for all machines, the control plane and workers, with
+the names of the machines where not every machine of the place gets one, and each machine with what is attached to it
+alone and what the reader has of its own text: a link to the imported configuration, or why there is none. It renders no
+text of a version. A machine's page has the rows **Should run** and **Runs**.
+
 The page links **Changes** too (`/clusters/{id}/changes`, `web/src/changes.tsx`,
 [#1731](https://github.com/ginsys/bronzeward/issues/1731)), which needs API revision 55: the changes that wait
 ([persistence and API §3.7](persistence-api.md#37-changes-that-wait-partly-built)), by place, each with the

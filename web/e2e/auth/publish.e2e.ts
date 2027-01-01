@@ -143,6 +143,31 @@ describe("the publication page (#342)", () => {
     expect((await writes()).map(([m, r]) => `${m} ${r}`)).toEqual([`POST /drafts/${id}/publications`]);
   });
 
+  it("the cluster's Versions page lists a version and opens its places, served by the injector, and writes nothing [step publication.5]", async function () {
+    this.timeout(180_000);
+    const version = { release: REL, number: 1, publishedBy: { principal: "h-publisher", role: "publisher" }, publishedAt: "2026-11-11T22:00:00Z", madeBy: "publication" };
+    const fragment = { fragment: "synthetic-ntp", revision: `frv_${"f".repeat(26)}`, revisionNumber: 1, profile: null, machines: [machine] };
+    const bodies = {
+      [`/clusters/${cluster}/versions`]: { items: [version] },
+      [`/clusters/${cluster}/versions/${REL}`]: {
+        ...version,
+        places: [{ place: "all", items: [fragment] }, { place: "controlplane", items: [] }, { place: "worker", items: [] }],
+        machines: [{ machine, name: "cp-1", role: "controlplane", importBase: null, ownText: "not-read", document: null, attached: [] }],
+      },
+    };
+    expect(await fixtureSignIn("h-viewer", {}, { upstream: at, bodies })).toMatch(SERVER);
+    await $('nav[aria-label="Main"]').$("a=Clusters").click();
+    await $(`main a[href="/clusters/${cluster}"]`).click();
+    await $("main").$("a=Versions").click();
+    // The machine is the deployment's own, which no release covers.
+    await expect($('section[aria-label="The version list"]')).toHaveText(expect.stringContaining("Runs on no machine"), { wait: 20_000 });
+    await $("main").$("a=Version 1").click();
+    await expect($('section[aria-label="All machines"]')).toHaveText(expect.stringContaining("synthetic-ntp, version 1"), { wait: 20_000 });
+    await expect($('section[aria-label="Machines"]')).toHaveText(expect.stringContaining("You may not read it."));
+    // once: the last page is shown (awaited above), and neither page has anything that writes.
+    expect(await writes()).toEqual([]);
+  });
+
   // The page's answer to Publish: the accepted line and what follows it. Publish stays disabled once the
   // write is accepted, so a keyboard user's focus must move here and not fall to the body (2.4.3).
   const ANSWER = '[data-testid="publish-answer"]';

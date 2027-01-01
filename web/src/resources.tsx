@@ -62,6 +62,7 @@ import { actWords, alertSentence, assignmentName, dependencyName, importedConfig
 import { ClusterLink, type Held, MachineById, Named, OperationHeading, OperationRef, PlanHeading, ReleaseHeading, ReleaseRef, RevisionNumber, useBody, useOperationTitle, useReleaseTitle, useMachineText, usePlanTitle } from "./titles.tsx";
 import { firstSentence, ListHead, Note, PageHead, Panel } from "./layout.tsx";
 import { nextCell } from "./import-state.ts";
+import { VersionsPage, versionsRoute } from "./versions.tsx";
 import { inCluster, inSection, MachineWhere, objectLink } from "./where.tsx";
 import {
   AUDIT_NOTE, BUILT_FROM, CHANGES_NOTE, DEPENDENCIES_NOTE, DEPENDENCY_NOTE, DIFFERS_IN_FORM_ONLY, DRAFTS_AND_RELEASES, LIBRARY, IMPORTED_NOTE, IMPORTS_NOTE, OPEN_A_MACHINE, OPERATION_NOTE, OPERATIONS_NOTE, PLAN_NOTE,
@@ -837,6 +838,8 @@ export function view(path: string, query: string, go: (to: string) => void): Rea
   if (writing !== undefined) return <RuleNew key={path} id={writing} />;
   const rules = ruleListId(path);
   if (rules !== undefined) return <RuleList key={path} id={rules} query={query} go={go} />;
+  const versioned = versionsRoute(path);
+  if (versioned !== undefined) return <VersionsPage key={path} {...versioned} />;
   const configured = configurationId(path);
   if (configured !== undefined) {
     const machine = new URLSearchParams(query).get("machine");
