@@ -1,0 +1,26 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: bronzeward-db
+  namespace: bronzeward
+  annotations: {kustomize.toolkit.fluxcd.io/ssa: IfNotPresent}
+spec:
+  instances: 1
+  enablePDB: false
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.11-standard-trixie@sha256:b310491521ece4ec0f5a44008ac607352e96bff20883833d0acd833d80d26c5b
+  storage: {size: 10Gi}
+  bootstrap:
+    recovery:
+      source: backup
+      database: bronzeward
+      owner: bronzeward
+      recoveryTarget: {targetTime: "2027-01-01 11:50:18+01:00"}
+  externalClusters:
+    - name: backup
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters: {barmanObjectName: bronzeward-backup, serverName: bronzeward-db}
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters: {barmanObjectName: bronzeward-backup, serverName: bronzeward-db-2}

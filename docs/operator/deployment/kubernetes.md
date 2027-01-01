@@ -27,8 +27,9 @@ and a restart of the included OpenBao after removal
 ([record](../../design/research/20261224-kube-shape-rehearsal.md#two-pods-behind-one-service)). Two updates
 between published releases ran on a cluster in use with one replica. One more, with two replicas, its way back and
 the update again ran on a throwaway cluster
-([record](../../design/research/20261224-kube-shape-rehearsal.md#the-update-between-two-published-releases)). The
-backup options of the included database and OpenBao were not run.
+([record](../../design/research/20261224-kube-shape-rehearsal.md#the-update-between-two-published-releases)). On a
+throwaway cluster, an included database and OpenBao lost their volumes and came back from their backups
+([steps](kubernetes-database-and-openbao.md#restoring-both-included-parts)).
 
 The file `deploy/kubernetes/install/resourceset.yaml` is a template. A release fills in its version, image
 digests, OpenBao script and policies with `scripts/release/fill-resourceset.py`. Applied unfilled, it

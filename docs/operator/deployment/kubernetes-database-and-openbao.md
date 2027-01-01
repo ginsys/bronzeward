@@ -83,7 +83,8 @@ components:
 ```
 
 This backs up the database only. A restore also needs an OpenBao backup taken no earlier
-([upgrade and rollback](upgrade.md)).
+([upgrade and rollback](upgrade.md)). To restore this backup and an OpenBao snapshot, see
+[restoring both included parts](#restoring-both-included-parts).
 
 ## OpenBao
 
@@ -482,6 +483,9 @@ replaces `openbao.snap` only when the new snapshot arrived whole. Note that toke
 `bao read -field=accessor auth/token/lookup-self` prints in a pod shell signed in with it: after a restore
 it names the token to revoke again.
 
+Run `date --rfc-3339=seconds` first and keep its output with the snapshot: a restore of the database goes
+back to that time.
+
 ```sh
 read -r -s T && printf '%s\n' "$T" | kubectl -n bronzeward exec -i bronzeward-openbao-0 -- sh -c \
   'read -r BAO_TOKEN && export BAO_TOKEN && bao operator raft snapshot save /openbao/data/backup.snap >&2 &&
@@ -521,6 +525,9 @@ bao operator raft snapshot restore -force /openbao/data/restore.snap &&
   rm /openbao/data/restore.snap && unset BAO_TOKEN
 ```
 
+Then check `bao status` in the pod: it must say `Sealed false`. With a wrong seal key the restore command
+succeeds too, and OpenBao stays sealed.
+
 The restored OpenBao unlocks itself and is as it was when the snapshot was taken, with the old recovery key;
 the setup does not run again. The root token you just got is gone, and **a token present in the snapshot and
 revoked afterward can work again** while its lifetime lasts (the root tokens of this page have no end), the
@@ -532,3 +539,157 @@ policies and creation time.
 `kubectl -n bronzeward delete -k deploy/kubernetes/options/openbao` leaves the volume claim
 `data-bronzeward-openbao-0`.
 OpenBao starts without the `bronzeward-openbao-setup` ConfigMap, so you can delete that once it is set up.
+
+## Restoring both included parts
+
+These steps are for an installation the [ResourceSet](kubernetes.md) made, with the database backup above. They
+were [run once](../../design/research/20261224-kube-shape-rehearsal.md#restoring-both-included-parts): release
+`v0.1.0-alpha.4`, the static seal, one database instance, on the cluster that had lost both volumes. A new
+Kubernetes cluster, and an installation without Flux, were not tried.
+
+You need the `flux` command line, the backups in the `ObjectStore` with its credentials, an
+[OpenBao snapshot](#backup-and-removal) with the time noted before it, and the `bronzeward-openbao-seal` Secret
+or your saved `unseal.key`.
+
+### What a loss looks like
+
+With both volumes gone and Flux running:
+
+- OpenBao's StatefulSet makes a new, empty volume at once. The pod is not ready, because nothing initialised it.
+- CloudNativePG makes no new volume. The `Cluster` says
+  `Cluster is unrecoverable and needs manual intervention`, and Flux leaves it as it is.
+
+**Where the `Cluster` is deleted and nothing else is done, Flux makes an empty database**, and the next start of
+a Bronzeward pod makes a new installation in it. That database reads as healthy, so tell it from yours by
+what it holds:
+
+```sh
+kubectl -n bronzeward get cluster.postgresql.cnpg.io/bronzeward-db -o jsonpath='{.metadata.creationTimestamp}'
+kubectl -n bronzeward exec bronzeward-db-1 -c postgres -- psql -d bronzeward -Atc \
+  'select (select count(*) from cluster), (select count(*) from machine), (select count(*) from release)'
+kubectl -n bronzeward logs bronzeward-db-1 -c plugin-barman-cloud | grep 'Expected empty archive'
+```
+
+An empty one is newer than your loss, answers `0|0|0`, and cannot archive: the plugin finds your old log where
+it would write, and refuses with `Expected empty archive`. Take the same steps below; what was done in the empty
+installation is lost with it.
+
+### The steps
+
+1. **Stop Bronzeward** and note the time, which the recovery entry asks for. Set `stopped: true` in your
+   parameters and wait until the pods are gone, which can take several minutes:
+
+   ```sh
+   kubectl -n bronzeward patch resourcesetinputprovider bronzeward --type merge -p \
+     '{"spec":{"defaultValues":{"stopped":true}}}'
+   kubectl -n bronzeward wait --for=delete pod -l app.kubernetes.io/name=bronzeward --timeout=10m
+   ```
+
+2. **Keep Flux's hands off** the two parts. A `kubectl patch` of `spec.suspend` does not do this: the
+   ResourceSet takes it back at its next run.
+
+   ```sh
+   flux -n bronzeward suspend kustomization bronzeward-database
+   flux -n bronzeward suspend kustomization bronzeward-vault
+   ```
+
+3. **Note the database image, then delete the `Cluster`**, which destroys what its volume holds:
+
+   ```sh
+   kubectl -n bronzeward get cluster.postgresql.cnpg.io/bronzeward-db -o jsonpath='{.spec.imageName}'
+   kubectl -n bronzeward delete cluster.postgresql.cnpg.io/bronzeward-db
+   ```
+
+4. **Restore the database** with a `Cluster` of the same name that starts from the backup:
+
+   ```yaml
+   apiVersion: postgresql.cnpg.io/v1
+   kind: Cluster
+   metadata:
+     name: bronzeward-db
+     namespace: bronzeward
+     annotations: {kustomize.toolkit.fluxcd.io/ssa: IfNotPresent}
+   spec:
+     instances: 1
+     enablePDB: false
+     imageName: <the image from step 3>
+     storage: {size: 10Gi}
+     bootstrap:
+       recovery:
+         source: backup
+         database: bronzeward
+         owner: bronzeward
+         recoveryTarget: {targetTime: "<the time noted before the snapshot, such as 2027-01-01 12:00:00+01:00>"}
+     externalClusters:
+       - name: backup
+         plugin:
+           name: barman-cloud.cloudnative-pg.io
+           parameters: {barmanObjectName: bronzeward-backup, serverName: bronzeward-db}
+     plugins:
+       - name: barman-cloud.cloudnative-pg.io
+         isWALArchiver: true
+         parameters: {barmanObjectName: bronzeward-backup, serverName: bronzeward-db-2}
+   ```
+
+   ```sh
+   kubectl apply -f <that file>
+   kubectl -n bronzeward wait --for=condition=Ready cluster.postgresql.cnpg.io/bronzeward-db --timeout=10m
+   ```
+
+   `database` and `owner` make the operator's new `bronzeward-db-app` Secret fit the restored database. The two
+   `serverName` values are places in the store. The one under `externalClusters` is where the lost `Cluster`
+   wrote. The one under `plugins` is where this one writes from now on, and must never have been used: **your
+   next restore reads it**, and the old place stays as it is. PostgreSQL does not start where nothing was
+   committed or rolled back after the target time; leave `recoveryTarget` out then.
+
+5. **Restore OpenBao** from the snapshot. Keep its StatefulSet, which Flux will not make again while suspended.
+   If its volume is not already new and empty, remove it, which destroys what it holds:
+
+   ```sh
+   kubectl -n bronzeward delete pvc data-bronzeward-openbao-0 --wait=false
+   kubectl -n bronzeward delete pod bronzeward-openbao-0
+   ```
+
+   Then, with the same seal Secret, run `bao operator init -recovery-shares=1 -recovery-threshold=1` in the pod,
+   keep the root token for this step only, restore the snapshot as under
+   [backup and removal](#backup-and-removal), and check for `Sealed false`. Where it says `Sealed true`, the key
+   is wrong: correct the Secret, remove the volume as above and do this step again. Revoke the token that took
+   the snapshot, as described there.
+
+6. **Give the two parts back to Flux.** It leaves the restored `Cluster` and OpenBao as they are.
+
+   ```sh
+   flux -n bronzeward resume kustomization bronzeward-database
+   flux -n bronzeward resume kustomization bronzeward-vault
+   ```
+
+7. **Start in recovery mode**, then record the entry and watch each machine, as in
+   [restoring from a backup](../recovery.md#3-record-the-entry):
+
+   ```sh
+   kubectl -n bronzeward patch resourcesetinputprovider bronzeward --type merge -p \
+     '{"spec":{"defaultValues":{"stopped":false,"recoveryStart":true}}}'
+   ```
+
+8. **Start normally**, as in [step 5 of that page](../recovery.md#5-restart-normally), also where recovery
+   mode has already ended:
+
+   ```sh
+   kubectl -n bronzeward patch resourcesetinputprovider bronzeward --type merge -p \
+     '{"spec":{"defaultValues":{"recoveryStart":false}}}'
+   ```
+
+9. **Take a base backup now.** Until there is one, the new place holds only log, and nothing can be restored
+   from it; the schedule's next run can be a day away.
+
+   ```yaml
+   apiVersion: postgresql.cnpg.io/v1
+   kind: Backup
+   metadata: {name: bronzeward-db-after-restore, namespace: bronzeward}
+   spec:
+     cluster: {name: bronzeward-db}
+     method: plugin
+     pluginConfiguration: {name: barman-cloud.cloudnative-pg.io}
+   ```
+
+Where your parameters are kept in Git, make the changes of steps 1, 7 and 8 there.

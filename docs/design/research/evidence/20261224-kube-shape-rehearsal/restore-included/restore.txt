@@ -1,0 +1,177 @@
+## Noted before the loss
+
+time read before the snapshot command: 2027-01-01 11:50:18+01:00
+base backup: 20270101T104816 2027-01-01T10:48:16Z 2027-01-01T10:49:42Z
+
+## Grant records in the database before the loss (reason only)
+
+R1
+R2
+R3
+R4
+
+## Control: a restore with no target holds everything the archive got, and not R4 (R3 is there in spite of its name: a first delete removed nothing and the store came back)
+
+R1-after-base-backup
+R2-after-snapshot
+R3-never-archived
+
+## Restored to the noted time: the app Secret fits
+
+dbname=bronzeward user=bronzeward
+bronzeward|bronzeward
+
+## The database against the list written before the loss
+
+tables compared (name, row count, MD5 of every row): 74; differing: 1
+before: instance|1|ddbb7723c231201a05f714f0e62a88d4
+after:  instance|1|a6dc26655f6aa77da9811b58b2803d94
+columns of instance: id, lease, expires_at (the running server renews its lease)
+role_grant rows equal: True; installation_state equal: True
+nodes (digest of each machine configuration):
+  equal: 2 of 2
+releases, waiting change and each machine's rendered review, byte for byte:
+  equal: 11396 bytes
+control, one byte changed:
+LAB/ev/expected-product.txt LAB/control-byte.txt differ: byte 283, line 2
+  the comparison fails: exit 1
+
+## Control: OpenBao restored under a wrong seal key
+
+restore command: exit 0
+Seal Type                static
+Recovery Seal Type       shamir
+Initialized              true
+Sealed                   true
+NAME                   READY   STATUS    RESTARTS   AGE
+bronzeward-openbao-0   0/1     Running   0          44s
+2027-01-01T11:19:04.268Z [WARN]  failed to unseal core: error="stored unseal keys are supported, but none were found: is the server initialized?"
+2027-01-01T11:19:17.223Z [WARN]  core: post-unseal upgrade seal keys failed: error="no recovery key found"
+2027-01-01T11:19:29.491Z [INFO]  core: failed to perform key upgrades, reloading using auto seal
+
+## OpenBao restored under the saved key
+
+restore command: exit 0
+Seal Type                static
+Recovery Seal Type       shamir
+Initialized              true
+Sealed                   false
+Cluster ID               75a33fd7-869b-bac2-fe54-75b37d76125c
+pod/bronzeward-openbao-0 condition met
+the token that took the snapshot, its policies after the restore: [default lab-snapshot]
+Success! Revoked token (if it existed)
+after the revoke: Error reading auth/token/lookup-self: Error making API request.
+
+URL: GET https://127.0.0.1:8200/v1/auth/token/lookup-self
+Code: 403. Errors:
+
+* permission denied
+
+## Flux resumed: the restored objects before and after
+
+cluster created=2027-01-01T11:17:25Z plugins={"barmanObjectName":"bronzeward-backup","serverName":"bronzeward-db-2"}
+bronzeward-db-1 b4f5e51f-ed85-4244-b68b-193411f5b3d5
+data-bronzeward-openbao-0 03b908f4-e490-4dea-9426-58b69ae89f87
+--
+cluster created=2027-01-01T11:17:25Z plugins={"barmanObjectName":"bronzeward-backup","serverName":"bronzeward-db-2"}
+bronzeward-db-1 b4f5e51f-ed85-4244-b68b-193411f5b3d5
+data-bronzeward-openbao-0 03b908f4-e490-4dea-9426-58b69ae89f87
+
+## Recovery mode
+
+Recovery entry in lab (https://10.73.43.3:30443)
+  restored:   database backup bronzeward-db 20270101T104816 taken at 2027-01-01 10:50:18 UTC; provider backup openbao.snap sha256:814dfe5071f25b29 cut taken at 2027-01-01 10:50:18 UTC
+  stopped at: 2027-01-01 11:13:14 UTC
+  reason:     database and OpenBao restored
+The entry mints a new epoch: every other client's pending write is refused.
+It marks every machine's scope pre-restore-unaccounted.
+It takes over every non-terminal apply-config operation as unresolved, and ends the running import and publish jobs.
+The server then releases each machine that passes every check, which takes several minutes; each other machine is yours to account, mark and release.
+Once every machine is released, recovery mode ends by itself.
+First, if you restored the database: put everybody removed after the moment you restored to in auth.deniedSubjects and restart the recovery instance, because the restore forgot those revocations.
+Enter recovery in lab (https://10.73.43.3:30443)? [y/N]:
+lab (https://10.73.43.3:30443): The installation entered recovery mode or was restored; what was read before may no longer hold.
+RECOVERY MODE is on in lab (https://10.73.43.3:30443) (start mode: recovery).
+Recovery mode entered (act act_2e5oqtd2eirrsgob3gms6pe7xe). Epoch ep_l4oasx6df3vxx4qepjylgrkkei, was ep_bwdd7gpuwwovoqulkquk6y33fi.
+Scopes marked pre-restore-unaccounted: 2 machines. Apply-config operations taken over: none.
+Restart the server normally when ready; recovery mode continues.
+Next: bronzewardctl --context 'lab' recovery status.
+
+Epoch            ep_l4oasx6df3vxx4qepjylgrkkei
+Recovery mode    off
+Start mode       recovery (GET /server)
+Entered          2027-01-01 11:22:09 UTC by h-all at https://10.73.43.100:8443: database and OpenBao restored
+Restore stopped  2027-01-01 11:13:14 UTC
+Restored         database backup bronzeward-db 20270101T104816 taken at 2027-01-01 10:50:18 UTC; provider backup openbao.snap sha256:814dfe5071f25b29 cut taken at 2027-01-01 10:50:18 UTC
+Exited           2027-01-01 11:22:59 UTC by the server, on the recovery entry of h-all at https://10.73.43.100:8443 (act act_2e5oqtd2eirrsgob3gms6pe7xe)
+Scopes           none in recovery
+
+A machine you added after the moment you restored to is not here: add it again.
+
+## Normal restart
+
+Recovery mode    off
+Start mode       normal (GET /server)
+Scopes           none in recovery
+MACHINE                                                  ENDPOINT          DESIRED                         APPLIED (SOURCE)                           OBSERVED             STATE
+mch_pdx2gzopz7bjrvxlwg4unjswci (rehearsal-controlplane-1)  10.73.43.2:50000  rel_weeohksd2ppb63dtmhh3rzveza  rel_weeohksd2ppb63dtmhh3rzveza (adoption)  =applied, 8m41s ago  adopted
+mch_rnxe5pbkxfopexnqilm5tsrsfm (rehearsal-worker-1)        10.73.43.3:50000  rel_weeohksd2ppb63dtmhh3rzveza  rel_weeohksd2ppb63dtmhh3rzveza (adoption)  =applied, 8m41s ago  adopted
+Health is not checked in this installation.
+
+## One publication after the restore
+
+Fragment restored-sysctl saved in draft drf_bcun5jh4lgyd4cupg5gmbpmobq as frv_kpriyxctewqdt5f4ngm2gry6pa (revision 1); draft revision 2.
+Assignment saved (draft revision 3).
+Publishing draft drf_bcun5jh4lgyd4cupg5gmbpmobq revision 3 (operation op_o5zhifj7hvxr6fvdzx6ywnphmm).
+  queued
+  claimed
+  succeeded
+Publication succeeded: release rel_bfr4gyxjvx6tfvltitbz367hzi (after-restore-sysctl, published 2027-01-01 11:32:18 UTC) is now Desired for 2 machines. Nothing has been sent to any machine.
+  mch_pdx2gzopz7bjrvxlwg4unjswci has Applied release rel_weeohksd2ppb63dtmhh3rzveza: plan an apply-config:
+    bronzewardctl --context 'lab' plan create --release 'rel_bfr4gyxjvx6tfvltitbz367hzi' --machine 'mch_pdx2gzopz7bjrvxlwg4unjswci' --operation 'apply-config'
+  mch_rnxe5pbkxfopexnqilm5tsrsfm has Applied release rel_weeohksd2ppb63dtmhh3rzveza: plan an apply-config:
+    bronzewardctl --context 'lab' plan create --release 'rel_bfr4gyxjvx6tfvltitbz367hzi' --machine 'mch_rnxe5pbkxfopexnqilm5tsrsfm' --operation 'apply-config'
+Review a machine's rendered configuration: bronzewardctl --context 'lab' release review rel_bfr4gyxjvx6tfvltitbz367hzi <machine>
+RELEASE                         TITLE                                                    CLUSTER                        DRAFT                                                     PUBLISHED                BY                                              MACHINES
+rel_bfr4gyxjvx6tfvltitbz367hzi  after-restore-sysctl, published 2027-01-01 11:32:18 UTC  cl_7jzjdxop4ewchtjiu4o2bf6wrm  drf_bcun5jh4lgyd4cupg5gmbpmobq (after-restore-sysctl) r3  2027-01-01 11:32:18 UTC  h-all at https://10.73.43.100:8443 (publisher)  2
+rel_weeohksd2ppb63dtmhh3rzveza  onboard lab, published 2027-01-01 10:46:56 UTC           cl_7jzjdxop4ewchtjiu4o2bf6wrm  drf_7zsdf657g55hbpmukm6rjep26u (onboard lab) r5           2027-01-01 10:46:56 UTC  h-all at https://10.73.43.100:8443 (publisher)  2
+
+## Archiving and a backup under the new server name
+
+ContinuousArchiving=True Continuous archiving is working
+scheduled: 0 0 2 * * * plugin
+backup.postgresql.cnpg.io/lab-after serverside-applied
+backup.postgresql.cnpg.io/lab-after condition met
+archives in the store:
+bronzeward-db
+bronzeward-db-2
+bronzeward-db-2/base/20270101T113233/backup.info status=DONE
+bronzeward-db/base/20270101T104816/backup.info status=DONE
+bronzeward-db/base/20270101T110500/backup.info status=FAILED
+segments under the new name: 8
+
+## Versions and images
+
+images:
+bootstrap-controller ghcr.io/cloudnative-pg/cloudnative-pg@sha256:6ed63fb1eabc68487e1abdc5ca70973ccb8caced885f887a8953f0260ca9293e
+bootstrap-instance ghcr.io/cloudnative-pg/postgresql@sha256:b310491521ece4ec0f5a44008ac607352e96bff20883833d0acd833d80d26c5b
+migrate ghcr.io/ginsys/bronzeward@sha256:b83003e15e62d8a7f6b8e38b4039e2b205cc566c16f1b197a6b6c2d92bc059e4
+openbao ghcr.io/openbao/openbao@sha256:91f37e006ca5a1ea274b146c5406e2abfb67e5338267ce56c0874285879d9e2d
+plugin-barman-cloud ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar@sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0
+postgres ghcr.io/cloudnative-pg/postgresql@sha256:b310491521ece4ec0f5a44008ac607352e96bff20883833d0acd833d80d26c5b
+prepare ghcr.io/ginsys/bronzeward-web@sha256:64f061d416c44156ed1acf1c7d20e933ff7ba6bdbcfd1820cc1050b902f00a8c
+server ghcr.io/ginsys/bronzeward@sha256:b83003e15e62d8a7f6b8e38b4039e2b205cc566c16f1b197a6b6c2d92bc059e4
+web ghcr.io/ginsys/bronzeward-web@sha256:64f061d416c44156ed1acf1c7d20e933ff7ba6bdbcfd1820cc1050b902f00a8c
+Kubernetes: v1.36.2
+Talos:  Tag:         v1.14.7
+cert-manager/cert-manager quay.io/jetstack/cert-manager-controller:v1.22.0
+cnpg-system/barman-cloud ghcr.io/cloudnative-pg/plugin-barman-cloud:v0.16.0
+cnpg-system/cnpg-controller-manager ghcr.io/cloudnative-pg/cloudnative-pg:1.31.0
+flux-system/flux-operator ghcr.io/controlplaneio-fluxcd/flux-operator:v0.65.0
+flux-system/helm-controller ghcr.io/fluxcd/helm-controller:v1.7.3
+flux-system/image-automation-controller ghcr.io/fluxcd/image-automation-controller:v1.3.1
+flux-system/image-reflector-controller ghcr.io/fluxcd/image-reflector-controller:v1.3.1
+flux-system/kustomize-controller ghcr.io/fluxcd/kustomize-controller:v1.10.3
+flux-system/notification-controller ghcr.io/fluxcd/notification-controller:v1.10.2
+flux-system/source-controller ghcr.io/fluxcd/source-controller:v1.10.3
+flux-system/source-watcher ghcr.io/fluxcd/source-watcher:v2.3.2

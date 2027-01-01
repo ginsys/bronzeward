@@ -1,6 +1,6 @@
 # Rehearsing an install from the published release
 
-24, 25 and 31 December 2026. Record for [ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612). Before
+24, 25 and 31 December 2026 and 1 January 2027. Record for [ginsys/bronzeward#1612](https://github.com/ginsys/bronzeward/issues/1612). Before
 Bronzeward is installed on a cluster in use, the release `v0.1.0-alpha.1` was installed from its published
 artifact on a throwaway cluster, in the same shape: a PostgreSQL and an OpenBao the deployment does not own, an
 HTTPS route through a gateway, and sign-in against Zitadel. No cluster in use was touched. In that rehearsal
@@ -28,6 +28,7 @@ one.
 | [What the route adds](#what-the-route-adds), and a long event stream | no cookie, CORS header or authentication; open after 20 minutes |
 | [Included OpenBao after removal](#the-included-openbao-after-removal), restarted and unsealed by hand | same marker, secret versions and key versions |
 | [Update between two published releases](#the-update-between-two-published-releases), back and forward again | passed; no read failed, two saves lost at the replacements |
+| [Restore with the included database and OpenBao](#restoring-both-included-parts) | passed |
 
 One gap in Bronzeward: where the provider's tokens live longer than `maxTokenLifetime`, neither client said so
 on a first sign-in ([below](#sign-in-against-a-provider-as-it-ships)); `main` has since gained that. Three things were missing from the operator pages: what a
@@ -549,6 +550,47 @@ the configurations were unchanged and the waiting change stayed
 were then run again from nothing: every number in the table is from that second attempt. The node refused the first
 setting tried for the digest control, which then ran with another.
 
+## Restoring both included parts
+
+1 January 2027, on a throwaway Talos cluster of two nodes. The published `v0.1.0-alpha.4`, its signature checked by
+Flux, was installed with the ResourceSet: the included database with both backup parameters, the included OpenBao
+under the static seal, and an S3 store outside the cluster over plain HTTP
+([versions](evidence/20261224-kube-shape-rehearsal/restore-included/restore.txt)). Both nodes were imported and
+adopted, one person got a grant and one change was left waiting. Then: a base backup, a record, the list of what
+must come back, an OpenBao snapshot at a noted time, and a second record. Both volumes were deleted with Flux
+running and nothing suspended.
+
+**What followed the loss** ([output](evidence/20261224-kube-shape-rehearsal/restore-included/loss.txt)). OpenBao got
+a new, empty volume at once. The database did not: its `Cluster` read
+`Cluster is unrecoverable and needs manual intervention` for the three minutes it was left. Once that `Cluster` was
+deleted, Flux made an empty database; it read as healthy, and the next Bronzeward pod's `migrate` made a new
+installation in it. Its log could not be archived (`Expected empty archive`), and its own base backup failed and
+left the old one usable.
+
+**The restore**, in the order of the [operator page](../../operator/deployment/kubernetes-database-and-openbao.md#restoring-both-included-parts),
+came back with ([output](evidence/20261224-kube-shape-rehearsal/restore-included/restore.txt),
+[the `Cluster`](evidence/20261224-kube-shape-rehearsal/restore-included/database.yaml)):
+
+- the record made before the snapshot, and not the one made after it;
+- 73 of 74 tables identical to the list; the one that differs holds the running server's lease;
+- the release, its rendered configuration for both machines and the waiting change byte for byte, and both nodes'
+  own configurations unchanged;
+- both machines released by the server, recovery mode ended by itself, a normal start and one new publication;
+- log archiving and a base backup under the new `serverName`, the old archive kept.
+
+A `kubectl patch` of a Kustomization's `suspend` was taken back by the ResourceSet; `flux suspend` held.
+
+| Control | Result |
+| :--- | :--- |
+| A record made after the last archived log, in a restore with no target time | absent; everything archived was there |
+| The comparison with one byte changed | failed |
+| OpenBao restored under a wrong seal key | the command exited 0; OpenBao stayed sealed and its pod not ready |
+| The kept files searched for the lab's tokens and keys, with one planted | none in the files; the planted one found |
+
+Not shown: a new Kubernetes cluster; TLS to the store; the Shamir or transit seal; two database pods; a gateway;
+stopping Bronzeward while its database is unrecoverable (it was stopped after the empty one had been made); a
+second restore, from the new `serverName`; retention. The lab ran the page's commands from scripts.
+
 ## Limits
 
 - Throwaway clusters only, and mostly one run of each result. The install, OpenBao's set-up and the HTTPS route ran
@@ -560,7 +602,7 @@ setting tried for the digest control, which then ran with another.
 - All private authorities. OpenBao and the identity provider with public certificates and a private database
   authority were not run.
 - [The later run](#two-pods-behind-one-service) does not show pods on two nodes answering.
-- **Not run:** the backup options of the included database and OpenBao; a graceful stop during a send; an apply
+- **Not run:** adding a database backup to a `Cluster` that has none; a graceful stop during a send; an apply
   over a slow or cut network; Bronzeward over a Talos cluster in use.
 - [The update to the next release](#the-update-to-the-next-release): one run of each, two machines of synthetic
   data, one database pod except where two are named, and both of those on one node. No gateway, no node loss or

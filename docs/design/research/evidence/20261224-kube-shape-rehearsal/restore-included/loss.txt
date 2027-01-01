@@ -1,0 +1,143 @@
+## Both volumes lost, Flux running, nothing suspended
+
+== 11:57:27 CET  before
+NAME                              READY   STATUS    RESTARTS   AGE
+pod/bronzeward-7d597c7469-q49rq   2/2     Running   0          11m
+pod/bronzeward-db-1               2/2     Running   0          12m
+pod/bronzeward-openbao-0          1/1     Running   0          12m
+NAME                                              STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+persistentvolumeclaim/bronzeward-db-1             Bound    pvc-94073324-e223-4148-8fec-f6cb9afa256a   10Gi       RWO            local-path     <unset>                 12m
+persistentvolumeclaim/data-bronzeward-openbao-0   Bound    pvc-354d8c57-78d3-45ad-9bf5-0207c008b66a   10Gi       RWO            local-path     <unset>                 12m
+== 11:57:28 CET  R4: the store goes away again; this record never reaches the archive
+000000010000000000000007|2027-01-01 10:55:31.37645+00
+Grant viewer to the subject 'h-author' of the issuer 'https://10.73.43.100:8443' on cluster lab.
+Reason: R4-never-archived
+Grant it? [y/N]:
+R1-after-base-backup
+R2-after-snapshot
+R3-never-archived
+R4-never-archived
+
+== 11:57:29 CET  the volumes go
+persistentvolumeclaim "bronzeward-db-1" deleted from bronzeward namespace
+persistentvolumeclaim "data-bronzeward-openbao-0" deleted from bronzeward namespace
+Warning: Immediate deletion does not wait for confirmation that the running resource has been terminated. The resource may continue to run on the cluster indefinitely.
+pod "bronzeward-db-1" force deleted from bronzeward namespace
+pod "bronzeward-openbao-0" force deleted from bronzeward namespace
+== 11:57:50 CET  the store is back; the backups are all that is left
+NAME                              READY   STATUS    RESTARTS   AGE
+pod/bronzeward-7d597c7469-q49rq   2/2     Running   0          11m
+pod/bronzeward-openbao-0          0/1     Running   0          21s
+
+NAME                                              STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+persistentvolumeclaim/data-bronzeward-openbao-0   Bound    pvc-593f6ce3-a7bd-4a67-a7b9-3e681a5327e2   10Gi       RWO            local-path     <unset>                 21s
+NAME                                       CAPACITY   ACCESS MODES   RECLAIM POLICY   STATUS   CLAIM                                  STORAGECLASS   VOLUMEATTRIBUTESCLASS   REASON   AGE
+pvc-593f6ce3-a7bd-4a67-a7b9-3e681a5327e2   10Gi       RWO            Delete           Bound    bronzeward/data-bronzeward-openbao-0   local-path     <unset>                          17s
+NAME            AGE   INSTANCES   READY   STATUS                                                   PRIMARY
+bronzeward-db   12m                       Cluster is unrecoverable and needs manual intervention   bronzeward-db-1
+
+## Three minutes later, and left alone
+
+== 12:00:53 CET  3 min after the loss
+NAME                              READY   STATUS    RESTARTS   AGE
+pod/bronzeward-7d597c7469-q49rq   1/2     Running   0          14m
+pod/bronzeward-openbao-0          0/1     Running   0          3m23s
+NAME            AGE   INSTANCES   READY   STATUS                                                   PRIMARY
+bronzeward-db   15m                       Cluster is unrecoverable and needs manual intervention   bronzeward-db-1
+Cluster is unrecoverable and needs manual intervention | One or more instances were previously created, but no PersistentVolumeClaims (PVCs) exist. The cluster is in an unrecoverable state. To resolve this, restore the cluster from a recent
+
+NAME                                                            AGE   READY   STATUS
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-app        15m   True    Applied revision: v0.1.0-alpha.4@sha256:5cdedbf85febcc3a1ad900bcbafe8d0fd4982067ae7755384efb907f9cbe3c69
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-database   15m   True    Applied revision: v0.1.0-alpha.4@sha256:5cdedbf85febcc3a1ad900bcbafe8d0fd4982067ae7755384efb907f9cbe3c69
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-install    15m   True    Applied revision: v0.1.0-alpha.4@sha256:5cdedbf85febcc3a1ad900bcbafe8d0fd4982067ae7755384efb907f9cbe3c69
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-vault      15m   True    Applied revision: v0.1.0-alpha.4@sha256:5cdedbf85febcc3a1ad900bcbafe8d0fd4982067ae7755384efb907f9cbe3c69
+
+NAME                                            AGE   READY   STATUS
+resourceset.fluxcd.controlplane.io/bronzeward   15m   True    Reconciliation finished in 1m25s
+2027/01/01 11:00:47 instance registration: not confirmed; trying again at the next heartbeat: failed to connect to `user=bronzeward database=bronzeward`: 10.102.64.62:5432 (bronzeward-db-rw.bronzeward.svc): dial error: dial tcp 10.102.64.62
+2027/01/01 11:00:49 dispatch of takeover: failed to connect to `user=bronzeward database=bronzeward`: 10.102.64.62:5432 (bronzeward-db-rw.bronzeward.svc): dial error: dial tcp 10.102.64.62:5432: connect: connection refused; retried after 15
+
+## The Cluster deleted by hand: Flux makes an empty database
+
+== 12:01:09 CET  what the Cluster says before it is deleted
+ghcr.io/cloudnative-pg/postgresql:17.11-standard-trixie@sha256:b310491521ece4ec0f5a44008ac607352e96bff20883833d0acd833d80d26c5b
+cluster.postgresql.cnpg.io "bronzeward-db" deleted from bronzeward namespace
+== 12:01:10 CET  reconcile now instead of waiting for the 10 minute interval
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-database annotated
+cluster.postgresql.cnpg.io/bronzeward-db condition met
+cluster.postgresql.cnpg.io/bronzeward-db condition met
+NAME            AGE    INSTANCES   READY   STATUS                     PRIMARY
+bronzeward-db   107s   1           1       Cluster in healthy state   bronzeward-db-1
+NAME                  AGE   READY   STATUS
+bronzeward-database   17m   True    Applied revision: v0.1.0-alpha.4@sha256:5cdedbf85febcc3a1ad900bcbafe8d0fd4982067ae7755384efb907f9cbe3c69
+Initialized=True BootstrapCompleted: Cluster has been bootstrapped
+Ready=True ClusterIsReady: Cluster is Ready
+ReplicasHealthy=True AllReplicasHealthy: No replica has diverged from the current primary's timeline.
+ConsistentSystemID=True Unique: A single, unique system ID was found across reporting instances.
+ContinuousArchiving=False ContinuousArchivingFailing: rpc error: code = Unknown desc = unexpected failure invoking barman-cloud-wal-archive: exit status 1
+
+## The Bronzeward pod replaced: migrate makes a new installation
+
+== 12:02:58 CET  the pod is replaced, as any node restart would do
+deployment.apps/bronzeward restarted
+NAME                          READY   STATUS    RESTARTS   AGE
+bronzeward-764bd79d6d-jw7d5   1/2     Running   0          75s
+ContinuousArchiving=False ContinuousArchivingFailing: rpc error: code = Unknown desc = unexpected failure invoking barman-cloud-wal-archive: exit status 1
+Found 2 pods, using pod/bronzeward-7d597c7469-q49rq
+applied [1 2 3 4 5]
+installation epoch ep_bwdd7gpuwwovoqulkquk6y33fi recorded
+the schema is at version 5 and admits this binary, at 5
+== 12:04:15 CET  what the database now holds
+0|0|0|0|0
+t|ep_yaovkxi3ygodmqapinmejs4uua|f|5
+
+## What tells the empty database from the lost one
+
+created=2027-01-01T11:01:10Z
+ContinuousArchiving=False rpc error: code = Unknown desc = unexpected failure invoking barman-cloud-wal-archive: exit status 1
+0|0|0|0
+WAL archive check failed for server bronzeward-db: Expected empty archive
+
+## Bronzeward stopped; a kubectl patch of suspend is undone
+
+== 12:09:14 CET  stop Bronzeward
+resourcesetinputprovider.fluxcd.controlplane.io/bronzeward patched
+pod/bronzeward-764bd79d6d-jw7d5 condition met
+pod/bronzeward-7d597c7469-q49rq condition met
+2027-01-01T11:13:14Z
+NAME                   READY   STATUS    RESTARTS   AGE
+bronzeward-db-1        2/2     Running   0          12m
+bronzeward-openbao-0   0/1     Running   0          15m
+
+== 12:13:14 CET  suspend
+kustomization.kustomize.toolkit.fluxcd.io/bronzeward-database patched
+resourceset.fluxcd.controlplane.io/bronzeward annotated
+NAME         AGE   READY     STATUS
+bronzeward   28m   Unknown   Reconciliation in progress
+suspend=
+
+## flux suspend holds through a reconcile
+
+== 12:14:28 CET  the ResourceSet finishes the reconcile that stopped Bronzeward
+resourceset.fluxcd.controlplane.io/bronzeward condition met
+suspend=
+
+== 12:15:07 CET  flux suspend, then a ResourceSet reconcile
+► suspending kustomization bronzeward-database in bronzeward namespace
+✔ kustomization suspended
+suspend=true
+suspend=true
+
+## The empty database's own backup in the old archive
+
+== 12:14:00 CET  the empty database's backup, as the store's tool reads it
+-- store/bronzeward/bronzeward-db/base/20270101T104816/backup.info
+begin_time=2027-01-01 10:48:16.037802+00:00
+end_time=2027-01-01 10:49:42.156041+00:00
+status=DONE
+systemid=7725788685389221916
+-- store/bronzeward/bronzeward-db/base/20270101T110500/backup.info
+begin_time=2027-01-01 11:05:00.898551+00:00
+end_time=None
+status=STARTED
+systemid=7725792661748912153
