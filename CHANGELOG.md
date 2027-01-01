@@ -7,6 +7,36 @@ on `ghcr.io`.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.4] - 2027-01-01
+
+### Added
+- A change that waits can attach a profile to a place of a cluster, or detach one (server, API
+  revision 69). The comparison of each machine reads it. No page or command writes it yet. Refs
+  ginsys/bronzeward#1731.
+- `bronzewardctl config cards` lists the network cards of one machine, with what waits for each and why a card cannot be changed. `bronzewardctl config card` gives one card its addresses, default gateways and DHCPv4 as one change that waits; it sends nothing where an address or a gateway of the card would go that the command does not name. Both need API revision 67. Refs ginsys/bronzeward#1731.
+- The web client changes a network card's address. On a machine's Configuration page, **Show network
+  cards** lists each card with its addresses, gateways, DHCPv4 and which text says so. **Change** at a
+  card, or **Add a card**, writes its addresses, one gateway for IPv4 and one for IPv6, and DHCPv4, as
+  a change that waits. No machine gets it yet. Refs ginsys/bronzeward#1731.
+- The comparison of a machine warns, on the page **Changes** and in `bronzewardctl changes show`, where the waiting changes take an address from the machine's settings: no card that leads out gets one of its own, or Talos asks for one only on cards that the settings do not name. A warning stops nothing (API revision 68). Refs ginsys/bronzeward#1731.
+
+### Changed
+- An update from v0.1.0-alpha.3 adds one database step that changes no table (schema version 5).
+  Every release adds a step, so that two releases can run side by side during an update.
+  Refs ginsys/bronzeward#1598.
+- The Machines page shows each machine in the same state, word and colour as the page of its cluster, with counts above
+  the list and, on a changed machine, "Decide on the change". It reads one position for each machine shown.
+  `bronzewardctl machine list` uses the console's words for an adopted and for a changed machine. A reading that
+  matches no release says which release it differs from. Fixes ginsys/bronzeward#1832.
+
+### Fixed
+- A write of a network card is now refused where a default route of the card goes to IPv6 through an
+  IPv4 gateway or the reverse. It is also refused where a fragment that waits to be attached holds a
+  password or key for the card under another name: in a VLAN inside another card's setting, in a card
+  chosen by its hardware, beside a second name for a card, or in a fragment that writes a setting under
+  a tag such as `!!binary`.
+  Refs ginsys/bronzeward#1731.
+
 ## [0.1.0-alpha.3] - 2026-12-31
 
 ### Added
