@@ -811,9 +811,12 @@ address comes from a shared text, whose gateways and DHCP can still be changed.
 The sentence names the fragments that give the card an address, where one does. It
 says what that one probe answers, not what every address would: the write
 decides. A client shows the sentence beside the card and beside the addresses
-that a person types. The server asks for at most 64 cards of a machine, with two
-writes for each at most, and once for a new card; for the cards after those the
-write decides.
+that a person types. For the cards
+that the texts name, a read first asks what was read, for at most 64 cards, and
+then one address more while it has composed fewer than 64 writes; a write that
+leaves the own text as it is costs no composition. A new card costs one more. So
+on a machine with very many cards some can lack `addressNote`, and the write
+decides.
 
 `otherCards` is what holds for a card that no text names: `dhcp`, whether Talos
 1.15 runs DHCPv4 by itself on such a physical card, and `unchangeable` where no
