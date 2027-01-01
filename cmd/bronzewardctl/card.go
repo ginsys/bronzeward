@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 	"unicode/utf8"
 
 	"github.com/ginsys/bronzeward/internal/client"
@@ -20,7 +21,8 @@ import (
 
 // config cards and config card (persistence-api.md §3.1.2 and §3.7) list the network cards of one machine and write
 // one card as a change that waits. The server's write gives the card whole, so config card reads the card first and
-// sends nothing where an address or a gateway would go that the command does not name.
+// sends nothing where an address or a gateway would go that the command does not name, or where it did not judge the
+// card against the state that the server's check of --base requires.
 
 // The API revisions that serve the write of a card and the list of a machine's cards.
 const (
@@ -158,19 +160,22 @@ func (e *env) configCards(args []string) error {
 // beside the values of the texts, which do not hold it.
 func writeCards(w *tabwriter.Writer, head, next string, r cardRead) {
 	fmt.Fprintln(w, head)
-	other := r.body.OtherCards
-	if other == nil {
-		for _, l := range cardsUnread(r.body) {
-			fmt.Fprintln(w, l)
-		}
-		return
-	}
 	waits := func(name string) string {
 		b := r.row(name)
 		if b == nil {
 			return "-"
 		}
 		return sf("%s (%s, revision %d)", changeWords(*b, true), b.Id, b.Revision)
+	}
+	other := r.body.OtherCards
+	if other == nil {
+		for _, l := range cardsUnread(r.body) {
+			fmt.Fprintln(w, l)
+		}
+		for _, b := range r.rows { // what waits can be undone, and its revision is what --base names
+			fmt.Fprintln(w, client.Printable(sf("Waits for %s: %s", *b.Card, waits(*b.Card))))
+		}
+		return
 	}
 	values := func(l *[]string) string {
 		switch {
@@ -216,7 +221,7 @@ func writeCards(w *tabwriter.Writer, head, next string, r cardRead) {
 	default:
 		fmt.Fprintln(w, "On a physical card that no text names, Talos does not run DHCPv4 by itself.")
 	}
-	fmt.Fprintln(w, "To change one: "+next+" (--address <address/prefix> | --no-address) --dhcp on|off")
+	fmt.Fprintln(w, "To change one: "+next+" (--address <address/prefix> | --no-address) [--gateway <address>] --dhcp on|off")
 }
 
 // sameNetValue reports that two typed or served values are one address with its length, or one gateway, however each is
@@ -247,6 +252,7 @@ func without(all []string, lists ...[]string) []string {
 type typedCard struct {
 	name                        string
 	addresses, gateways, remove []string
+	dhcp                        bool
 }
 
 // decodable reports that every address and gateway parses. One that does not is sent as typed, and the server says
@@ -263,24 +269,41 @@ type cardWas struct {
 	names []string
 }
 
-// cardGuard judges the typed card against what it has: the waiting change that base names, else what the texts give.
-// Where the server will refuse the base, it judges nothing. asTyped is the command before names became identifiers.
+// cardGuard judges the typed card against what the server's write would replace: the change that waits, whether or not
+// --base names it, else what the texts give. The server takes a write only where --base is the revision of the change
+// that waits, or is left out where none does, and a revision is never given twice. So nothing is sent but what was
+// judged against the state that the write must find. A publication in between is not seen. asTyped is the command
+// before names became identifiers.
 func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCard, base given) (cardWas, error) {
 	was := cardWas{names: r.names()}
 	nothing := func(lines ...string) error {
 		return withLines(notSent{errors.New(lines[0])}, append(lines[1:], "Nothing was sent."))
 	}
 	row := r.row(t.name)
+	// line is the command as typed with edit made to it, and with --base naming what waits, or without it.
+	line := func(edit func(*command)) string {
+		e.typed = &asTyped
+		return e.retyped(c, func(cmd *command) {
+			cmd.drop("base")
+			if row != nil {
+				cmd.set("base", strconv.Itoa(row.Revision))
+			}
+			edit(cmd)
+		})
+	}
+	unnamed := row != nil && base.v != strconv.Itoa(row.Revision)
+	undone := "" // --base is given and no change waits: the card is judged by the texts, and nothing is sent
+	if row == nil && base.set {
+		undone = sf("No change of %s waits, so there is none at revision %s to replace.", t.name, base.v)
+	}
 	var addresses, gateways []string
 	of := ""
 	switch {
-	case row != nil && base.v != strconv.Itoa(row.Revision), row == nil && base.set:
-		return was, nil
 	case row != nil:
-		if row.Addresses == nil || row.Dhcp == nil {
+		if row.Addresses == nil || row.Gateways == nil || row.Dhcp == nil {
 			return was, nothing(sf("The change that waits for %s has a value not shown to you, so this command cannot tell what it would take away.", t.name))
 		}
-		addresses, gateways, was.dhcp, of = listed(row.Addresses), listed(row.Gateways), row.Dhcp, " in the change that waits"
+		addresses, gateways, was.dhcp, of = *row.Addresses, *row.Gateways, row.Dhcp, " in the change that waits"
 	case r.body.OtherCards == nil:
 		return was, nothing(cardsUnread(r.body)...)
 	default:
@@ -289,46 +312,57 @@ func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCa
 			if why := r.body.OtherCards.Unchangeable; why != nil {
 				return was, nothing(sf("%s cannot be typed: %s", t.name, *why))
 			}
-			was.isNew = true
+			was.isNew, was.dhcp = true, &r.body.OtherCards.Dhcp
 			break
 		}
 		x := listed(r.body.Cards)[i]
 		if x.Unchangeable != nil {
 			return was, nothing(sf("%s cannot be changed here: %s", t.name, *x.Unchangeable))
 		}
-		if x.Addresses == nil || x.Dhcp == nil {
+		if x.Addresses == nil || x.Gateways == nil || x.Dhcp == nil {
 			return was, nothing(sf("The values of %s are not shown, so this command cannot tell what it would take away.", t.name))
 		}
-		addresses, gateways, was.dhcp = listed(x.Addresses), listed(x.Gateways), x.Dhcp
+		addresses, gateways, was.dhcp = *x.Addresses, *x.Gateways, x.Dhcp
 	}
 	for _, v := range without(t.remove, addresses, gateways) {
-		return was, nothing(sf("%s has no %s to remove.", t.name, v))
+		return was, nothing(sf("%s has no %s to remove%s.", t.name, v, of))
 	}
 	goneAddresses, goneGateways := without(addresses, t.addresses, t.remove), without(gateways, t.gateways, t.remove)
 	if len(goneAddresses)+len(goneGateways) == 0 {
-		return was, nil
+		if undone != "" {
+			return was, nothing(undone, "To write it: "+line(func(*command) {}))
+		}
+		if !unnamed {
+			return was, nil
+		}
+		first := sf("A change of %s waits already, at revision %d.", t.name, row.Revision)
+		if base.set {
+			first = sf("The change that waits for %s is at revision %d, not %s.", t.name, row.Revision, base.v)
+		}
+		return was, nothing(first,
+			sf("%s changed this at %s: ", e.who(row.Author), row.At.Format(time.RFC3339))+client.Printable(changeWords(*row, true))+".",
+			"To replace it: "+line(func(*command) {}))
 	}
 	gateway := func(g string) string { return "gateway " + g }
 	words := func(a, g []string, none string) string {
 		return joinedOr(append(slices.Clone(a), each(g, gateway)...), none)
 	}
-	line := func(edit func(*command)) string {
-		e.typed = &asTyped
-		return e.retyped(c, edit)
-	}
 	more := []string{
 		"Goes: " + words(without(addresses, t.addresses), without(gateways, t.gateways), "nothing"),
 		"Comes: " + words(without(t.addresses, addresses), without(t.gateways, gateways), "nothing"),
 	}
-	// A command that keeps values is printed only where the card can hold them together with what is typed.
-	both := append(slices.Clone(t.gateways), goneGateways...)
+	// A command that keeps values is printed only where the server takes them together with what is typed.
+	both := slices.Concat(t.gateways, goneGateways)
 	keeping := func(label string, stays []string, removed ...string) {
-		if sharedAddress(t.addresses, stays) || twoOfAFamily(both) {
+		all := slices.Concat(t.addresses, stays)
+		if sharedAddress(t.addresses, stays) || !gatewaysFit(all, both, t.dhcp) {
 			return
 		}
 		more = append(more, label+line(func(cmd *command) {
-			cmd.drop("no-address")
-			cmd.set("address", append(slices.Clone(t.addresses), stays...)...)
+			if len(all) > 0 { // else --no-address stays, as typed
+				cmd.drop("no-address")
+				cmd.set("address", all...)
+			}
 			cmd.set("gateway", both...)
 			if len(removed) > 0 {
 				cmd.set("remove", slices.Concat(t.remove, removed)...)
@@ -341,8 +375,12 @@ func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCa
 	keeping("To keep what it has: ", goneAddresses)
 	remove := slices.Concat(t.remove, goneAddresses, goneGateways)
 	more = append(more, "To take them away: "+line(func(cmd *command) { cmd.set("remove", remove...) }))
-	return was, nothing(append([]string{sf("%s has %s%s that this command does not name, so the write would take it away.",
-		t.name, words(goneAddresses, goneGateways, ""), of)}, more...)...)
+	more = append([]string{sf("%s has %s%s that this command does not name, so the write would take it away.",
+		t.name, words(goneAddresses, goneGateways, ""), of)}, more...)
+	if undone != "" {
+		more = append([]string{undone}, more...)
+	}
+	return was, nothing(more...)
 }
 
 func joinedOr(words []string, none string) string {
@@ -379,20 +417,21 @@ func sharedAddress(a, b []string) bool {
 	})
 }
 
-// twoOfAFamily reports two different gateways of one address family.
-func twoOfAFamily(gateways []string) bool {
-	var seen []netip.Addr
+// gatewaysFit reports that the server takes these gateways beside these addresses: at most one of each family, and an
+// IPv4 one only on a card with an IPv4 address or DHCPv4.
+func gatewaysFit(addresses, gateways []string, dhcp bool) bool {
+	var four, six int
 	for _, s := range gateways {
-		g, err := netip.ParseAddr(s)
-		if err != nil || slices.Contains(seen, g) {
-			continue
+		if g, err := netip.ParseAddr(s); err == nil && g.Is4() {
+			four++
+		} else if err == nil {
+			six++
 		}
-		if slices.ContainsFunc(seen, func(o netip.Addr) bool { return o.Is4() == g.Is4() }) {
-			return true
-		}
-		seen = append(seen, g)
 	}
-	return false
+	return four <= 1 && six <= 1 && (four == 0 || dhcp || slices.ContainsFunc(addresses, func(s string) bool {
+		p, err := netip.ParsePrefix(s)
+		return err == nil && p.Addr().Is4()
+	}))
 }
 
 func (e *env) configCard(args []string) (err error) {
@@ -430,13 +469,13 @@ func (e *env) configCard(args []string) (err error) {
 	case slices.ContainsFunc(slices.Concat(pos[1:], addresses, gateways, remove, []string{machine.v}), func(s string) bool { return !utf8.ValidString(s) || client.Unprintable(s) }):
 		return refusedArgs("the card, an address, a gateway or the machine holds what a command line cannot carry unchanged")
 	}
-	t := typedCard{pos[1], addresses, gateways, remove}
+	on := dhcp.v == "on"
+	t := typedCard{pos[1], addresses, gateways, remove, on}
 	for _, v := range remove {
 		if len(without([]string{v}, addresses, gateways)) == 0 {
 			return refusedArgs("--remove %s and the same value with --address or --gateway contradict each other", v)
 		}
 	}
-	on := dhcp.v == "on"
 	typed := append([]string{}, addresses...) // an empty list is sent as one: the card has no fixed address
 	in := apitypes.ChangeInput{Act: "set", Card: &t.name, Addresses: &typed, Dhcp: &on}
 	if len(gateways) > 0 {
@@ -520,7 +559,11 @@ func (e *env) configCard(args []string) (err error) {
 		set := "set to a value not shown to you"
 		if b.Addresses != nil && b.Dhcp != nil {
 			set = lowerFirst(changeWords(b, true))
-			if was.dhcp != nil && *was.dhcp != *b.Dhcp {
+			switch {
+			case was.dhcp == nil || *was.dhcp == *b.Dhcp:
+			case was.isNew && *was.dhcp:
+				set += " (on a physical card that no text names, it was on)"
+			default:
 				set += sf(" (it was %s)", onOff(*was.dhcp))
 			}
 		}

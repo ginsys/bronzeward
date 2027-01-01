@@ -212,10 +212,12 @@ var cmdTable = []cmdEntry{
 		synopsis: "config card <cluster> <card> --machine <machine> (--address <address/prefix>... | --no-address) [--gateway <address>...] --dhcp on|off [--remove <address or gateway>...] [--base <revision>]",
 		notes: "Nothing is sent to a machine: the change waits, and changes undo takes it away. The command gives the card whole: give --address once\n" +
 			"for each address the card is to have, and --gateway once for each default gateway, at most one for IPv4 and one for IPv6. The other\n" +
-			"settings of the card stay. It reads the card first, and where the card has an address or a gateway that you do not give and do not name\n" +
-			"with --remove, it sends nothing and prints the command that keeps it and the command that takes it away. A card that no text names is\n" +
-			"written as a new card, and the answer says so. Where a change waits for this card already, --base names that change's revision. It\n" +
-			"needs API revision 67 or later."},
+			"settings of the card stay, but a default route loses its source address where that address goes. It reads the card first, as the\n" +
+			"change that waits gives it where there is one. Where the card has an address or a gateway that you do not give and do not name with\n" +
+			"--remove, it sends nothing and prints the command that takes it away, and the command that keeps it where one card can hold both. A\n" +
+			"card that no text and no waiting change names is written as a new card, and the answer says so. Where a change waits for this card\n" +
+			"already, --base names that change's revision. Without it, or with another, the command sends nothing and exits 2, where config set is\n" +
+			"refused by the server with exit 1. It needs API revision 67 or later."},
 	{path: "config show", line: "each setting of a machine or a place, what gives it and what that beats", roles: "any",
 		synopsis: "config show <cluster> [--place all|controlplane|worker | --machine <machine>]",
 		notes: "<cluster> is an identifier or the name of one cluster. --place reads what the fragments give all machines, the default, or the\n" +

@@ -2530,14 +2530,18 @@ server's answer and the machine's waiting card changes as served.
 
 **`config card <cluster> <card>` writes one card as a change that waits,** and gives it whole: `--address`
 once for each address, or `--no-address`; `--gateway` once for each default gateway; and `--dhcp on|off`. It
-reads the card first: the change that waits where `--base` names its revision, else what the published texts
-give. Where the card has an address or a gateway that the command neither gives nor names with `--remove`, it
-sends nothing, exits 2 and prints what goes, what comes, the command that keeps it where one card can hold
-both, and the command that takes it away. Where one new address and exactly one address that would go lie in
-the same network, it first prints the command that puts the one in place of the other and keeps the rest. Values are compared as addresses, not as text, and an address with
-another prefix length is another value. It also sends nothing where the card cannot be changed or its values
-are not shown. A value that is no address is sent as typed, and the server says what to type. A card that no
-text and no waiting change names is written, and the answer says that it is a new card and names the others;
+reads the card first: the change that waits where there is one, else what the published texts give. Where the
+card has an address or a gateway that the command neither gives nor names with `--remove`, it sends nothing,
+exits 2 and prints what goes, what comes, the command that keeps it where one card can hold both, and the
+command that takes it away. Where one new address and exactly one address that would go lie in the same
+network, it first prints the command that puts the one in place of the other and keeps the rest. It sends only
+what it judged against the state that the server's check of `--base` requires: where a change waits and
+`--base` is not its revision, or `--base` is given and none waits, it sends nothing, exits 2 and prints the
+command to run, where `config set` is refused by the server with exit 1. Values are compared as addresses, not
+as text, and an address with another prefix length is another value. It also sends nothing where the card
+cannot be changed or its values are not shown. A value that is no address is sent as typed, and the server says
+what to type. A card that no text and no waiting change names is written, and the answer says that it is a new
+card and names the others;
 the answer also says where the write turns DHCPv4 on or off. A repeat of a write whose outcome was unknown
 reads no card. It needs API revision 67.
 
