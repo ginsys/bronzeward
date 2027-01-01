@@ -288,7 +288,8 @@ const DeletionSetting = "bronzeward.deleting_cluster"
 // Install records the installation once (§12.1): the first run mints its epoch, with that
 // epoch's recovery_epoch row, and every run sets schema_version to the highest applied
 // migration. Run it after Apply; it takes the same lock, so concurrent runs mint one epoch. It
-// takes no row lock and writes only what differs, so it does not wait for serving transactions.
+// writes only what differs. Where the schema version does, its UPDATE locks the installation's row
+// and waits for every transaction that holds it FOR SHARE, as a serving write does.
 func Install(ctx context.Context, db *sql.DB) (epoch string, created bool, err error) {
 	return install(ctx, db, options{})
 }

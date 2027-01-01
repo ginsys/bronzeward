@@ -93,6 +93,34 @@ var neverDeleted = []string{"act", "automation_token", "cluster_deletion", "depe
 	"installation_state", "instance", "lapsed_epoch", "principal", "recovery_epoch", "recovery_exit", "recovery_restore", "role_grant", "role_grant_end",
 	"schema_floor", "schema_migrations"}
 
+// savedRows writes, for one machine of rel, the rows a saved version of it would have (§3.8): one in
+// each table of versions. Nothing in this build writes them.
+func savedRows(t *testing.T, tx *sql.Tx, cluster, machine, rel, frv string) {
+	t.Helper()
+	own := id.New(id.OwnText)
+	mustExec(t, tx, `INSERT INTO own_text (id, cluster, document, embedded) VALUES ($1, $2, 'machine: {}', '[]')`, own, cluster)
+	mustExec(t, tx, `INSERT INTO own_text_reference (own_text, cluster, name, kind, version, generation)
+		VALUES ($1, $2, 'registry/x', 'string', 1, $3)`, own, cluster, "gen/"+cluster+"/"+id.New(id.Ingestion)+"/v1")
+	mustExec(t, tx, `INSERT INTO release_own_text (release, cluster, own_text) VALUES ($1, $2, $3)`, rel, cluster, own)
+	mustExec(t, tx, `INSERT INTO save_request (operation, cluster) SELECT operation, cluster FROM release WHERE id = $1`, rel)
+	mustExec(t, tx, `INSERT INTO save_request_change (operation, cluster, change, revision, author)
+		SELECT operation, cluster, $2, 1, published_by FROM release WHERE id = $1`, rel, id.New(id.Change))
+	mustExec(t, tx, `INSERT INTO save_request_import (operation, cluster, machine, import_base_revision)
+		SELECT r.operation, r.cluster, m.machine, m.import_base_revision FROM release r JOIN release_machine m ON m.release = r.id
+		WHERE r.id = $1 AND m.machine = $2`, rel, machine)
+	mustExec(t, tx, `INSERT INTO save_request_machine (operation, cluster, machine, not_compared)
+		SELECT operation, cluster, $2, false FROM release WHERE id = $1`, rel, machine)
+	mustExec(t, tx, `INSERT INTO version (release, cluster, made_by) VALUES ($1, $2, 'save')`, rel, cluster)
+	mustExec(t, tx, `INSERT INTO version_text (release, cluster, place, own_text) VALUES ($1, $2, 'all', $3)`, rel, cluster, own)
+	mustExec(t, tx, `INSERT INTO version_item (release, cluster, place, position, fragment_revision, shown_name)
+		VALUES ($1, $2, 'all', 0, $3, 'shared-base')`, rel, cluster, frv)
+	mustExec(t, tx, `INSERT INTO version_author (release, cluster, place, principal)
+		SELECT id, cluster, 'all', published_by FROM release WHERE id = $1`, rel)
+	mustExec(t, tx, `INSERT INTO version_machine (release, cluster, machine, text_order, result_text, not_compared)
+		VALUES ($1, $2, $3, ARRAY[$4], $4, false)`, rel, cluster, machine, own)
+	mustExec(t, tx, `UPDATE cluster SET save_draft = (SELECT draft FROM release WHERE id = $1) WHERE id = $2`, rel, cluster)
+}
+
 // fullCluster is a cluster in e's database with a record in every table a deletion removes from,
 // whose library adoption is of the shared fragment (frg, frv). Its apply-config operation is
 // unresolved, which a deletion warns of and does not refuse.
@@ -100,9 +128,12 @@ func fullCluster(t *testing.T, e *env, frg, frv string) *commitEnv {
 	t.Helper()
 	d := newDraftEnvOn(e, "")
 	d.reproductions = true // a KV dependency status of the cluster's own generation path
-	own := id.New(id.OwnText)
+	written := false
 	d.releaseRows = func(tx *sql.Tx, rel string) { // written with its release
-		mustExec(t, tx, `INSERT INTO release_own_text (release, cluster, own_text) VALUES ($1, $2, $3)`, rel, d.cluster, own)
+		if !written {
+			written = true
+			savedRows(t, tx, d.cluster, d.machine, rel, frv)
+		}
 	}
 	ce := &commitEnv{planEnv: newPlanEnvOn(d, "", "machine:\n  type: worker\n", "machine:\n  type: controlplane\n")}
 	b := decode[planBody](t, ce.plan(ce.robot, "k-apply-0123456789ab", applyBody(ce.target.rel, ce.machine, "")), http.StatusCreated)
@@ -241,8 +272,6 @@ func fullCluster(t *testing.T, e *env, frg, frv string) *commitEnv {
 		frvOwn, generation)
 	exec(`INSERT INTO waiting_change_reference (change, name, kind, version, generation)
 		SELECT id, 'registry/x', 'string', 1, $2 FROM waiting_change WHERE cluster = $1`, cluster, generation)
-	exec(`INSERT INTO own_text_reference (own_text, cluster, name, kind, version, generation)
-		VALUES ($1, $2, 'registry/x', 'string', 1, $3)`, own, cluster, generation)
 	exec(`INSERT INTO profile_revision (id, cluster, name, author, created_at) VALUES ($1, $2, 'workers', $3, now())`, prv, cluster, seed)
 	exec(`INSERT INTO profile_revision_fragment (revision, cluster, position, fragment_revision) VALUES ($1, $2, 0, $3)`, prv, cluster, frvOwn)
 	exec(`INSERT INTO profile (id, cluster, scope, name, head_revision_id, head_revision, etag_token, created_at)
@@ -329,7 +358,9 @@ func TestClusterDeletion(t *testing.T) {
 	uncounted := []string{"assignment_revision_fragment", "assignment_revision_profile", "attempt_response", "draft_entry",
 		"draft_source_entry", "fragment_reference", "import_base_reference", "machine_state",
 		"observation_start", "operation_classification", "own_text_reference", "plan_state", "profile_revision_fragment",
-		"release_machine", "release_own_text", "release_source", "waiting_change_reference"}
+		"release_machine", "release_own_text", "release_source", "waiting_change_reference",
+		"own_text", "save_request", "save_request_change", "save_request_import", "save_request_machine", "version",
+		"version_author", "version_item", "version_machine", "version_text"}
 	listed := map[string]bool{}
 	for _, r := range deletedRecords {
 		listed[r.table] = true
