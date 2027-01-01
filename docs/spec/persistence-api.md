@@ -802,17 +802,18 @@ sentence that the write answers. It is not there where the write would refuse
 only a value itself, such as a gateway for a card without an address, or a
 loopback address: a person types other values. A rule that holds for every
 value, such as a reference for the card or a waiting change that holds the list
-of network cards, refuses whatever is typed. It is also there where the write
-takes what was read and refuses one address more, as for a card whose address
-comes from a shared text (API revision 70; an earlier server gives no
-`unchangeable` there). In rare layouts, such as two gateways of one family
+of network cards, refuses whatever is typed. In rare layouts, such as two gateways of one family
 that only a shared text gives, another row is still taken. A client shows a card
 with `unchangeable` for reading only, and names the configuration text as the way
-to change it. For a card that both the own text and a shared text give an
-address, `unchangeable` can be absent although a write that leaves the shared
-address out is refused. The server asks this for at most 64 cards of a machine,
-with two writes for each at most, and once for a new card; for the cards after
-those the write decides.
+to change it. A card without it can have `addressNote` (API revision 70): the
+write takes what was read and refuses one address more, as for a card whose
+address comes from a shared text, whose gateways and DHCP can still be changed.
+The sentence names the fragments that give the card an address, where one does. It
+says what that one probe answers, not what every address would: the write
+decides. A client shows the sentence beside the card and beside the addresses
+that a person types. The server asks for at most 64 cards of a machine, with two
+writes for each at most, and once for a new card; for the cards after those the
+write decides.
 
 `otherCards` is what holds for a card that no text names: `dhcp`, whether Talos
 1.15 runs DHCPv4 by itself on such a physical card, and `unchangeable` where no
@@ -5826,7 +5827,7 @@ API revisions:
 | 70 | The versions of a cluster, the first read (§3.8, [ginsys/bronzeward#1733](https://github.com/ginsys/bronzeward/issues/1733)): `GET /clusters/{id}/versions`, for any role on the cluster, and a machine gains `shouldRunVersion`, `runsVersion` and `runsAsImported`. A client of an earlier revision is unaffected. No client minimum moves |
 | 71 | The profiles that stand at a machine or a place (§3.1.2, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `GET /clusters/{id}/configuration` answers `profiles`. A client of an earlier revision is unaffected. A server of an earlier revision answers without the member. No client minimum moves |
 | 72 | The versions of a cluster, one of them (§3.8, [ginsys/bronzeward#1733](https://github.com/ginsys/bronzeward/issues/1733)): `GET /clusters/{id}/versions/{release}`, for any role on the cluster, with each machine's own text only for a person who may read it. An earlier server answers `404`. No client minimum moves |
-| 73 | What a write of a card saw (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `POST /clusters/{id}/changes` takes `was` with `card`, and refuses `409` `rule: stale-base` where no row of the card waits and the card has something else by now; an earlier server answers `400` for the member, so a client reads `apiRevision` before it sends it. The card list (§3.1.2) gives `unchangeable` also where the write refuses one address more. No client minimum moves |
+| 73 | What a write of a card saw (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `POST /clusters/{id}/changes` takes `was` with `card`, and refuses `409` `rule: stale-base` where no row of the card waits and the card has something else by now; an earlier server answers `400` for the member, so a client reads `apiRevision` before it sends it. A card of the card list (§3.1.2) has `addressNote` where the write refuses one address more. No client minimum moves |
 
 ### 9.2 Resources and routes
 

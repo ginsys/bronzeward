@@ -244,6 +244,17 @@ describe("the cards of a machine", () => {
     expect(item("(not shown)").querySelector(".note")!.textContent).toBe("The name of this card cannot be shown here, so it cannot be changed here.");
   });
 
+  test("one that takes no other address says so before anybody types, and again beside the addresses", async () => {
+    const note = "Another address cannot be added here: the fragment links gives this card its address.";
+    serve([card("eth0", { addressNote: note })]);
+    await mount();
+    await show();
+    expect([...item("eth0").querySelectorAll(".note")].map((p) => p.textContent)).toEqual([note]);
+    await change1("eth0");
+    expect([...item("eth0").querySelectorAll(".note")].map((p) => p.textContent)).toEqual([note, note]);
+    expect(addresses().disabled).toBe(false);
+  });
+
   test("a person who may not type reads them", async () => {
     serve([card("eth0")]);
     await mount("machine=mch_2", ["viewer"]);

@@ -162,39 +162,44 @@ func TestChangeCardWas(t *testing.T) {
 	decode[map[string]any](t, c.post(importer, withWas(t, cardBody(c.machine, "eth0", list("192.0.2.12/24"), nil, false, rev), other)), http.StatusOK)
 }
 
-// §3.1.2: a card is unchangeable too where the write takes what was read and refuses one address more,
-// as it does for a card whose address comes from a shared text.
+// §3.1.2: a card has addressNote where the write takes what was read and refuses one address more, and
+// only there; it names the fragment that gives the card an address.
 func TestCardsOfAnotherAddress(t *testing.T) {
 	contract := builtContract(t)
+	const plain = "version: v1alpha1\nmachine:\n  env:\n    BW_X: a\n"
+	const worker = "version: v1alpha1\nmachine:\n  type: worker\n"
+	const link = "---\napiVersion: v1alpha1\nkind: LinkConfig\nname: eth0\n"
 	const name = "      - interface: eth0\n"
-	shared := wasHead + name + "        addresses: [198.51.100.5/24]\n"
-	for x, texts := range map[string]struct{ own, library string }{
-		"the machine's own":  {wasHead + name + "        addresses: [192.0.2.10/24]\n", "version: v1alpha1\nmachine:\n  env:\n    BW_X: a\n"},
-		"a shared text":      {wasHead + name + "        mtu: 9000\n", shared},
-		"both":               {wasHead + name + "        addresses: [192.0.2.10/24]\n", shared},
-		"the probed address": {wasHead + name + "        addresses: [192.0.2.1/24]\n", "version: v1alpha1\nmachine:\n  env:\n    BW_X: a\n"},
+	const named = "Another address cannot be added here: the fragment links gives this card its address."
+	for x, c := range map[string]struct{ own, library, note string }{
+		"the machine\u0027s own":    {worker + link + "addresses: [{address: 192.0.2.10/24}]\n", plain, ""},
+		"a shared document":       {worker, worker + link + "addresses: [{address: 198.51.100.5/24}]\n", named},
+		"a shared gateway only":   {worker + link + "addresses: [{address: 192.0.2.10/24}]\n", worker + link + "routes: [{gateway: 192.0.2.254}]\n", ""},
+		"the probed address":      {worker + link + "addresses: [{address: 192.0.2.1/24}]\n", plain, ""},
+		"a shared list":           {wasHead + name + "        mtu: 9000\n", wasHead + name + "        addresses: [198.51.100.5/24]\n", ""},
 	} {
-		own, ok1 := cardsStored(texts.own)
-		library, ok2 := cardsStored(texts.library)
+		own, ok1 := cardsStored(c.own)
+		library, ok2 := cardsStored(c.library)
 		if !ok1 || !ok2 {
 			t.Fatalf("%s: not stored", x)
 		}
-		cards, _ := cardsOf(checkOf(own, library), contract, nil, nil, false)
+		k := checkOf(own, library)
+		k.texts[1].name = "links"
+		cards, _ := cardsOf(k, contract, nil, nil, false)
 		i := slices.IndexFunc(cards, func(c configurationCard) bool { return c.Name == "eth0" })
 		if i < 0 || cards[i].Addresses == nil {
 			t.Fatalf("%s: %+v", x, cards)
 		}
-		read := *cards[i].Addresses
-		more := cardText{append(slices.Clone(read), "203.0.113.9/24"), *cards[i].Gateways, *cards[i].DHCP}
-		why := decided(own, library, "eth0", contract, more)
-		if cards[i].Unchangeable != why {
-			t.Errorf("%s: the read says %q, the write of one address more %q", x, cards[i].Unchangeable, why)
+		card := cards[i]
+		if card.AddressNote != c.note {
+			t.Errorf("%s: note %q, want %q; unchangeable %q", x, card.AddressNote, c.note, card.Unchangeable)
 		}
-		if x == "a shared text" && why == "" {
-			t.Errorf("%s: the write takes one address more, so the case shows nothing", x)
+		if card.Unchangeable != "" {
+			continue
 		}
-		if x == "the machine's own" && why != "" {
-			t.Errorf("%s: %s", x, why)
+		more := cardText{append(slices.Clone(*card.Addresses), "203.0.113.9/24"), *card.Gateways, *card.DHCP}
+		if why := decided(own, library, "eth0", contract, more); (why != "") != (card.AddressNote != "") {
+			t.Errorf("%s: note %q, the write of one address more %q", x, card.AddressNote, why)
 		}
 	}
 }

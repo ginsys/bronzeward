@@ -3368,6 +3368,9 @@ type ConfigurationBodyReason string
 
 // ConfigurationCard One network card, in the words that a change takes (persistence and API §3.1.2).
 type ConfigurationCard struct {
+	// AddressNote On a card that can be changed: the write takes what was read and refuses one address more. The sentence names the fragments that give the card an address. API revision 70.
+	AddressNote *string `json:"addressNote,omitempty"`
+
 	// Addresses Absent, as gateways and dhcp, where the texts hold a reference for them or Talos leaves the card alone.
 	Addresses *[]string `json:"addresses,omitempty"`
 
