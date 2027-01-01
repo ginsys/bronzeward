@@ -435,7 +435,7 @@ to take one away. A change that you make here waits. No machine gets it yet.
   name. **Detach** takes it from every machine of the place, wherever it stands now.
 - "on 2 of 3 machines" means that not every machine of the place has it. **Attach** gives it to all
   of them.
-- "Newer: version 4" stands where there is a newer version. **Attach** beside it takes that one.
+- "Newer: version 4" stands where there is a newer version. **Attach version 4** beside it takes that one.
 - A version that a profile brings stays. Where a profile brings a fragment to a machine of the place,
   another version of that name cannot be attached there. The page does not offer it beside the line.
   Where you find it by name and the server refuses, **Show profile** goes to the profile, or

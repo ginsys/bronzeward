@@ -243,7 +243,7 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
           <span className="what"><b>{shown(s.name)}</b>{body === undefined ? " · its version could not be read" : ` · version ${body.number} · ${ownerWords(body.cluster)}`}{on < page.length && ` · on ${on} of ${page.length} machines`}{!mine && s.direct.size > 0 && ` · stands at ${stands}`}</span>
           {opened?.at !== s.revision && author && head !== undefined && (to !== undefined || takes) && (
             <span className="acts">
-              {to !== undefined && <button type="button" className="outline" aria-label={`Attach ${label}, version ${to.number}`} disabled={still} onClick={() => open(s.revision, "attach", head, to)}>Attach</button>}
+              {to !== undefined && <button type="button" className="outline" aria-label={`Attach ${label}, version ${to.number}`} disabled={still} onClick={() => open(s.revision, "attach", head, to)}>{body !== undefined && to.number !== body.number ? `Attach version ${to.number}` : "Attach"}</button>}
               {takes && <button type="button" className="outline" aria-label={`Detach ${label}`} disabled={still} onClick={() => open(s.revision, "detach", head)}>Detach</button>}
             </span>
           )}

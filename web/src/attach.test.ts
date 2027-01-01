@@ -153,7 +153,7 @@ describe("what stands", () => {
     expect(lines()).toEqual(["disks · version 1 · this cluster's", "time · version 3 · library · stands at All machines"]);
     expect([...section().querySelectorAll("h4")].map((h4) => h4.textContent)).toEqual(["From other places"]);
     expect(lineOf("time").textContent).toContain("Newer: version 4");
-    expect(buttons(lineOf("time"))).toEqual(["Attach", "Detach"]);
+    expect(buttons(lineOf("time"))).toEqual(["Attach version 4", "Detach"]);
     expect(buttons(lineOf("disks"))).toEqual(["Detach"]);
   });
 
@@ -198,7 +198,7 @@ describe("what stands", () => {
   test("a fragment's presses stand on its own line", async () => {
     serve();
     await mount();
-    expect(buttons(lineOf("time").querySelector(".row")!)).toEqual(["Attach", "Detach"]);
+    expect(buttons(lineOf("time").querySelector(".row")!)).toEqual(["Attach version 4", "Detach"]);
   });
 
   test("a place's page says where the fragments of one machine are listed, a machine's page does not", async () => {
@@ -260,17 +260,17 @@ describe("what a profile brings", () => {
     serve([], fromProfile([ALDER], [BIRCH, CEDAR]));
     await mount();
     expect(lineOf("time").textContent).not.toContain("Profile");
-    expect(buttons(lineOf("time"))).toEqual(["Attach", "Detach"]);
+    expect(buttons(lineOf("time"))).toEqual(["Attach version 4", "Detach"]);
   });
 
   test("leaves the offer of another version to the server, whose refusal names it", async () => {
     serve([], fromProfile([CEDAR], [ALDER, BIRCH]));
     await mount();
     expect(lineOf("time").textContent).toContain("Profile worker-os brings it to some of them.");
-    expect(buttons(lineOf("time"))).toEqual(["Attach", "Detach"]);
+    expect(buttons(lineOf("time"))).toEqual(["Attach version 4", "Detach"]);
     await press(button("Attach a fragment", section()));
     expect([...section().querySelectorAll("button.hit")].map((b) => b.textContent)).toContain("time · library · version 4");
-    await press(button("Attach", lineOf("time")));
+    await press(button("Attach version 4", lineOf("time")));
     answers = [refusal("conflict", { rule: "comes-with-profile", profile: { id: "prf_1", name: "worker-os" } })];
     await press(button("Attach", section().querySelector(".press")!));
     expect(said()).toContain("Not changed: profile worker-os brings it.");
@@ -282,10 +282,10 @@ describe("a newer version beside a waiting attach", () => {
     serve([change("chg_1", { itemRevision: "frv_t3", itemRevisionNumber: 3 })]);
     await mount();
     expect(lineOf("time").textContent).toContain("Newer: version 4");
-    expect(buttons(lineOf("time"))).toEqual(["Attach", "Detach"]);
+    expect(buttons(lineOf("time"))).toEqual(["Attach version 4", "Detach"]);
     await press(button("Attach a fragment", section()));
     expect([...section().querySelectorAll("button.hit")].map((b) => b.textContent)).toContain("time · library · version 4");
-    await press(button("Attach", lineOf("time")));
+    await press(button("Attach version 4", lineOf("time")));
     expect(said()).toContain("time version 4 (library) comes to every worker.");
     expect(said()).toContain("It takes the place of the change that waits.");
   });
@@ -297,7 +297,7 @@ describe("what stays elsewhere", () => {
     served["/fragment-revisions/frv_c1"] = rev("frv_c1", "time", CL, 1);
     await mount();
     const library = [...section().querySelectorAll<HTMLElement>("li.fragment")].find((li) => li.querySelector(".what")!.textContent!.includes("library"))!;
-    await press(button("Attach", library));
+    await press(button("Attach version 4", library));
     expect(said()).toContain("This cluster's version 1 stays on 1 control plane.");
     await press(button("Cancel", section()));
     await press(button("Detach", [...section().querySelectorAll<HTMLElement>("li.fragment")].find((li) => li.querySelector(".what")!.textContent!.includes("library"))!));
@@ -309,7 +309,7 @@ describe("what stays elsewhere", () => {
     served["/fragment-revisions/frv_unread"] = undefined;
     delete served["/fragment-revisions/frv_unread"];
     await mount();
-    await press(button("Attach", lineOf("time")));
+    await press(button("Attach version 4", lineOf("time")));
     expect(said()).toContain("comes to every worker.");
     expect(said()).not.toMatch(/stays? on/);
   });
@@ -355,7 +355,7 @@ describe("a press that stands open while a newer answer comes", () => {
   test("holds its Undo off while the page holds the answer back", async () => {
     serve();
     await mount("place=all");
-    await press(button("Attach", lineOf("time")));
+    await press(button("Attach version 4", lineOf("time")));
     answers = [() => {
       served[LIST] = { items: [change("chg_9", { place: "all", itemRevisionNumber: 3 })] };
       return refusal("conflict", { rule: "overlaps", change: "chg_9" });
@@ -393,7 +393,7 @@ describe("the presses", () => {
   test("Attach of the newer version on Workers says that the control planes stay", async () => {
     serve();
     await mount();
-    await press(button("Attach", lineOf("time")));
+    await press(button("Attach version 4", lineOf("time")));
     expect(said()).toContain("time version 4 (library) comes to every worker. Every other version of time goes from these machines, wherever it stands now. Version 3 stays on 1 control plane. It waits; no machine gets it yet.");
     answers = [made({})];
     await press(button("Attach", section().querySelector(".press")!));
@@ -413,7 +413,7 @@ describe("the presses", () => {
     await press(button("Detach", lineOf("time")));
     expect(said()).toContain("time (library) goes from birch, wherever it stands now. Only birch changes.");
     await press(button("Cancel", section()));
-    await press(button("Attach", lineOf("time")));
+    await press(button("Attach version 4", lineOf("time")));
     expect(said()).toContain("time version 4 (library) comes to birch. Every other version of time goes from it, wherever it stands now. Only birch changes.");
     answers = [made({ place: "machine", machine: "mch_2" })];
     await press(button("Attach", section().querySelector(".press")!));
@@ -474,15 +474,15 @@ describe("what waits", () => {
     await press(button("Undo", waits));
     expect(sent).toEqual([{ method: "DELETE", path: `${LIST}/chg_1?baseRevision=7`, body: undefined }]);
     await until(() => text().includes("Undone:"), box);
-    expect(buttons(lineOf("time"))).toEqual(["Attach", "Detach"]);
+    expect(buttons(lineOf("time"))).toEqual(["Attach version 4", "Detach"]);
   });
 
   test("a waiting detach offers no second detach, and an attach there takes its place", async () => {
     serve([change("chg_1", { act: "detach", itemRevision: undefined, itemRevisionNumber: undefined })]);
     await mount();
     expect(lineOf("time").textContent).toContain("A change waits: it goes from every worker.");
-    expect(buttons(lineOf("time"))).toEqual(["Attach"]);
-    await press(button("Attach", lineOf("time")));
+    expect(buttons(lineOf("time"))).toEqual(["Attach version 4"]);
+    await press(button("Attach version 4", lineOf("time")));
     expect(said()).toContain("It takes the place of the change that waits.");
     answers = [made({})];
     await press(button("Attach", section().querySelector(".press")!));
@@ -500,7 +500,7 @@ describe("a refusal", () => {
   test("a change in the way is named, with its Undo", async () => {
     serve();
     await mount();
-    await press(button("Attach", lineOf("time")));
+    await press(button("Attach version 4", lineOf("time")));
     answers = [() => {
       served[LIST] = { items: [change("chg_9", { place: "all", itemRevisionNumber: 3 })] };
       return refusal("conflict", { rule: "overlaps", change: "chg_9" });
@@ -515,7 +515,7 @@ describe("a refusal", () => {
   test("a machine's change in the way is named with that machine", async () => {
     serve();
     await mount();
-    await press(button("Attach", lineOf("time")));
+    await press(button("Attach version 4", lineOf("time")));
     answers = [() => {
       served[LIST] = { items: [change("chg_9", { place: "machine", machine: "mch_2", itemRevisionNumber: 3 })] };
       return refusal("conflict", { rule: "overlaps", change: "chg_9" });
@@ -527,7 +527,7 @@ describe("a refusal", () => {
   test("a version that a profile brings is refused in the contract's words", async () => {
     serve();
     await mount();
-    await press(button("Attach", lineOf("time")));
+    await press(button("Attach version 4", lineOf("time")));
     answers = [refusal("conflict", { rule: "comes-with-profile", profile: { id: "prf_1", name: "worker-os" } })];
     await press(button("Attach", section().querySelector(".press")!));
     expect(said()).toContain("Not changed: profile worker-os brings it. Attach a newer worker-os or detach it.");
@@ -742,7 +742,7 @@ describe("a refusal of a press on a profile", () => {
 
 describe("the way out where a profile brings a fragment", () => {
   const refuseTime = async (id: string) => {
-    await press(button("Attach", lineOf("time")));
+    await press(button("Attach version 4", lineOf("time")));
     answers = [refusal("conflict", { rule: "comes-with-profile", profile: { id, name: "base" } })];
     await press(button("Attach", section().querySelector(".press")!));
   };
