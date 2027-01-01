@@ -628,6 +628,9 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 				return w, err
 			}
 			t.At = placeOfRow(row.place, m.machine)
+			if h := w.heads[row.id]; h.kind == "profile" {
+				t.profile = h.name
+			}
 			w.attach[row.id] = append(w.attach[row.id], t)
 		}
 	}
@@ -789,6 +792,8 @@ func (w waitingItems) apply(stored []placedText) (texts []placedText, kept, adde
 		row.in = nil
 		for _, t := range w.attach[row.id] {
 			at := index(texts, t)
+			// Of two revisions of one profile the composition holds the later: a row of the other names its own.
+			texts[at].profile = cmp.Or(texts[at].profile, t.profile)
 			// A text that stood there already is not the row's: the row is no side of what it gives.
 			if kept[at] || added[at] {
 				row.in = append(row.in, at)
