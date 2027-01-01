@@ -80,8 +80,8 @@ Each list shows one page. Add `--all` to read every page. `-o json` prints the s
 for one page, for a script. With `--all`, it prints one object `{"items": [...]}` that the client
 builds from every page, so a script must not assume the same shape with and without `--all`. An
 empty list shows its column names, and the machine list adds "Health is not checked in this
-installation." The machine list's TALOS column is the Talos version each machine answered the last
-time a read got one ([inventory](inventory.md#the-talos-version-a-machine-runs)). The installation has none recorded. That does not show that no machine exists.
+installation." The machine list's TALOS column is the Talos version each machine answered to the
+latest-begun read that got one ([inventory](inventory.md#the-talos-version-a-machine-runs)). The installation has none recorded. That does not show that no machine exists.
 
 ## What you did, and what you did not
 
