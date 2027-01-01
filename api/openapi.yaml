@@ -5538,7 +5538,9 @@ components:
           description: >-
             Where the reason is todays-order, only the setting where the value and the block stand and the settings
             that today's order decides and a waiting row meets, each with stored and changes and neither would nor
-            changed. An older server leaves out the first.
+            changed. An older server leaves out the first. Where unreadable is stored and the result with the changes
+            reads, every setting of that result, each with would and neither stored nor changed; an older server
+            gives none there.
           type: array
           items: {$ref: '#/components/schemas/ComparisonSetting'}
         blocked:
@@ -5566,8 +5568,8 @@ components:
           items: {$ref: '#/components/schemas/ConfigurationFault'}
         warnings:
           description: >-
-            What the settings that the comparison shows would do that a person may not expect. Absent where nothing is
-            compared and for a caller who does not read the machine's own settings. A warning refuses nothing.
+            What the settings that the comparison shows would do that a person may not expect. Absent where it shows
+            no result and for a caller who does not read the machine's own settings. A warning refuses nothing.
           type: array
           items: {$ref: '#/components/schemas/ComparisonWarning'}
       additionalProperties: false

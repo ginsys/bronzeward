@@ -4,7 +4,7 @@
 
 import { Fragment, useState } from "react";
 import { type Change, words } from "./changes.ts";
-import { acts, asked, BLOCKED_WORDS, type Compared, type ComparedSetting, type Comparison, comparisonPath, COMPARISON_REVISION, DECIDED_BY_WORDS, lineOf, listed, outdated, unsure } from "./comparison.ts";
+import { acts, asked, BLOCKED_WORDS, type Compared, type ComparedSetting, type Comparison, comparisonPath, COMPARISON_REVISION, DECIDED_BY_WORDS, lineOf, listed, ONLY_WOULD_SAYS, onlyWould, others, outdated, unsure } from "./comparison.ts";
 import { ReleaseSaid } from "./configuration-machine.tsx";
 import { outcomeOf, type Said, settingName, settingWords } from "./configuration-rows.ts";
 import { machineConfigurationPath, Refused, roleWords, shown, Source, Value, type View } from "./configuration.tsx";
@@ -125,6 +125,8 @@ function One({ cluster, answer: a, changes, placeOf }: { cluster: string; answer
   // A setting that the place rules refuse, and whose refusal names no change to undo.
   const unnamed = (s: ComparedSetting) => s.would?.decidedBy === "undecided"
     && !(a.blocked ?? []).some((b) => b.change !== undefined && b.settings?.some((x) => x.document === s.document && x.pointer === s.pointer));
+  const rest = others(a);
+  const line = (s: ComparedSetting) => <Line key={JSON.stringify([s.document, s.pointer])} setting={s} role={role} unnamed={unnamed(s)} touches={touches} />;
   return (
     <div className="machine-said">
       <p className="from">Read {when(READ_AT.get(a)!)}. <Ref to={machineConfigurationPath(cluster, a.machine.id)}>Configuration of this machine</Ref></p>
@@ -152,9 +154,14 @@ function One({ cluster, answer: a, changes, placeOf }: { cluster: string; answer
         );
       })}
       <Refused answer={{ refused: a.refused ?? [] }} view={NO_MACHINES} />
-      <ul>
-        {listed(a).map((s) => <Line key={JSON.stringify([s.document, s.pointer])} setting={s} role={role} unnamed={unnamed(s)} touches={touches} />)}
-      </ul>
+      {onlyWould(a) && <p>{ONLY_WOULD_SAYS}</p>}
+      {(!onlyWould(a) || listed(a).length > 0) && <ul>{listed(a).map(line)}</ul>}
+      {rest.length > 0 && (
+        <details>
+          <summary>{rest.length === 1 ? "The other setting" : `The other ${rest.length} settings`}</summary>
+          <ul>{rest.map(line)}</ul>
+        </details>
+      )}
     </div>
   );
 }
@@ -175,7 +182,7 @@ function Side({ label, value: v, of, role }: { label: string; value: Compared | 
           <span className="sr-only">beats </span><s><Value of={outcomeOf(b)} /></s> <small>of <Source said={said(b, of)} role={role} /></small>
         </div>
       ))}
-      <div>{label}: <span className="value"><Value of={v.decidedBy === "undecided" ? { kind: "undecided" } : outcomeOf(v)} /></span></div>
+      <div>{label !== "" && `${label}: `}<span className="value"><Value of={v.decidedBy === "undecided" ? { kind: "undecided" } : outcomeOf(v)} /></span></div>
       {v.from !== undefined && (
         <div className="from">
           <Source said={said(v.from, of)} role={role} />
@@ -213,6 +220,7 @@ function Line({ setting: s, role, unnamed, touches }: { setting: ComparedSetting
         {stays && <Side label="Stays" value={s.would} of={s} role={role} />}
         {keepsOwn && <p className="note">This machine keeps its own.</p>}
         {s.changed === undefined && s.stored !== undefined && <Side label="Today" value={s.stored} of={s} role={role} />}
+        {s.changed === undefined && s.stored === undefined && s.would !== undefined && <Side label="" value={s.would} of={s} role={role} />}
         {(s.changed === undefined || unnamed || (moves && s.would === undefined && s.stored === undefined)) && touches(s.changes)}
       </div>
     </li>

@@ -100,3 +100,9 @@ function changesOf(a: Comparison): string {
 
 // The settings that the page lists: those that differ, and those that a change touches and that stay.
 export const listed = (a: Comparison): ComparedSetting[] => a.settings.filter((s) => s.changed === true || s.changes.length > 0);
+
+// Where the stored texts cannot be read, the server can still say what the machine would get: nothing is set beside it.
+export const onlyWould = (a: Comparison) => a.settings.some((s) => s.changed === undefined && s.stored === undefined && s.would !== undefined);
+export const ONLY_WOULD_SAYS = "Bronzeward cannot show what changes on this machine, because it cannot compare it with today. This is what the machine gets with the changes:";
+// What such a machine gets beside the settings listed.
+export const others = (a: Comparison): ComparedSetting[] => (onlyWould(a) ? a.settings.filter((s) => s.changes.length === 0) : []);
