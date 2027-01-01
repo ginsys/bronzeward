@@ -54,6 +54,8 @@ func CheckLibrary(ctx context.Context, db *sql.DB, pub *Publishers, out io.Write
 	fmt.Fprintf(out, "checking the stored configurations with Talos library %s\n", version)
 	for _, st := range states {
 		if st.draft != "" {
+			// True for the update to saved versions: the step that ends publishing from a draft
+			// (ginsys/bronzeward#1733, the last one) changes it to "discard it".
 			n.Noted++
 			fmt.Fprintf(out, "note: cluster %s (%q), draft %s (%q): an open draft. After the update it can only be read and discarded: publish it or discard it before the update\n",
 				st.cluster, st.name, st.draft, st.title)
@@ -67,7 +69,7 @@ func CheckLibrary(ctx context.Context, db *sql.DB, pub *Publishers, out io.Write
 		}
 	}
 	if without > 0 {
-		fmt.Fprintf(out, "%d machine(s) have no applied configuration: only an open draft's import of one is checked\n", without)
+		fmt.Fprintf(out, "%d machine(s) have no applied configuration: only what their newest release and an open draft hold of them is checked\n", without)
 	}
 	fmt.Fprintln(out, "not covered: a machine changed outside Bronzeward since its import, and what a machine runs from an applied release that is not the newest")
 	_, err = fmt.Fprintf(out, "%d checked, %d refused, %d not checked, %d to know before the update\n",
@@ -253,6 +255,7 @@ func (a *API) checkRelease(ctx context.Context, st checkedState, version string,
 		}
 
 		if ref, _ := compileRefusal(m.machine, compile.CheckContract(version, s.contract)); ref != nil {
+			n.Checked++
 			refused(ref)
 			continue
 		}
@@ -275,9 +278,12 @@ func (a *API) checkRelease(ctx context.Context, st checkedState, version string,
 		if ref == nil && err == nil {
 			digest, err = compiled.Materialized().Digest()
 		}
-		switch {
-		case err != nil:
+		if err != nil {
 			notChecked(nil, err)
+			continue
+		}
+		n.Checked++
+		switch {
 		case ref != nil:
 			refused(ref)
 		case !bytes.Equal(digest[:], digests[m.machine]):

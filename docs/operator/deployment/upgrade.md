@@ -175,7 +175,8 @@ bronzeward check-library -config bronzeward.yaml
 It compiles what each cluster's next publication would, as the cluster stands and after each open draft,
 what an adopted machine was imported with, if nothing was applied to it since, and what each cluster's newest
 release composes. It changes no configuration. The servers of the previous release may keep running. The last
-line counts, and the command fails unless the second and third numbers are 0:
+line counts, and the command fails unless the second and third numbers are 0. The first counts the
+configurations judged, each machine of a newest release among them:
 
 - `refused:` names the cluster, the draft if it is one, the machine and the reason. Repair it with the
   previous release's servers, started again if you stopped them: publish and apply a corrected
@@ -214,8 +215,8 @@ taken with it: publish it before the update, or attach the newer version after i
 The servers of either release can also discard a draft that is refused or not checked; after an update that skipped
 a release, only the new ones start.
 
-Apart from such an import, the check judges what the next publication gives a machine, not what the machine
-runs. The two differ where an older release than the newest is applied to a machine. A change made on a
+Apart from such an import and the newest release, the check judges what the next publication gives a machine,
+not what the machine runs. The two differ where an older release than the newest is applied to a machine. A change made on a
 machine itself since its import is not seen either. A hostname document that the import took out is judged
 with the machine's present name. If the new library cannot load what a machine runs, the new server cannot
 read its configuration until it is repaired on the machine or you [go back](#roll-back). Nothing on the
@@ -283,13 +284,14 @@ kubectl -n bronzeward logs -f job/bronzeward-check-library --pod-running-timeout
 - Its label is its own, so the Service sends it no request. Bronzeward's manifests hold no network policy. If
   you have one, see whether its selector also matches `app.kubernetes.io/name: bronzeward-check-library`; this pod
   must reach DNS, PostgreSQL and OpenBao. Do not give the Job the server's label instead.
-- The check's answer names clusters, machines, fragments and the paths of secrets, and quotes values that are not
+- The check's answer names clusters, drafts with their titles, machines, fragments and the paths of secrets, and quotes values that are not
   secret. It holds no secret value. An error about the configuration file itself, from either program, names lines
   and fields, and can name a group, a cluster or an address from that file: read it before you share it.
 
 The Job was validated against the Kubernetes schemas, made from both the plain manifests and the
 ResourceSet's. It ran once on a cluster in use, without the volumes the two programs do not use and without
-`ttlSecondsAfterFinished`: 22 seconds, `20 checked, 0 refused, 0 not checked`. On a throwaway cluster it also named a
+`ttlSecondsAfterFinished`: 22 seconds, `20 checked, 0 refused, 0 not checked` (an earlier release, which counted
+no newest release and printed no fourth number). On a throwaway cluster it also named a
 text that only the new version refuses
 ([record](../../design/research/20261224-kube-shape-rehearsal.md#the-update-to-the-next-release)).
 

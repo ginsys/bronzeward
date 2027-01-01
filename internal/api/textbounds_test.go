@@ -222,7 +222,7 @@ func TestOverBoundTextAdoptedLibraryCheck(t *testing.T) {
 	b.adopted(rel, base)
 	overwrite(t, b, "fragment_revision", b.network, oversized())
 	n, report := b.checkLibrary()
-	if n.Checked != 2 || n.Refused != 1 || n.NotChecked != 0 {
+	if n.Checked != 3 || n.Refused != 1 || n.NotChecked != 0 {
 		t.Errorf("%+v: %s", n, report)
 	}
 }

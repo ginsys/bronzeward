@@ -99,7 +99,7 @@ func TestCheckLibraryStates(t *testing.T) {
 	}
 	b.unit = u
 	b.nextDraft()
-	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 2, Noted: 1}) {
+	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 3, Noted: 1}) {
 		t.Fatalf("%+v, want the cluster's and the open draft's:\n%s", n, out)
 	}
 	if strings.Contains(out, "no applied configuration") || !strings.Contains(out, "\nnot covered: a machine changed outside Bronzeward") {
@@ -124,7 +124,7 @@ func TestCheckLibraryUnappliedSplit(t *testing.T) {
 	if got := asItStands(); got != thinned {
 		t.Fatalf("the import base is %s, want the split's %s", got, thinned)
 	}
-	if n, out := s.checkLibrary(); n != (LibraryCheck{Checked: 2}) {
+	if n, out := s.checkLibrary(); n != (LibraryCheck{Checked: 3}) {
 		t.Fatalf("%+v, want the split's configuration and the adopted import:\n%s", n, out)
 	}
 	s.state("desired", s.first)
@@ -171,18 +171,18 @@ const badLabel, otherBadLabel = "not a label!", "neither is this!" // every Talo
 func TestCheckLibraryAdoptedImport(t *testing.T) {
 	b := adoptedOn(t, labelled(t, badLabel), labelFragment("edge"))
 	n, out := b.checkLibrary() // it holds the output, the log and the error to no secret of the import
-	if n != (LibraryCheck{Checked: 2, Refused: 1}) {
+	if n != (LibraryCheck{Checked: 3, Refused: 1}) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	lineWith(t, out, "refused: ", b.cluster, "as it stands, machine "+b.machine, ", as imported: ", `"rule":"invalid"`, badLabel)
 
 	b.draft = b.secondDraft("k-draft-adopted-0123456")
-	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 3, Refused: 1, Noted: 1}) {
+	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 4, Refused: 1, Noted: 1}) {
 		t.Fatalf("%+v with an open draft:\n%s", n, out)
 	}
 
 	mustExec(t, b.db, `UPDATE machine_state SET applied_source = 'operation' WHERE machine = $1`, b.machine)
-	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 2, Noted: 1}) {
+	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 3, Noted: 1}) {
 		t.Fatalf("control: %+v after an apply:\n%s", n, out)
 	}
 }
@@ -196,7 +196,7 @@ func TestCheckLibraryAdoptedImportBesideARefusal(t *testing.T) {
 	mustExec(t, b.db, `UPDATE draft SET state = 'discarded' WHERE id = $1`, b.draft)
 	mustExec(t, b.db, `UPDATE fragment SET head_revision_id = $2, head_revision = head_revision + 1 WHERE cluster = $1 AND name = 'network'`, b.cluster, frv)
 	n, out := b.checkLibrary()
-	if n != (LibraryCheck{Checked: 2, Refused: 2}) {
+	if n != (LibraryCheck{Checked: 3, Refused: 2}) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	lineWith(t, out, "refused: ", "machine "+b.machine, otherBadLabel)
@@ -221,7 +221,7 @@ func TestCheckLibraryAdoptedImportNotChecked(t *testing.T) {
 	lineWith(t, out, "not checked: ", "machine "+b.machine, ", also as imported: ")
 
 	b.held.values[gen] = value
-	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 2, Refused: 1}) {
+	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 3, Refused: 1}) {
 		t.Fatalf("%+v once the secret can be read:\n%s", n, out)
 	}
 	lineWith(t, out, "refused: ", "machine "+b.machine, ", as imported: ", badLabel)
@@ -232,11 +232,11 @@ func TestCheckLibraryAdoptedImportOfTheAppliedRelease(t *testing.T) {
 	b := adoptedOn(t, labelled(t, badLabel), labelFragment("edge"))
 	good := b.republish("k-draft-imported-012345", func() { b.importBase(b.machine, labelled(t, "worker")) })
 	n, out := b.checkLibrary()
-	if n != (LibraryCheck{Checked: 2, Refused: 1}) {
+	if n != (LibraryCheck{Checked: 3, Refused: 1}) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	mustExec(t, b.db, `UPDATE machine_state SET applied_release = $2 WHERE machine = $1`, b.machine, good)
-	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 2}) {
+	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 3}) {
 		t.Fatalf("control: %+v with the newest release adopted:\n%s", n, out)
 	}
 }
@@ -251,7 +251,7 @@ func TestCheckLibraryAdoptedImportOfASplit(t *testing.T) {
 		s.assign()
 	})
 	n, out := b.checkLibrary()
-	if n != (LibraryCheck{Checked: 2, Refused: 1}) {
+	if n != (LibraryCheck{Checked: 3, Refused: 1}) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	lineWith(t, out, "refused: ", "machine "+b.machine, ", as imported: ", badLabel)
@@ -264,13 +264,13 @@ func TestCheckLibraryAdoptedImportComposedAlone(t *testing.T) {
 	mustExec(t, b.db, `UPDATE assignment SET head_revision_id = $2, head_revision = head_revision + 1 WHERE machine = $1`,
 		b.machine, b.assignmentRevision(b.machine, "cluster"))
 	n, out := b.checkLibrary()
-	if n != (LibraryCheck{Checked: 1, Refused: 1}) {
+	if n != (LibraryCheck{Checked: 2, Refused: 1}) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	lineWith(t, out, "refused: ", "machine "+b.machine, ", also as imported: ", badLabel)
 
 	mustExec(t, b.db, `UPDATE cluster SET contract = 'v1.12' WHERE id = $1`, b.cluster)
-	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 1, Refused: 1}) {
+	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 2, Refused: 1}) {
 		t.Fatalf("%+v on a contract the library lacks:\n%s", n, out)
 	}
 	lineWith(t, out, "refused: ", "machine "+b.machine, ", also as imported: ", `"rule":"contract"`)
@@ -302,7 +302,7 @@ func TestCheckLibraryNamesEveryRefusal(t *testing.T) {
 	second := b.secondMachine("1.37.1")
 	b.importBase(second, generatedConfig(t, "1.37.1")+"---\n"+"apiVersion: v1alpha1\nkind: HostnameConfig\nhostname: not a hostname\n")
 	n, out := b.checkLibrary()
-	if n != (LibraryCheck{Checked: 3, Refused: 2, Noted: 1}) {
+	if n != (LibraryCheck{Checked: 4, Refused: 2, Noted: 1}) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	lineWith(t, out, "refused: ", b.cluster, "draft "+b.draft, "machine "+b.machine, `"rule":"invalid"`, `"not a domain" is not a valid DNS name`)
@@ -323,7 +323,7 @@ func TestCheckLibraryNamesTwoForms(t *testing.T) {
 	b.importBase(b.machine, generatedConfig(t, "1.37.1")+"---\napiVersion: v1alpha1\nkind: SysctlConfig\nparams: {vm.bwsynth: \"2\"}\n")
 	b.fragment("network", "site", buildFragment("  sysctls:\n    vm.bwsynth: \"1\"\n"))
 	n, out := b.checkLibrary()
-	if n != (LibraryCheck{Checked: 2, Refused: 1, Noted: 1}) {
+	if n != (LibraryCheck{Checked: 3, Refused: 1, Noted: 1}) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	lineWith(t, out, "refused: ", "draft "+b.draft, "machine "+b.machine, `"rule":"two-forms"`,
@@ -478,7 +478,7 @@ func TestCheckLibraryNamesAChangedConfiguration(t *testing.T) {
 	b.published()
 	inOrder := func(what string) {
 		t.Helper()
-		if n, out := b.checkLibrary(); n != (LibraryCheck{}) || strings.Contains(out, "\nnote: ") {
+		if n, out := b.checkLibrary(); n != (LibraryCheck{Checked: 1}) || strings.Contains(out, "\nnote: ") {
 			t.Fatalf("%s: %+v:\n%s", what, n, out)
 		}
 	}
@@ -488,13 +488,13 @@ func TestCheckLibraryNamesAChangedConfiguration(t *testing.T) {
 
 	mustExec(t, b.db, `UPDATE machine SET name = 'renamed' WHERE id = $1`, b.machine)
 	n, out := b.checkLibrary()
-	if n != (LibraryCheck{Noted: 1}) {
+	if n != (LibraryCheck{Checked: 1, Noted: 1}) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	lineWith(t, out, "note: ", b.cluster, "machine "+b.machine+` ("renamed"): `, "another configuration than its newest release")
 
 	b.secondDraft("k-draft-open-01234567890")
-	if n, out = b.checkLibrary(); n != (LibraryCheck{Noted: 2}) || strings.Count(out, "another configuration") != 1 {
+	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 1, Noted: 2}) || strings.Count(out, "another configuration") != 1 {
 		t.Fatalf("beside an open draft, one line for the release: %+v:\n%s", n, out)
 	}
 }
@@ -537,7 +537,7 @@ func TestCheckLibraryNewestReleaseDoesNotCompose(t *testing.T) {
 	b.savedNotPublished("k-draft-unpublished-01234", "network", plain)
 	overwrite(t, b, "fragment_revision", old, badDomain)
 	n, out = b.checkLibrary()
-	if n != (LibraryCheck{Refused: 1}) {
+	if n != (LibraryCheck{Checked: 1, Refused: 1}) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	lineWith(t, out, "refused: ", "machine "+b.machine, "as its newest release composes it",
