@@ -21,7 +21,7 @@ for pattern in "${patterns[@]}"; do
 		if [ -z "$package" ] || ! grep -qx "$tag" "$file"; then
 			continue
 		fi
-		mapfile -t here < <(sed -n 's/^func \(Test[A-Za-z0-9_]*\)([A-Za-z0-9_]* \*testing\.T).*/\1/p' "$file")
+		mapfile -t here < <(sed -n 's/^func \(Test[A-Za-z0-9_]*\)([^)]*\*testing\.T).*/\1/p' "$file")
 		[ ${#here[@]} -gt 0 ] || continue
 		names+=("${here[@]}")
 		packages+=("$package")
