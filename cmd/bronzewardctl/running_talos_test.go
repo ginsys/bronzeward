@@ -57,7 +57,7 @@ func TestMachineListRunningTalos(t *testing.T) {
 
 // cluster show says for which version the configuration is written and how many machines run which.
 func TestClusterShowRunningTalos(t *testing.T) {
-	const written = "Configuration written for v1.14."
+	const written = "Configuration written for Talos v1.14."
 	for _, c := range []struct {
 		name     string
 		machines []string

@@ -92,7 +92,7 @@ describe("the machine page", () => {
 });
 
 describe("the cluster page", () => {
-  const W = "Configuration written for v1.14.";
+  const W = "Configuration written for Talos v1.14.";
   test.each([
     ["one version", [machine(1, ran("v1.14.5")), machine(2, ran("v1.14.2"))], `${W} Machines run v1.14 (2).`, "Machines run v1.14 (2)."],
     ["three versions, newest first by number", [machine(1, ran("v1.9.6")), machine(2, ran("v1.14.5")), machine(3, ran("v1.15.0-rc.1"))], `${W} Machines run v1.15 (1), v1.14 (1) and v1.9 (1).`, "Machines run v1.15 (1), v1.14 (1) and v1.9 (1)."],
@@ -108,10 +108,10 @@ describe("the cluster page", () => {
     expect(text(said)).toBe(line);
     const a = said.querySelector("a");
     expect(a === null ? undefined : [text(a), a.getAttribute("href")]).toEqual(link === undefined ? undefined : [link, `/machines?cluster=${CL}`]);
-    // Said once: the row about the cluster holds the version only.
-    expect(text(box).split("Configuration written for")).toHaveLength(2);
+    // The sentence stands once: the row about the cluster is a name and a value.
+    expect(text(box).split(W)).toHaveLength(2);
     const about = box.querySelector('[aria-label="About this cluster"]')!;
-    expect([...about.querySelectorAll("dt")].map(text)).toContain("Talos");
-    expect([...about.querySelectorAll("dd")].map(text)).toContain("v1.14");
+    expect([...about.querySelectorAll("dt")].map(text)).toContain("Configuration written for");
+    expect([...about.querySelectorAll("dd")].map(text)).toContain("Talos v1.14");
   });
 });
