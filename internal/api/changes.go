@@ -60,6 +60,7 @@ type changeInput struct {
 	Addresses    *[]string         `json:"addresses"`
 	Gateways     textList          `json:"gateways"`
 	DHCP         *bool             `json:"dhcp"`
+	Was          *cardSeen         `json:"was"`
 	Fragment     *string           `json:"fragment"`
 	Profile      *string           `json:"profile"`
 	Revision     *string           `json:"revision"`
@@ -96,8 +97,8 @@ func (in *changeInput) check(*API) error {
 		return in.checkItem()
 	case in.Card != nil:
 		return in.checkCard()
-	case in.Addresses != nil || in.Gateways != nil || in.DHCP != nil:
-		return errors.New("addresses, gateways and dhcp are given with card only")
+	case in.Addresses != nil || in.Gateways != nil || in.DHCP != nil || in.Was != nil:
+		return errors.New("addresses, gateways, dhcp and was are given with card only")
 	case in.Act == "set" && in.Value.Size() == 0:
 		return errors.New("value is required")
 	case in.Act != "set" && in.Value.Size() > 0:

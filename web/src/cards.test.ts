@@ -133,8 +133,8 @@ const type = async (field: HTMLInputElement | HTMLTextAreaElement, value: string
 };
 // The page reads again, as after a reconnect, or under `over`.
 let regained = 0;
-const newer = async (over: Partial<Reads> = { again: ++regained }) => {
-  await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author"], offline: false, revision: 67 } as never }, h(ReadsProvider, { value: { ...reads, ...over } }, view(AT, "machine=mch_2", () => {}))))));
+const newer = async (over: Partial<Reads> = { again: ++regained }, revision = 67) => {
+  await act(async () => void root.render(h(WritesProvider, { value: writes }, h(ShellContext, { value: { roles: ["viewer", "author"], offline: false, revision } as never }, h(ReadsProvider, { value: { ...reads, ...over } }, view(AT, "machine=mch_2", () => {}))))));
   await settle();
 };
 const submit = async (label = "Change") => press(button(label, form()));
@@ -439,6 +439,61 @@ describe("the form of a card", () => {
     expect(addresses().value).toBe("192.0.2.11/24");
     await submit();
     expect(body()).toMatchObject({ baseRevision: 7 });
+  });
+
+  const changedSince = (name: string, now: object) =>
+    json(409, { type: "urn:bronzeward:problem:conflict", title: "conflict", status: 409, detail: "Changed since it was read.", rule: "stale-base", card: name, now }, "application/problem+json");
+  const OPENED = { addresses: ["192.0.2.10/24"], gateways: ["192.0.2.1"], dhcp: false };
+
+  test("says what it was opened on from revision 70, and no such thing under a change that waits", async () => {
+    serve([card("eth0")]);
+    await mount("machine=mch_2", ["author"], 70);
+    await show();
+    await change1("eth0");
+    await type(addresses(), "192.0.2.11/24");
+    answers = [made()];
+    await submit();
+    expect(body()).toEqual({ machine: "mch_2", act: "set", card: "eth0", addresses: ["192.0.2.11/24"], gateways: ["192.0.2.1"], dhcp: false, was: OPENED });
+    served[LIST] = { items: [change("chg_1")] };
+    await newer({ again: ++regained }, 70);
+    await change1("eth0");
+    await submit();
+    expect(body()).not.toHaveProperty("was");
+  });
+
+  test("keeps the typed text where the server says the card has something else, and writes it on the next press", async () => {
+    serve([card("eth0")]);
+    await mount("machine=mch_2", ["author"], 70);
+    await show();
+    await change1("eth0");
+    await type(input("Gateway IPv6"), "2001:db8::1");
+    const now = { addresses: ["192.0.2.10/24", "192.0.2.20/24"], gateways: ["192.0.2.1"], dhcp: false };
+    serve([card("eth0", now)]);
+    answers = [changedSince("eth0", now), made()];
+    await submit();
+    expect(saidAt(form())).toEqual(["Not changed. eth0 has changed since you opened the form. It now has: 192.0.2.10/24, 192.0.2.20/24 · IPv4 gateway 192.0.2.1 · no IPv6 gateway · DHCPv4 off. Press Change again to write what stands here."]);
+    expect(values()).toEqual({ addresses: "192.0.2.10/24", v4: "192.0.2.1", v6: "2001:db8::1", dhcp: false });
+    expect(box.querySelector([data-testid=change-answer])!.textContent).toBe("");
+    await submit();
+    expect(body()).toMatchObject({ addresses: ["192.0.2.10/24"], gateways: ["192.0.2.1", "2001:db8::1"], was: now });
+    expect(section().querySelector("form")).toBeNull();
+  });
+
+  test("adds a card that exists by now on the second press", async () => {
+    serve([card("eth0")]);
+    await mount("machine=mch_2", ["author"], 70);
+    await show();
+    await press(button("Add a card"));
+    await type(input("Name"), "eth7");
+    await type(addresses(), "192.0.2.30/24");
+    const now = { addresses: ["192.0.2.40/24"], gateways: [], dhcp: false };
+    serve([card("eth0"), card("eth7", now)]);
+    answers = [changedSince("eth7", now), made()];
+    await submit("Add");
+    expect(saidAt(form())).toEqual([expect.stringContaining("eth7 has changed since you opened the form. It now has: 192.0.2.40/24")]);
+    expect((sent[0]!.body as { was: object }).was).toEqual({ addresses: [], gateways: [], dhcp: false });
+    await submit("Add");
+    expect(body()).toMatchObject({ card: "eth7", addresses: ["192.0.2.30/24"], was: now });
   });
 
   const gone = () => new Response(null, { status: 204, headers: { "Bronzeward-Epoch": "e1" } });

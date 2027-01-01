@@ -38,7 +38,7 @@ func (in *changeInput) checkItem() error {
 	case in.Revision != nil && id.MustHave(*in.Revision, revision) != nil:
 		return errors.New("revision is a revision of the fragment or profile")
 	case in.Document != nil || in.Pointer != nil || in.Value.Size() > 0 || in.Card != nil || in.Addresses != nil ||
-		in.Gateways != nil || in.DHCP != nil:
+		in.Gateways != nil || in.DHCP != nil || in.Was != nil:
 		return errors.New("attach and detach take no setting and no card")
 	}
 	return nil

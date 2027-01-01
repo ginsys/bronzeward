@@ -3110,6 +3110,13 @@ type ChangeInput struct {
 
 	// Value The value as YAML text.
 	Value *string `json:"value,omitempty"`
+
+	// Was With `card` at a machine: what the caller read the card to have, in the words of the card list; for a card that the list does not name, no address, no gateway and the `dhcp` of `otherCards`. Where no change of the card waits and the stored texts give it something else, the write is refused 409 `rule: stale-base`, with `card` and, where its values are shown, `now` in this shape. API revision 70.
+	Was *struct {
+		Addresses []string  `json:"addresses"`
+		Dhcp      bool      `json:"dhcp"`
+		Gateways  *[]string `json:"gateways,omitempty"`
+	} `json:"was,omitempty"`
 }
 
 // ChangeInputAct defines model for ChangeInput.Act.
