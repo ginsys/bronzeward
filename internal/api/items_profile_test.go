@@ -784,6 +784,52 @@ func TestProfileNamedByPlace(t *testing.T) {
 	}
 }
 
+// §3.7: a newer revision of an assigned profile that now pins what a later profile brings is the one
+// that composes it, so the value names it.
+func TestProfileNamedByNewerRevision(t *testing.T) {
+	e := newItemEnv(t)
+	other := e.item(true, "other", "cluster", labels("other", "o1"))
+	ntp := e.item(true, "ntp", "cluster", labels("ntp", "l1"))
+	first := e.sharedProfile("p", other.revision)
+	second := libItem{first.head, e.sharedProfileRevision("p", other.revision, ntp.revision)}
+	e.sharedProfile("q", ntp.revision)
+	e.assign([]string{"p", "q"})
+	e.moveHead("profile", first.head, second.revision)
+	e.stored(attachesProfile("all", second))
+	b := e.waiting()
+	i := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return s.Pointer == nodeLabel("ntp") })
+	if i < 0 || b.Settings[i].Would == nil || b.Settings[i].Would.From == nil {
+		t.Fatalf("no winner: %+v %+v", b.Settings, b.Blocked)
+	}
+	if got := b.Settings[i].Would.From.Profile; got != "p" {
+		t.Errorf("would names %q; want p", got)
+	}
+}
+
+// §3.7: what a setting beats names its profile too, also where the setting stays as it is.
+func TestProfileNamedWhereBeaten(t *testing.T) {
+	e := newItemEnv(t)
+	x := e.item(true, "x", "cluster", labels("k", "x1"))
+	z := e.item(true, "z", "cluster", labels("k", "z1"))
+	e.adopt("fragment", "x", x.head, x.revision, 1)
+	e.adopt("fragment", "z", z.head, z.revision, 1)
+	p := e.sharedProfile("p", x.revision)
+	e.assign(nil, "cluster/x", "cluster/z")
+	e.stored(attachesProfile("all", p))
+	b := e.waiting()
+	i := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return s.Pointer == nodeLabel("k") })
+	if i < 0 || b.Settings[i].Would == nil {
+		t.Fatalf("no value: %+v %+v", b.Settings, b.Blocked)
+	}
+	would := b.Settings[i].Would
+	sides := slices.Concat(would.Beats, would.Same, would.Sides)
+	n := slices.IndexFunc(sides, func(s configurationSide) bool { return s.Fragment == "x" })
+	if n < 0 || sides[n].Profile != "p" {
+		got, _ := json.Marshal(would)
+		t.Errorf("the beaten text names no p: %s", got)
+	}
+}
+
 // Two revisions of one profile that pin two versions of a fragment block for the profile and for the
 // fragment.
 func TestProfileTwoRevisionsAndVersions(t *testing.T) {
