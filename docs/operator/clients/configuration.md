@@ -422,7 +422,8 @@ to take one away. A change that you make here waits. No machine gets it yet.
 1. Open the cluster, press **Configuration**, then a place or a machine.
 2. Read **Fragments here**: each fragment with its version and whose it is, `library` or
    `this cluster's`. The fragments of the page's own place stand first, the others under
-   **From other places**, with the place where they stand.
+   **From other places**, with the place where they stand. A fragment that only profiles bring names
+   no place.
 3. To attach one, press **Attach a fragment**, type part of its name and press it. To detach one,
    press **Detach** beside it.
 4. Read what the press does, then press **Attach** or **Detach**. The change now stands under
@@ -458,8 +459,8 @@ machine gets it yet.
 2. Read **Profiles here**: each profile with its version, whose it is, the fragments that it brings
    and, where not all machines of the page have it, on how many it stands.
 3. To attach one, press **Attach a profile**, type part of its name and press it. For a newer version,
-   or for the machines of the place that lack it, press **Attach** beside it. To detach one, press
-   **Detach**.
+   press **Attach version** and its number beside it. For the machines of the place that lack it,
+   press **Attach** beside it. To detach one, press **Detach**.
 4. Read what the press does, then press **Attach** or **Detach**. The change now stands under
    **Waits here**, with **Undo**.
 
