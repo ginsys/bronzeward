@@ -784,49 +784,95 @@ func TestProfileNamedByPlace(t *testing.T) {
 	}
 }
 
-// §3.7: a newer revision of an assigned profile that now pins what a later profile brings is the one
-// that composes it, so the value names it.
-func TestProfileNamedByNewerRevision(t *testing.T) {
-	e := newItemEnv(t)
-	other := e.item(true, "other", "cluster", labels("other", "o1"))
-	ntp := e.item(true, "ntp", "cluster", labels("ntp", "l1"))
-	first := e.sharedProfile("p", other.revision)
-	second := libItem{first.head, e.sharedProfileRevision("p", other.revision, ntp.revision)}
-	e.sharedProfile("q", ntp.revision)
-	e.assign([]string{"p", "q"})
-	e.moveHead("profile", first.head, second.revision)
-	e.stored(attachesProfile("all", second))
-	b := e.waiting()
-	i := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return s.Pointer == nodeLabel("ntp") })
-	if i < 0 || b.Settings[i].Would == nil || b.Settings[i].Would.From == nil {
-		t.Fatalf("no winner: %+v %+v", b.Settings, b.Blocked)
+// wouldBe is what the comparison says the machine would get at the node label name.
+func wouldBe(t *testing.T, b comparisonBody, name string) *comparedValue {
+	t.Helper()
+	i := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return s.Pointer == nodeLabel(name) })
+	if i < 0 || b.Settings[i].Would == nil {
+		t.Fatalf("no value at %s: %+v %+v", name, b.Settings, b.Blocked)
 	}
-	if got := b.Settings[i].Would.From.Profile; got != "p" {
-		t.Errorf("would names %q; want p", got)
+	return b.Settings[i].Would
+}
+
+// besides is the profile of the fragment's text at the place among what a value beats or matches.
+func besides(t *testing.T, v *comparedValue, fragment, place string) string {
+	t.Helper()
+	sides := slices.Concat(v.Beats, v.Same, v.Sides)
+	n := slices.IndexFunc(sides, func(s configurationSide) bool { return s.Fragment == fragment && s.Place == place })
+	if n < 0 {
+		got, _ := json.Marshal(v)
+		t.Fatalf("no %s at %s: %s", fragment, place, got)
+	}
+	return sides[n].Profile
+}
+
+// §3.7: a newer revision of an assigned profile that now pins what a later profile brings is the one
+// that composes it, so at the same place the value names it. At another place each text keeps its own.
+func TestProfileNamedByNewerRevision(t *testing.T) {
+	for place, want := range map[string]string{"all": "p", "worker": "p"} {
+		t.Run(place, func(t *testing.T) {
+			e := newItemEnv(t)
+			e.role("worker")
+			other := e.item(true, "other", "cluster", labels("other", "o1"))
+			ntp := e.item(true, "ntp", "cluster", labels("ntp", "l1"))
+			first := e.sharedProfile("p", other.revision)
+			second := libItem{first.head, e.sharedProfileRevision("p", other.revision, ntp.revision)}
+			e.sharedProfile("q", ntp.revision)
+			e.assign([]string{"p", "q"})
+			e.moveHead("profile", first.head, second.revision)
+			e.stored(attachesProfile(place, second))
+			would := wouldBe(t, e.waiting(), "ntp")
+			if would.From == nil || would.From.Profile != want {
+				t.Fatalf("would is from %+v; want the profile %s", would.From, want)
+			}
+			if place == "worker" {
+				if got := besides(t, would, "ntp", "all"); got != "q" {
+					t.Errorf("the text at all names %q; want q", got)
+				}
+			}
+		})
 	}
 }
 
-// §3.7: what a setting beats names its profile too, also where the setting stays as it is.
+// §3.7: what a setting beats names the profile that brings it at its place, also where the setting
+// stays as it is.
 func TestProfileNamedWhereBeaten(t *testing.T) {
-	e := newItemEnv(t)
-	x := e.item(true, "x", "cluster", labels("k", "x1"))
-	z := e.item(true, "z", "cluster", labels("k", "z1"))
-	e.adopt("fragment", "x", x.head, x.revision, 1)
-	e.adopt("fragment", "z", z.head, z.revision, 1)
-	p := e.sharedProfile("p", x.revision)
-	e.assign(nil, "cluster/x", "cluster/z")
-	e.stored(attachesProfile("all", p))
-	b := e.waiting()
-	i := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return s.Pointer == nodeLabel("k") })
-	if i < 0 || b.Settings[i].Would == nil {
-		t.Fatalf("no value: %+v %+v", b.Settings, b.Blocked)
+	for place, want := range map[string]string{"all": "p", "worker": ""} {
+		t.Run(place, func(t *testing.T) {
+			e := newItemEnv(t)
+			e.role("worker")
+			x := e.item(true, "x", "cluster", labels("k", "x1"))
+			z := e.item(true, "z", "cluster", labels("k", "z1"))
+			e.adopt("fragment", "x", x.head, x.revision, 1)
+			e.adopt("fragment", "z", z.head, z.revision, 1)
+			p := e.sharedProfile("p", x.revision)
+			e.assign(nil, "cluster/x", "cluster/z")
+			e.stored(attachesProfile(place, p))
+			if got := besides(t, wouldBe(t, e.waiting(), "k"), "x", "all"); got != want {
+				t.Errorf("the text at all names %q; want %q", got, want)
+			}
+		})
 	}
-	would := b.Settings[i].Would
-	sides := slices.Concat(would.Beats, would.Same, would.Sides)
-	n := slices.IndexFunc(sides, func(s configurationSide) bool { return s.Fragment == "x" })
-	if n < 0 || sides[n].Profile != "p" {
-		got, _ := json.Marshal(would)
-		t.Errorf("the beaten text names no p: %s", got)
+}
+
+// §3.7: the position that a newer version takes is the one that the selections give after all waiting
+// changes. p gave x a position before z; with p detached, x stands by its name, after z.
+func TestProfileDetachedMovesPosition(t *testing.T) {
+	e := newItemEnv(t)
+	first := e.item(true, "x", "cluster", labels("k", "x1"))
+	second := libItem{first.head, e.revision(true, "x", "cluster", labels("k", "x2"))}
+	z := e.item(true, "z", "cluster", labels("k", "z1"))
+	e.adopt("fragment", "x", first.head, first.revision, 1)
+	e.adopt("fragment", "z", z.head, z.revision, 1)
+	p := e.sharedProfile("p", first.revision)
+	e.assign([]string{"p"}, "cluster/z", "cluster/x")
+	e.moveHead("fragment", first.head, second.revision)
+	e.stored(detachesProfile("all", p))
+	e.stored(attach("all", second))
+	b := e.waiting()
+	would := wouldBe(t, b, "k")
+	if got := outcome(would.configurationValue); got != "x2" || len(b.Blocked) > 0 {
+		t.Errorf("would is %q: %+v", got, b.Blocked)
 	}
 }
 
