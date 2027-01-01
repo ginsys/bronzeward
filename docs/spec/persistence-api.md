@@ -805,7 +805,7 @@ value, such as a reference for the card or a waiting change that holds the list
 of network cards, refuses whatever is typed. In rare layouts, such as two gateways of one family
 that only a shared text gives, another row is still taken. A client shows a card
 with `unchangeable` for reading only, and names the configuration text as the way
-to change it. A card without it can have `addressNote` (API revision 70): the
+to change it. A card without it can have `addressNote` (API revision 73): the
 write takes what was read and refuses one address more, as for a card whose
 address comes from a fragment for all machines, whose gateways and DHCP can still
 be changed. Where the fragment is attached to the machine itself, the write can
@@ -3241,7 +3241,7 @@ The body of the `POST`:
 | `addresses` | required: each address with its prefix length, as `192.0.2.10/24`; empty for none |
 | `gateways` | at most one default gateway for each address family; left out or empty for none |
 | `dhcp` | required: whether DHCPv4 runs on the card. Left out it would switch DHCP off without a word |
-| `was` | optional (API revision 70): what the caller read the card to have, as `addresses`, `gateways` and `dhcp`; `gateways` may be left out, as none. Without `addresses` or `dhcp`, or with a value that is no address, the answer is `400 invalid-request` |
+| `was` | optional (API revision 73): what the caller read the card to have, as `addresses`, `gateways` and `dhcp`; `gateways` may be left out, as none. Without `addresses` or `dhcp`, or with a value that is no address, the answer is `400 invalid-request` |
 
 A client reads what a card has now with
 [`cards=true`](#the-network-cards-of-a-machine). A form starts from the waiting

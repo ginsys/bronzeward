@@ -307,7 +307,7 @@ Undo it: bronzewardctl --context <context> changes undo <cluster ID> <change> --
   below the table, and names the fragment. Change an address in that fragment.
 - Where no change of the card waits and a publication gave the card something else after the command
   read it, the server refuses the write. The command says what the card has now, where you may see it,
-  and prints the command that runs it again. This needs a server at API revision 70 or later.
+  and prints the command that runs it again. This needs a server at API revision 73 or later.
 - Where it is not known whether a write arrived, run the printed command again. Without `--base` it
   reads the card first: it sends nothing where a value would go that you did not name, and it says so
   where the first send arrived and the repeat would differ from it. A repeat writes what you typed,

@@ -3111,7 +3111,7 @@ type ChangeInput struct {
 	// Value The value as YAML text.
 	Value *string `json:"value,omitempty"`
 
-	// Was With `card` at a machine: what the caller read the card to have, in the words of the card list; for a card that the list does not name, no address, no gateway and the `dhcp` of `otherCards`. Where no change of the card waits and the stored texts give it something else, the write is refused 409 `rule: stale-base`, with `card` and, where its values are shown, `now` in this shape. API revision 70.
+	// Was With `card` at a machine: what the caller read the card to have, in the words of the card list; for a card that the list does not name, no address, no gateway and the `dhcp` of `otherCards`. Where no change of the card waits and the stored texts give it something else, the write is refused 409 `rule: stale-base`, with `card` and, where its values are shown, `now` in this shape. API revision 73.
 	Was *struct {
 		Addresses []string  `json:"addresses"`
 		Dhcp      bool      `json:"dhcp"`
@@ -3368,7 +3368,7 @@ type ConfigurationBodyReason string
 
 // ConfigurationCard One network card, in the words that a change takes (persistence and API §3.1.2).
 type ConfigurationCard struct {
-	// AddressNote On a card that can be changed: the write takes what was read and refuses one address more. The sentence names the fragments that give the card an address. API revision 70.
+	// AddressNote On a card that can be changed: the write takes what was read and refuses one address more. The sentence names the fragments that give the card an address. API revision 73.
 	AddressNote *string `json:"addressNote,omitempty"`
 
 	// Addresses Absent, as gateways and dhcp, where the texts hold a reference for them or Talos leaves the card alone.
