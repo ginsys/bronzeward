@@ -29,6 +29,7 @@ type configurationPlaceBody struct {
 	Compared       bool                        `json:"compared"`
 	Settings       []configurationPlaceSetting `json:"settings"`
 	Refused        []configurationPlaceFault   `json:"refused"`
+	Profiles       []configurationProfile      `json:"profiles"`
 }
 
 // configurationNotRead is one fragment that cannot be read as settings, or two that cannot be read together.

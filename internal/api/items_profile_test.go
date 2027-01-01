@@ -25,7 +25,7 @@ func (e *itemEnv) sharedProfile(name string, pins ...string) libItem {
 }
 
 // ownRevision is a revision of the cluster's own profile name that pins the given fragment revisions.
-func (e *itemEnv) ownRevision(name string, pins ...string) string {
+func (e *publishEnv) ownRevision(name string, pins ...string) string {
 	e.t.Helper()
 	prv := id.New(id.ProfileRevision)
 	tx, err := e.db.Begin()
@@ -46,7 +46,7 @@ func (e *itemEnv) ownRevision(name string, pins ...string) string {
 }
 
 // ownProfile is a profile of the cluster's own at a head that holds one revision.
-func (e *itemEnv) ownProfile(name string, pins ...string) libItem {
+func (e *publishEnv) ownProfile(name string, pins ...string) libItem {
 	e.t.Helper()
 	i := libItem{head: id.New(id.Profile), revision: e.ownRevision(name, pins...)}
 	mustExec(e.t, e.db, `INSERT INTO profile (id, cluster, scope, name, head_revision_id, head_revision, etag_token, created_at)
