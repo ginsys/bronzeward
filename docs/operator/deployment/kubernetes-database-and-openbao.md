@@ -484,7 +484,8 @@ replaces `openbao.snap` only when the new snapshot arrived whole. Note that toke
 it names the token to revoke again.
 
 `openbao.snap.time` keeps the time read before the snapshot, which a restore of the database goes back to; a
-run that fails leaves it and `openbao.snap` as they were. This form was not run: the time was read apart.
+run that fails leaves it and `openbao.snap` as they were. The restore run read the time apart; this form ran
+only against a stand-in for `kubectl`.
 
 ```sh
 date --rfc-3339=seconds >openbao.snap.time.new
