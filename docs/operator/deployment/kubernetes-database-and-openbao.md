@@ -545,7 +545,8 @@ OpenBao starts without the `bronzeward-openbao-setup` ConfigMap, so you can dele
 These steps are for an installation the [ResourceSet](kubernetes.md) made, with the database backup above. They
 were [run once](../../design/research/20261224-kube-shape-rehearsal.md#restoring-both-included-parts): release
 `v0.1.0-alpha.4`, the static seal, one database instance, on the cluster that had lost both volumes. A new
-Kubernetes cluster, and an installation without Flux, were not tried.
+Kubernetes cluster, and an installation without Flux, were not tried. Where the run did not take a line, the
+step says so.
 
 You need the `flux` command line, the backups in the `ObjectStore` with its credentials, an
 [OpenBao snapshot](#backup-and-removal) with the time noted before it, and the `bronzeward-openbao-seal` Secret
@@ -593,11 +594,18 @@ installation is lost with it.
    flux -n bronzeward suspend kustomization bronzeward-vault
    ```
 
-3. **Note the database image, then delete the `Cluster`**, which destroys what its volume holds:
+3. **Check what you can restore, save the `Cluster`, then delete it**, which destroys what its volume holds and
+   cannot be undone. Do this only where the `Cluster` says `Cluster is unrecoverable and needs manual
+   intervention`, or where it is the empty database of [the section above](#what-a-loss-looks-like). **Where
+   your database still runs, do not take these steps.**
+
+   First look in the store for a base backup that finished before the time you noted before the snapshot: under
+   the `ObjectStore`'s `destinationPath`, a `bronzeward-db/base/<time>/backup.info` that says `status=DONE`,
+   with an `end_time` before your time (it is written in UTC, `+00:00`). Where there is none, delete nothing.
 
    ```sh
-   kubectl -n bronzeward get cluster.postgresql.cnpg.io/bronzeward-db -o jsonpath='{.spec.imageName}'
-   kubectl -n bronzeward delete cluster.postgresql.cnpg.io/bronzeward-db
+   kubectl -n bronzeward get cluster.postgresql.cnpg.io/bronzeward-db -o yaml >lost-cluster.yaml &&
+     kubectl -n bronzeward delete cluster.postgresql.cnpg.io/bronzeward-db
    ```
 
 4. **Restore the database** with a `Cluster` of the same name that starts from the backup:
@@ -612,8 +620,8 @@ installation is lost with it.
    spec:
      instances: 1
      enablePDB: false
-     imageName: <the image from step 3>
-     storage: {size: 10Gi}
+     imageName: <spec.imageName in lost-cluster.yaml>
+     storage: <spec.storage in lost-cluster.yaml, such as {size: 10Gi, storageClass: fast}>
      bootstrap:
        recovery:
          source: backup
@@ -635,6 +643,10 @@ installation is lost with it.
    kubectl apply -f <that file>
    kubectl -n bronzeward wait --for=condition=Ready cluster.postgresql.cnpg.io/bronzeward-db --timeout=10m
    ```
+
+   Take `imageName` and `storage` from `lost-cluster.yaml`: the volume must hold what the lost one held. Take
+   `instances`, and whatever else you added to its `spec`, from there too. The run saved the image name only,
+   and had one instance, 10 GiB and no storage class.
 
    `database` and `owner` make the operator's new `bronzeward-db-app` Secret fit the restored database. The two
    `serverName` values are places in the store. The one under `externalClusters` is where the lost `Cluster`
@@ -663,7 +675,22 @@ installation is lost with it.
    flux -n bronzeward resume kustomization bronzeward-vault
    ```
 
-7. **Start in recovery mode**, then record the entry and watch each machine, as in
+7. **Keep out everybody you removed after the time you restored to, before Bronzeward starts.** The restore gave
+   them back their grants and tokens, and a removed admin who can still sign in could record the recovery entry
+   before you. [Step 1 of restoring from a backup](../recovery.md#1-stop-every-instance-then-restore) says who
+   belongs on the list, which here is the parameter `deniedSubjects`:
+
+   ```sh
+   kubectl -n bronzeward patch resourcesetinputprovider bronzeward --type merge -p \
+     '{"spec":{"defaultValues":{"deniedSubjects":[{"iss":"<issuer>","sub":"<subject>"}]}}}'
+   ```
+
+   The patch replaces the whole list, so keep in it whom it already names; a service identity is
+   `{"identity":"<idn_...>","name":"<its name>"}`. Where your own `admin` role was granted after that time, run
+   [`grant-admin`](kubernetes.md#the-first-admin) in the pod of step 8, before you record the entry. The run
+   took neither, for nobody had been removed.
+
+8. **Start in recovery mode**, then record the entry and watch each machine, as in
    [restoring from a backup](../recovery.md#3-record-the-entry):
 
    ```sh
@@ -671,7 +698,7 @@ installation is lost with it.
      '{"spec":{"defaultValues":{"stopped":false,"recoveryStart":true}}}'
    ```
 
-8. **Start normally**, as in [step 5 of that page](../recovery.md#5-restart-normally), also where recovery
+9. **Start normally**, as in [step 5 of that page](../recovery.md#5-restart-normally), also where recovery
    mode has already ended:
 
    ```sh
@@ -679,17 +706,17 @@ installation is lost with it.
      '{"spec":{"defaultValues":{"recoveryStart":false}}}'
    ```
 
-9. **Take a base backup now.** Until there is one, the new place holds only log, and nothing can be restored
-   from it; the schedule's next run can be a day away.
+10. **Take a base backup now.** Until there is one, the new place holds only log, and nothing can be restored
+    from it; the schedule's next run can be a day away.
 
-   ```yaml
-   apiVersion: postgresql.cnpg.io/v1
-   kind: Backup
-   metadata: {name: bronzeward-db-after-restore, namespace: bronzeward}
-   spec:
-     cluster: {name: bronzeward-db}
-     method: plugin
-     pluginConfiguration: {name: barman-cloud.cloudnative-pg.io}
-   ```
+    ```yaml
+    apiVersion: postgresql.cnpg.io/v1
+    kind: Backup
+    metadata: {name: bronzeward-db-after-restore, namespace: bronzeward}
+    spec:
+      cluster: {name: bronzeward-db}
+      method: plugin
+      pluginConfiguration: {name: barman-cloud.cloudnative-pg.io}
+    ```
 
-Where your parameters are kept in Git, make the changes of steps 1, 7 and 8 there.
+Where your parameters are kept in Git, make the changes of steps 1, 7, 8 and 9 there.
