@@ -6,8 +6,8 @@ name: CI
 
 on:
   pull_request:
-  push:
-    branches: [main]
+  # Not on a push to main (ginsys/bronzeward#1843): the merge queue has run these jobs on that very
+  # commit. ci-cache.yml saves there what only main saves.
   # The merge queue's temporary ref: a required context that never triggers there stalls every
   # queue entry until the queue's timeout ejects it.
   merge_group:
@@ -48,8 +48,10 @@ env:
 
 # Every jdx/mise-action step that uses the cache sets `cache_save` to main only: a pull_request or
 # merge_group run's cache is scoped to a ref nothing else can restore from, so saving there only
-# fills the shared cache server. Those runs still restore main's entry. The test and web jobs set
-# `cache: "false"`: mise installs nothing for them (ginsys/bronzeward#783), so they have no cache.
+# fills the shared cache server. Those runs still restore main's entry, which ci-cache.yml saves: a
+# new tool set here (a runner with a new `install_args` list) goes into its matrix too. The test and
+# web jobs set `cache: "false"`: mise installs nothing for them (ginsys/bronzeward#783), so they have
+# no mise cache.
 
 jobs:
   scope:
@@ -57,7 +59,7 @@ jobs:
     # (scripts/ci/release-scope.sh): then the jobs that read none of them are skipped, so that the
     # release pull request and its queue entry pass within the release's 50-minute wait
     # (ginsys/bronzeward#1611). Read from the diff, never from a title, a branch name or an author.
-    # A push or a dispatch has no base, and runs everything. When this job itself fails, `checks`
+    # A manual run has no base, and runs everything. When this job itself fails, `checks`
     # fails: nothing passes on a scope nobody read.
     runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.head.repo.fork) && 'ubuntu-latest' || 'autops-kube-ginsys' }}
     timeout-minutes: 5
@@ -553,7 +555,7 @@ jobs:
           fi
 
   commit-lint:
-    # PR commits only: a push to main or a merge-group ref has no PR range to lint.
+    # PR commits only: a merge-group ref or a manual run has no PR range to lint.
     if: github.event_name == 'pull_request'
     runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.head.repo.fork) && 'ubuntu-latest' || 'autops-kube-ginsys' }}
     timeout-minutes: 5
@@ -800,7 +802,7 @@ jobs:
     # the version report with the server gone, and the macOS Keychain store, read and removal through a sign-in to a
     # loopback test double (scripts/release/run-packaged-darwin.sh). It proves install and Keychain only, not a workflow
     # against a live server: the server is Linux only and the runner has no Docker. Only on a manual run
-    # (ginsys/bronzeward#1607), so a pull request, a merge-queue candidate and a push to main skip it; a skipped job
+    # (ginsys/bronzeward#1607), so a pull request and a merge-queue candidate skip it; a skipped job
     # takes no runner and reads as not run. Not in `checks`.
     needs: [package]
     if: github.event_name == 'workflow_dispatch'

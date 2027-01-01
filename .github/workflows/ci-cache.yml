@@ -1,0 +1,63 @@
+name: CI caches
+
+# A new tool set in ci.yml (a runner with a new `install_args` list) also goes in the matrix here:
+# without it, every run downloads those tools again.
+#
+# Saves the caches that ci.yml's jobs restore and only `main` saves. No job of ci.yml runs on a push
+# to `main` (ginsys/bronzeward#1843): the merge queue has run them on that commit. A leg whose cache
+# key exists restores it, finds every tool there and saves nothing, which takes seconds.
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-cache-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  mise:
+    # One leg for each runner and tool list of ci.yml: both are in the cache's key, and the
+    # in-cluster runners keep their caches on their own server.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: autops-kube-ginsys, tools: actionlint shellcheck }
+          - { runner: autops-kube-ginsys, tools: go }
+          - { runner: ubuntu-latest, tools: go }
+          - { runner: ubuntu-latest, tools: node go }
+          - { runner: ubuntu-latest, tools: go node goreleaser }
+          - { runner: ubuntu-latest, tools: kustomize kubeconform go flux-operator }
+          - { runner: ubuntu-24.04, tools: go }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
+        with:
+          cache_save: true
+          install_args: ${{ matrix.tools }}
+
+  # The web job's npm download cache, on the runner that job uses on an own branch.
+  npm:
+    runs-on: autops-kube-ginsys
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - id: node
+        run: |
+          v=$(sed -n 's/^node = "\(.*\)"$/\1/p' mise.toml)
+          [ -n "$v" ] || { echo "npm: no node = \"<version>\" line in mise.toml" >&2; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - id: setup
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - if: steps.setup.outputs.cache-hit != 'true'
+        run: npm --prefix web ci
