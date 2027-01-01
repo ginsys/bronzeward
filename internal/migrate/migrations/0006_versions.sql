@@ -5,15 +5,21 @@
 
 -- The save draft of a cluster: the release of a saved version belongs to it, and an import that
 -- waits stands in it. The release before this one can discard it; a new one is then set.
+--
+-- The constraints on the tables of earlier migrations are NOT VALID, and left so: every existing row
+-- has the new column empty, and validating would scan the table under the migration's lock (§11
+-- rule 4).
 ALTER TABLE cluster ADD COLUMN save_draft text;
 ALTER TABLE cluster ADD CONSTRAINT cluster_save_draft FOREIGN KEY (save_draft, id)
-  REFERENCES draft (id, cluster) DEFERRABLE INITIALLY IMMEDIATE;
+  REFERENCES draft (id, cluster) DEFERRABLE INITIALLY IMMEDIATE NOT VALID;
 
 -- The name a renamed library item is shown under.
-ALTER TABLE fragment ADD COLUMN shown_name text
-  CHECK (shown_name ~ '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$' AND octet_length(shown_name) <= 63);
-ALTER TABLE profile ADD COLUMN shown_name text
-  CHECK (shown_name ~ '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$' AND octet_length(shown_name) <= 63);
+ALTER TABLE fragment ADD COLUMN shown_name text;
+ALTER TABLE fragment ADD CONSTRAINT fragment_shown_name_check
+  CHECK (shown_name ~ '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$' AND octet_length(shown_name) <= 63) NOT VALID;
+ALTER TABLE profile ADD COLUMN shown_name text;
+ALTER TABLE profile ADD CONSTRAINT profile_shown_name_check
+  CHECK (shown_name ~ '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$' AND octet_length(shown_name) <= 63) NOT VALID;
 
 -- A sanitized text of a version: an own text of a place, or the result of a machine. Its references
 -- are own_text_reference's rows and its embedded ones.
@@ -31,7 +37,7 @@ CREATE TRIGGER writer BEFORE INSERT ON own_text FOR EACH ROW EXECUTE FUNCTION st
 -- 0004 announces a key from own_text_reference and release_own_text to own_text. Neither is here:
 -- tests of the release before this one write those rows with no text, and they run on this schema.
 -- A text is immutable and goes only with its cluster, and a release's rows have one writer, so the
--- two checks below hold what the keys would.
+-- two checks below hold what the keys would, for a writer that writes a text before its references.
 
 -- A text's references are written in the transaction that writes the text, for its cluster.
 CREATE FUNCTION refuse_late_own_text_row() RETURNS trigger LANGUAGE plpgsql AS $$
