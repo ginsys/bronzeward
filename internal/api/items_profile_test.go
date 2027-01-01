@@ -896,6 +896,30 @@ func TestProfileTwoRevisionsAndVersions(t *testing.T) {
 	}
 }
 
+// §3.7: a row's text names its profile also where a later revision of that profile, attached at
+// another place, no longer pins it. Two rows of one profile reach a machine that got its role later.
+func TestProfileNamedByItsOwnRow(t *testing.T) {
+	e := newItemEnv(t)
+	e.role("")
+	x := e.item(true, "x", "cluster", labels("k", "x1"))
+	newer := e.revision(true, "x", "cluster", labels("k", "x2"))
+	other := e.item(true, "other", "cluster", labels("other", "o1"))
+	first := e.sharedProfile("p", x.revision)
+	second := libItem{first.head, e.sharedProfileRevision("p", other.revision)}
+	row := e.stored(attachesProfile(e.machine, first))["id"]
+	e.moveHead("profile", first.head, second.revision)
+	e.stored(attachesProfile("worker", second))
+	e.adopt("fragment", "x", x.head, newer, 1)
+	e.assign(nil, "cluster/x")
+	e.role("worker")
+	b := e.waiting()
+	if !slices.ContainsFunc(b.Blocked, func(m comparisonBlocked) bool {
+		return m.Change == row && strings.HasPrefix(m.Message, "fragment x:") && strings.Contains(m.Message, "from the profile p")
+	}) {
+		t.Errorf("the message of x names no p: %+v", b.Blocked)
+	}
+}
+
 // §3.7: the overlap refusal names the same row whichever was written first.
 func TestProfileOverlapByPlace(t *testing.T) {
 	e := newItemEnv(t)
