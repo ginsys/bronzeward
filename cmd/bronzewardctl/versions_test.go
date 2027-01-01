@@ -54,6 +54,16 @@ func TestVersionsNeedTheirRevision(t *testing.T) {
 	}
 }
 
+// While two server versions serve side by side, GET /server can name revision 70 and the machine still
+// come from the older one, whose answer holds none of the three members: no line then either.
+func TestMachineShowOlderAnswerHasNoVersions(t *testing.T) {
+	setServerFacts(t, 70, nil)
+	recoveryServer(t, machineAnswers(""), "")
+	if code, out, errOut := runDrift(t, "machine", "show", "mch_a"); code != 0 || strings.Contains(out, "Versions") {
+		t.Errorf("exit %d, out %q, stderr %q; want no line of versions", code, out, errOut)
+	}
+}
+
 // version list prints each version's number, release, time, author and what made it.
 func TestVersionList(t *testing.T) {
 	setServerFacts(t, 70, nil)
