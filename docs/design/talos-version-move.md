@@ -17,7 +17,7 @@ when a person says so, after the machines.
 
 | What the person does | What the pages and commands say |
 | --- | --- |
-| **1. Prepares.** Opens the cluster's page, presses **Move to Talos v1.15** and reads the list on top. Nothing has to be upgraded yet. | The machines that leave a Kubernetes image unnamed: name the version, save, and send it to each before it is upgraded. The machines on a Kubernetes that v1.15 does not take. The settings that name a v1.14 installer. |
+| **1. Prepares.** Opens the cluster's page, presses **Move to Talos v1.15** and reads the list on top. Nothing has to be upgraded yet. | The machines that leave a Kubernetes image unnamed: name the version, save, and send it to each before it is upgraded. The machines on a Kubernetes that v1.15 does not take: upgrade Kubernetes outside Bronzeward and import them again before upgrading them. The settings that name a v1.14 installer. |
 | **2. Upgrades one machine** with `talosctl upgrade`. | The machine: "Runs Talos v1.15.0". The cluster: "Configuration written for v1.14. Machines run v1.15 (1) and v1.14 (4)." A version that Bronzeward does not support, such as v1.16, stays refused. |
 | **3. Goes on working** for hours or days: changes, saves, sends. | Everything works as before, on both kinds of machine. A setting that only v1.15 knows is refused: "not known in Talos v1.14". |
 | **4. Upgrades the rest.** | The counts move. The move page lists the machines that still run v1.14 or cannot be read. |
@@ -48,10 +48,15 @@ images have the same default: where the field is empty, the Talos library fills 
 version (read in `pkg/machinery/config/types/v1alpha1`, not measured on a node). So Bronzeward names
 every machine that leaves one of these unnamed, on the move page before the first upgrade and on the
 cluster's page afterwards. The person names the version and sends it to each machine before upgrading
-it: a name that waits, or is saved and not sent, has not reached the machine. From the moment a machine
-of a v1.14 cluster runs v1.15, and after the move, every save that leaves one of these images unnamed
-is refused. Not chosen: recording the default of the version that each machine runs, because a release
-would then depend on a read that is old after the next upgrade.
+it: a name that waits, or is saved and not sent, has not reached the machine.
+
+Two refusals keep the names. While a machine runs a newer version than the cluster's, a save that
+leaves one of these images unnamed is refused, and so is a send of a saved version that leaves it
+unnamed. Otherwise, a save that takes away a name which the machine's newest saved version has is
+refused: changing the Kubernetes version stays free, only taking it away is refused, also on a cluster
+that never moves. Not chosen: recording the default of the version that each machine runs, because a
+release would then depend on a read that is old after the next upgrade. Not chosen either: a stored
+mark that a cluster was moved, because the running versions and the newest saved version say enough.
 
 **Moving is its own act, like going back.** It saves a version with the same settings and the new
 cluster's version. It is refused while a change or an import waits. The cluster's version changes
@@ -88,7 +93,7 @@ shows any other difference.
 ### Going back and moving back
 
 - Going back to a version from before the Kubernetes images were named is refused, naming the
-  machines. The person changes the single settings instead.
+  machines, because it takes the names away. The person changes the single settings instead.
 - Going back to a version whose Kubernetes version v1.15 does not take is refused while a machine runs
   v1.15, also after moving back: the running version counts, not only the cluster's. The machines go
   back to v1.14 with `talosctl` first.
@@ -149,9 +154,11 @@ Each step is one pull request with its own use. Line numbers below are of commit
   [execution and recovery §1](../spec/execution-recovery.md#1-supported-operation-and-state-values)
   say "the same minor version" today.
 - **Also:** the cluster's page names the machines that leave a Kubernetes image unnamed, and a
-  publication is refused for them as said above. It is also refused where a machine's Kubernetes version
-  is outside what its running Talos takes. The compiler tells an unnamed image for the kubelet today
-  (`KubeletImageUnset`); the four control plane images need the same test.
+  publication and an apply refuse them as said above. Both also refuse a release whose Kubernetes
+  version is outside what the machine's running Talos takes: an apply tests the release it sends against
+  the read it just made, so a version saved before the upgrade is held back. The compiler tells an
+  unnamed image for the kubelet today (`KubeletImageUnset`); the four control plane images need the same
+  test.
 - **To settle in the build:** where the names are computed; the refusal's words for a machine that is
   older. A server of the release before, beside this one, still asks for the same version.
 
@@ -164,9 +171,10 @@ Each step is one pull request with its own use. Line numbers below are of commit
   ([persistence and API §3.8](../spec/persistence-api.md#38-versions)). The version list says the move.
 - **Tables:** `cluster.contract`, written only by that save's commit; the save's request holds the
   target; `release.contract` already records each version's.
-- **A change that arrives while the move runs:** the commit locks the cluster's row, as a waiting-change
-  write does, and fails where a change or an import waits at that moment. Nothing written for v1.14 is
-  left waiting under v1.15.
+- **A change or an import that arrives while the move runs:** the move's commit locks the cluster's row,
+  as a waiting-change write does, and fails where a change or an import waits at that moment. An import's
+  commit does not take that lock today (`internal/api/runner.go:394`). It gets it, so an import that
+  commits first stops the move, and one that commits after is checked against v1.15.
 - **To settle in the build:** the command's name; that a machine whose configuration does not change
   is not asked to be sent again; what a page reads while a move is queued; a test that moves a cluster
   with an imported v1.14 machine and compares the result on a v1.15 node.
