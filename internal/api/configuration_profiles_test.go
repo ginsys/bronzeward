@@ -62,26 +62,41 @@ func TestConfigurationProfiles(t *testing.T) {
 	_, webPrv := e.adoptedSharedProfile("web", web.older)
 	// A library profile and the cluster's own of one name: the cluster's own wins.
 	e.adoptedSharedProfile("twin", e.sharedRevision("quiet"))
-	e.ownProfile("twin", ntp)
+	ownTwin := e.ownProfile("twin", ntp)
+	e.ownProfile("empty") // it pins nothing
 
-	cp1 := e.joinsWith("cp1", "controlplane", true, []string{"web", "base", "twin", "beaten"}, "cluster/ntp")
-	e.joinsWith("w1", "worker", true, []string{"base", "gone"}) // "gone" has no revision: it is refused, not listed
-	fresh := e.joinsWith("new", "worker", false, []string{"base"})
+	cp1 := e.joinsWith("cp1", "controlplane", true, []string{"web", "base", "twin", "beaten", "empty"}, "cluster/ntp")
+	// "gone" has no revision: it is not listed, and it is refused for the machine that has an import base.
+	w1 := e.joinsWith("w1", "worker", true, []string{"base", "gone"})
+	fresh := e.joinsWith("new", "worker", false, []string{"base", "gone"})
 
 	var heads []string
 	all := e.at("all")
 	for _, p := range all.Profiles {
 		heads = append(heads, p.ID)
+		// What a person sees and what attach and detach name are the cluster's own, not the library's.
+		if p.Name == "twin" && (p.ID != ownTwin.head || p.Revision != ownTwin.revision || len(p.Fragments) != 1 || p.Fragments[0].Revision != ntp) {
+			t.Errorf("twin: %+v", p)
+		}
 	}
 	if !slices.Contains(heads, baseHead) {
 		t.Errorf("the profile's id is not its head: %v", heads)
+	}
+	var gone []string
+	for _, f := range all.Refused {
+		if f.Profile == "gone" {
+			gone = append(gone, f.Machines...)
+		}
+	}
+	if !slices.Equal(gone, []string{w1}) {
+		t.Errorf("refused for gone: %+v", all.Refused)
 	}
 	const (
 		baseAll = "base v1 own: ntp v1 own, web v1 library at cp1 new w1"
 		baseCP  = "base v1 own: ntp v1 own, web v1 library at cp1"
 		// A machine without an import base has no role, so it stands at no role's place.
 		baseWork = "base v1 own: ntp v1 own, web v1 library at w1"
-		rest     = "beaten v1 own: loser v1 own at cp1"
+		rest     = "beaten v1 own: loser v1 own at cp1 | empty v1 own:  at cp1"
 		// What the fixture's first machine selects; it has no role either.
 		standard = "standard v1 own: base v1 own at first"
 		twin     = "twin v1 own: ntp v1 own at cp1"
@@ -100,8 +115,12 @@ func TestConfigurationProfiles(t *testing.T) {
 	// A viewer reads no text of a machine's own, and the list carries none.
 	check("a machine", e.profiles(e.of(cp1, e.human("h-viewer")).Profiles),
 		lines("base v1 own: ntp v1 own, web v1 library at cp1", rest, twin, webLine))
-	check("a machine without an import base", e.profiles(e.of(fresh, e.human("h-viewer")).Profiles),
-		"base v1 own: ntp v1 own, web v1 library at new")
+	unbased := e.of(fresh, e.human("h-viewer"))
+	check("a machine without an import base", e.profiles(unbased.Profiles), "base v1 own: ntp v1 own, web v1 library at new")
+	// Nothing else of it is read: no setting, and no fault for its selections, as before.
+	if unbased.Reason == nil || *unbased.Reason != noBase || len(unbased.Settings) != 0 || len(unbased.Refused) != 0 {
+		t.Errorf("a machine without an import base: %+v", unbased)
+	}
 
 	// A newer version that waits to be attached leaves the stored list as it is.
 	newer := e.sharedProfileRevision("web", web.newer)
@@ -120,13 +139,15 @@ func TestConfigurationProfiles(t *testing.T) {
 	check("with a newer version that waits", e.profiles(e.at("controlplane").Profiles), lines(baseCP, rest, twin, webLine))
 
 	// The comparison of a machine without an import base answers as it did.
-	rec = e.do(e.api, call{method: "GET", path: prefix + "/clusters/" + e.cluster + "/changes/comparison?machine=" + fresh, token: e.human("h-author")})
-	var compared comparisonBody
-	if err := json.Unmarshal(rec.Body.Bytes(), &compared); err != nil || rec.Code != http.StatusOK {
-		t.Fatalf("%d %v %s", rec.Code, err, rec.Body)
-	}
-	if compared.Compared == nil || *compared.Compared || compared.Reason != noBase || len(compared.Settings) != 0 {
-		t.Errorf("comparison: %s", rec.Body)
+	for _, token := range []string{e.human("h-author"), e.human("h-viewer")} {
+		rec = e.do(e.api, call{method: "GET", path: prefix + "/clusters/" + e.cluster + "/changes/comparison?machine=" + fresh, token: token})
+		var compared comparisonBody
+		if err := json.Unmarshal(rec.Body.Bytes(), &compared); err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("%d %v %s", rec.Code, err, rec.Body)
+		}
+		if compared.Compared == nil || *compared.Compared || compared.Reason != noBase || len(compared.Settings) != 0 {
+			t.Errorf("comparison: %s", rec.Body)
+		}
 	}
 }
 
@@ -146,8 +167,13 @@ func TestConfigurationProfilesStatements(t *testing.T) {
 		if len(b.Profiles) != 1 {
 			t.Fatalf("%+v", b.Profiles)
 		}
+		// The control: the statements traced are those of the request, the list's own among them.
+		if !slices.ContainsFunc(asked, func(s string) bool { return strings.Contains(s, "FROM profile_revision v") }) {
+			t.Fatalf("the trace holds no read of the profiles: %d statements", len(asked))
+		}
 		return len(asked)
 	}
+	e.api = e.a // statementsOf traces this one's database handle
 	e.joinsWith("cp0", "controlplane", true, []string{"base"})
 	one := statements()
 	for i := range 19 {
