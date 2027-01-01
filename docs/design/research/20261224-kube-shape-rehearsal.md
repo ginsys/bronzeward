@@ -589,7 +589,9 @@ A `kubectl patch` of a Kustomization's `suspend` was taken back by the ResourceS
 
 Not shown: a new Kubernetes cluster; TLS to the store; the Shamir or transit seal; two database pods; a gateway;
 stopping Bronzeward while its database is unrecoverable (it was stopped after the empty one had been made); a
-second restore, from the new `serverName`; retention. The lab ran the page's commands from scripts.
+second restore, from the new `serverName`; retention; the page's list of removed people and `grant-admin`, for
+nobody had been removed; taking storage and other settings from a saved `Cluster`. The lab ran the page's
+commands from scripts.
 
 ## Limits
 
