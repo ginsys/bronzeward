@@ -526,7 +526,7 @@ paths:
       description: >-
         One version of the cluster: the fragments at each place, and each machine with what it attaches itself
         (persistence and API §3.8). A machine's own text is in the answer only for a person who may read it
-        (§3.2.1). API revision 69.
+        (§3.2.1). API revision 72.
       x-bronzeward-roles: [viewer, author, publisher, warden, admin]
       parameters:
       - name: id
