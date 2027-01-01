@@ -25,7 +25,7 @@ bronzewardctl machine list
 
 ```text
 CLUSTER  NAME  ENDPOINT  CONTRACT  TALOS CLUSTER ID
-MACHINE  ENDPOINT  DESIRED  APPLIED (SOURCE)  OBSERVED  STATE
+MACHINE  ENDPOINT  TALOS  DESIRED  APPLIED (SOURCE)  OBSERVED  STATE
 Health is not checked in this installation.
 ```
 
@@ -35,9 +35,9 @@ With nothing recorded, the lists print their column names and no rows, and the m
 the output, read from the source. This page does not claim that a run printed them.
 
 ```text
-MACHINE        ENDPOINT         DESIRED       APPLIED (SOURCE)          OBSERVED           STATE
-mch_k2p…7xqa   10.55.0.2:50000  rel_fgqv…j6m  rel_fgqv…j6m (operation)  =applied, 2m0s ago  last read matched what was applied
-mch_w4ze…n3fa  10.55.0.3:50000  rel_fgqv…j6m  rel_fgqv…j6m (operation)  differs from applied, 5m0s ago  changed on the machine, frozen
+MACHINE        ENDPOINT         TALOS             DESIRED       APPLIED (SOURCE)          OBSERVED           STATE
+mch_k2p…7xqa   10.55.0.2:50000  v1.14.5, 2m0s ago  rel_fgqv…j6m  rel_fgqv…j6m (operation)  =applied, 2m0s ago  last read matched what was applied
+mch_w4ze…n3fa  10.55.0.3:50000  not read           rel_fgqv…j6m  rel_fgqv…j6m (operation)  differs from applied, 5m0s ago  changed on the machine, frozen
 ```
 
 The command line prints the age as a duration with seconds, such as `2m0s ago`, and prints `-` in
@@ -48,7 +48,7 @@ the State column when no state applies. The web page words a machine's state as 
 <!-- bw-web-steps: inventory-1 -->
 
 1. Open **Machines** in the left navigation (the first page after you sign in is **Clusters**). The page lists
-   one row for each machine: machine, endpoint, node, desired, applied (source), observed and state.
+   one row for each machine: machine, endpoint, Talos, node, desired, applied (source), observed and state.
 2. Narrow the list with the **Cluster:** and **State:** menus. The state menu offers "Changed on the
    machine", "Frozen", "Release not applied yet", "Last read matched what was applied" and "Not
    adopted yet". The counts above the list, such as "1 changed on the machine", narrow it too. On a
@@ -56,14 +56,16 @@ the State column when no state applies. The web page words a machine's state as 
 3. Press a machine's name to open it, and **Clusters** in the navigation to see the clusters: name,
    state (the worst state of its machines), machine count, next step and Kubernetes endpoint. A
    cluster's page shows its machines and its open drafts, then **About this cluster** with its
-   endpoint and contract. A person with the `warden` role also sees the cluster's **Talos access**
-   line there.
+   endpoint and Talos version. Above the machines it says which Talos version the configuration is
+   written for and how many machines run which version; the counts open the Machines page for that
+   cluster. A person with the `warden` role also sees the cluster's **Talos access** line.
 4. The page ends with "Health is not checked."
 
 ## Read the columns, and what they do not establish
 
 | Column | It says | It does not establish |
 |---|---|---|
+| Talos | the Talos version the machine's endpoint answered when a read last got it, and how long ago; "not read" where none did | that the machine runs it now |
 | Desired | the release the installation wants this machine to run | that anything was sent to the machine |
 | Applied (source) | the release the installation recorded as applied, and how it got there (an operation, or an adoption) | that the machine still runs it |
 | Observed | how the last configuration read compares: "= applied", "= desired" or "differs from the release applied", and how long ago | that the machine is healthy. It compares configuration only. |
@@ -83,6 +85,22 @@ same number where no release waits to be applied, and else the number of the app
 reads "as imported" where a release waits to be applied on an adopted machine that nothing was
 applied to since, and "not known" where Bronzeward has applied and adopted nothing. Neither number
 says that the machine was read just now.
+
+## The Talos version a machine runs
+
+Bronzeward keeps the Talos version that each read of a machine answers, and shows the newest one:
+
+- `machine show`, and the machine's web page, say "Runs Talos v1.14.5, read at <date and time>.",
+  or "No read of its Talos version recorded."
+- `machine list`, and the **Machines** web page, have the Talos column.
+- `cluster show`, and the cluster's web page, say for example "Configuration written for v1.14.
+  Machines run v1.15 (1) and v1.14 (4).", and "Not read: 2." where two machines were never read.
+
+These commands and pages start no read of a machine. A machine is read when Bronzeward adopts,
+applies or publishes for it, and on its checks for drift, so the time beside a version can be old. A
+newer read that failed keeps the older version. A version other than the one the configuration is
+written for is shown as it is, with no warning. A server from before this says nothing of versions,
+and `cluster show -o json` answers the cluster alone, without the counts.
 
 Read one machine and its history with `machine show`, `machine observations` and `machine
 timeline`. Every command that takes a `<machine>` accepts its name as well as its ID. The
