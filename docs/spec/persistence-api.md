@@ -3785,15 +3785,36 @@ number.
 | --- | --- |
 | the save draft | one for each cluster |
 | the mark of a saved cluster (`cluster.saved`) | set when its first save is asked for. From then no draft of it is published, and the release before this step approves none of its plans by a standing rule |
-| a save's request | its operation, the base version, each waiting change and import it takes with its revision, the machines it covers, and those accepted without a comparison |
-| the places of a version | for `all`, `controlplane`, `worker` and each machine: the own text, sanitized, with its reference rows, and the attached revisions in order, each with the name it was shown under at the save |
-| the machines of a version | the role; the order of the machine's texts; its result, which is either "the texts of release X" or one sanitized text with its references; the import base revision that its own text comes from, which its release records too; whether it was saved without a comparison |
+| a save's request | its operation, the base version, each waiting change it takes with its revision and author, each waiting import, the machines it covers, and those accepted without a comparison |
+| a version | that a save or going back made its release, and for going back the version returned to. A release without this record was made by a publication |
+| the places of a version | for `all`, `controlplane`, `worker` and each machine: the own text, sanitized, with its reference rows; the attached revisions in order, each with the name it was shown under at the save and the profile that brings it; and [who wrote](#who-wrote-a-version) what stands there |
+| the machines of a version | the order of the machine's texts; its result, which is either "the texts of release X" or one sanitized text with its references, where release X holds texts of its own for the machine and is not this one; whether it was saved without a comparison. Its role and the import base revision that its own text comes from are those its release records |
+| the shown name of a library item | empty until the item is renamed |
 | references | `waiting_change_reference` and `own_text_reference`, each with its generation. The orphan report (§6.4) counts them |
 | `release_own_text` | the own texts that a release was compiled from. Its read accepts them as a source or an override |
 
 The result of a machine is stored because the places alone do not always give it:
 a setting that today's order of composition decided, or that Talos put together,
 cannot be made again from them, and a comparison opens no secret.
+
+A text is stored once: a machine's place with no own text of its own has its
+import base as its text, and a place whose text did not change names the same
+text in the next version.
+
+#### Who wrote a version
+
+A save removes the waiting rows that it takes, so the version keeps who wrote
+them. The self-approval mark (§10.5) of a plan of a saved release reads these:
+
+| Rule | Test |
+| --- | --- |
+| `authored-change`: the approver wrote a change, or made an import, that the save took | a typed value that another person saves and this one approves |
+| `authored-reused`: the approver wrote what a place of the version holds from an earlier one, a revision attached there, or what a release named as a machine's result holds | a later version that kept the value; a fragment that another person attached |
+| Who wrote a place is kept for each place, and the next version takes it over: the authors of its texts and of its list of items, those who removed something included | a detach, and an unset |
+| The first save takes a place's authors from the records of the newest publication release, those who attached an item included | a first save after publications |
+
+The mark can name a person whose text no longer stands. A mark never blocks an
+approval.
 
 **Nothing is converted.** The places of a release made before this step are read
 from its records when they are asked for: its import base is the machine's own
@@ -4008,10 +4029,22 @@ answer. Test: each route with the previous release's client.
 - What takes a release's sources through its assignment takes them from a
   version's places: the content-equal verdict, the rules and "where an item is
   used".
-- The schema only gains: tables, and columns that may be null or have a constant
-  default, the shown name among them (§11 rule 8). The release before this step
+- The schema gains tables, and columns that may be null or have a constant
+  default, the shown name among them. Two constraints are loosened, which every
+  row of the release before meets (§11 rule 8): a dependency's reproduction
+  source may name an own text, and the rule that a release's sources hold one
+  revision of a fragment name does not count a row that a version copied from
+  another release, because going back can need two. The release before this step
   already reads the mark of a saved cluster, the new references and the own
   texts of a release, so it can run beside this one and be started again.
+- The release before this step knows no versions. Beside a saved release, for
+  the time of an update:
+
+| What it does | Effect |
+| --- | --- |
+| A person approves a plan of a saved release | the mark can hold `created-plan`, `published`, `owned-automation` and `authored-reused`, never `authored-change`, and nothing for a typed value |
+| The equivalence check, the configuration read and the proposals read a saved release | they compose it from its import base alone, and the check finds no key record at an own text |
+| A person accepts such a proposal | it writes a draft that cannot be published (§11.1). No standing rule approves a plan of the cluster |
 - Routes and members take the next free API revision (§9.1) when built, with
   their rows in the tables of §9.2, §10.3.4 and §10.6.
 
@@ -8110,7 +8143,8 @@ authored is `authored-change` when the draft introduced it and
 recovery choice §10.4). `owned-automation` counts an automation identity that
 created the plan, published the release or authored a contained revision. The
 reasons are recorded in the table's order, on the approval and on its timeline
-entry.
+entry. For a release that a save or going back made, [§3.8](#who-wrote-a-version)
+says what it contains and what was introduced.
 
 Both unsettled cases are marked as self-approval, the conservative reading: a
 mark never blocks an approval (design §13.7 item 3 allows self-approval), and
