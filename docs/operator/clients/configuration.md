@@ -305,12 +305,14 @@ Undo it: bronzewardctl --context <context> changes undo <cluster ID> <change> --
   refuse the write itself, with "Writing this card would change something else of this machine's
   network". That can be so for another address at a card that a fragment gives: `config cards` says so
   below the table, and names the fragment. Change an address in that fragment.
-- Where a publication gave the card something else after the command read it, the server refuses the
-  write. The command says what the card has now and prints the command that reads it again. This needs
-  a server at API revision 70 or later.
+- Where no change of the card waits and a publication gave the card something else after the command
+  read it, the server refuses the write. The command says what the card has now, where you may see it,
+  and prints the command that runs it again. This needs a server at API revision 70 or later.
 - Where it is not known whether a write arrived, run the printed command again. Without `--base` it
   reads the card first: it sends nothing where a value would go that you did not name, and it says so
-  where the first send arrived and the repeat would differ from it.
+  where the first send arrived and the repeat would differ from it. A repeat writes what you typed,
+  judged against what the card has then, so it can put back an address or a DHCPv4 setting that a
+  publication changed in between.
 - `changes show <cluster> --machine <machine>` prints what the machine would get, with its warnings,
   and `changes undo` takes the change away.
 
@@ -408,8 +410,8 @@ machine gets it yet.
 - The form holds what the card had when you opened it. Where the page reads that the card changed
   meanwhile, the form says what it has now and writes nothing until you press **Start again from the
   new values**.
-- Where somebody published a change of the card and the page did not read it yet, the server refuses
-  your press. The form keeps your text and says what the card has now. Press **Change**, or **Add**,
+- Where no change of the card waits, and somebody published one that the page did not read yet, the
+  server refuses your press. The form keeps your text and says what the card has now. Press **Change**, or **Add**,
   again to write what stands in the form: it takes away each address and gateway that you leave
   out.
 - While the cards are being read again the form writes nothing. Where that read fails, the page says

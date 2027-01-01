@@ -225,15 +225,13 @@ func addressNote(shared []fragmentCards, name string) string {
 	return refused + ": the fragments " + strings.Join(from, " and ") + " give this card its addresses."
 }
 
-// oneMore is c with one address more, of the documentation range.
+// oneMore is c with one address more, the first that it does not hold from 192.0.2.1 on.
 func oneMore(c places.Card) places.Card {
-	for i := 1; i < 255; i++ {
-		a := netip.AddrFrom4([4]byte{192, 0, 2, byte(i)})
-		if !slices.ContainsFunc(c.Addresses, func(p netip.Prefix) bool { return p.Addr() == a }) {
-			c.Addresses = append(slices.Clone(c.Addresses), netip.PrefixFrom(a, 24))
-			break
-		}
+	a := netip.MustParseAddr("192.0.2.1")
+	for slices.ContainsFunc(c.Addresses, func(p netip.Prefix) bool { return p.Addr() == a }) {
+		a = a.Next()
 	}
+	c.Addresses = append(slices.Clone(c.Addresses), netip.PrefixFrom(a, 24))
 	return c
 }
 

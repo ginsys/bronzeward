@@ -287,6 +287,30 @@ func TestConfigCardPrintedCommands(t *testing.T) {
 	}
 }
 
+// TestConfigCardKeepsWhereNoAddressIsAdded: on a card that takes no other address, no line is printed that adds one;
+// the line that puts the typed address in another's place adds none.
+func TestConfigCardKeepsWhereNoAddressIsAdded(t *testing.T) {
+	noted := strings.Replace(someCards, `"dhcp":false},`, `"dhcp":false,"addressNote":"Another address cannot be added here."},`, 1)
+	changesServer(t, 70, cardAnswers(noted), "")
+	_, _, errOut := runDrift(t, cardArgs("eth0", "--address 192.0.2.11/24 --dhcp off")...)
+	shown := commandsBare(errOut)
+	wantIn(t, shown, "To put 192.0.2.11/24 in place of 192.0.2.10/24 and keep the rest: ", "To take them away: ", "Nothing was sent.")
+	if strings.Contains(shown, "To keep what it has: ") {
+		t.Errorf("a line that the server refuses:\n%s", errOut)
+	}
+}
+
+// TestConfigCardServerGoneBack: a write that holds was is not sent to a server that serves an earlier revision by the
+// time of the send, which refuses the member.
+func TestConfigCardServerGoneBack(t *testing.T) {
+	changesServer(t, 70, cardAnswers(someCards), cardRow("eth0", "7", cardWritten))
+	recoveryRevisionByPath = map[string]int{cardsPath: 69}
+	code, _, errOut := runDrift(t, cardArgs("eth0", "--address 192.0.2.10/24 --address 2001:db8::10/64 --gateway 192.0.2.1 --dhcp on")...)
+	if code == 0 || len(posted()) != 0 || !strings.Contains(errOut, "needs revision 70") {
+		t.Errorf("exit %d, %q, posted %q", code, errOut, posted())
+	}
+}
+
 // TestConfigCardKeepsNoAddress: where nothing fixed is left to give, the command that keeps still says so.
 func TestConfigCardKeepsNoAddress(t *testing.T) {
 	changesServer(t, 67, cardAnswers(cardsAnswer(`"ownText":"read","readable":true,"cards":[{"name":"eth0","addresses":[],"gateways":["192.0.2.1"],"dhcp":true}],"otherCards":{"dhcp":true}`)), cardRow("eth0", "7", cardWritten))

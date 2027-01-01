@@ -311,6 +311,7 @@ func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCa
 		undone = sf("No change of %s waits, so there is none at revision %s to replace.", t.name, base.v)
 	}
 	var addresses, gateways []string
+	noMore := false // the server refuses the card one address more
 	of := ""
 	switch {
 	case row != nil:
@@ -337,6 +338,7 @@ func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCa
 			return was, nothing(sf("The values of %s are not shown, so this command cannot tell what it would take away.", t.name))
 		}
 		addresses, gateways, was.dhcp = *x.Addresses, *x.Gateways, x.Dhcp
+		noMore = x.AddressNote != nil
 	}
 	if row == nil {
 		seen := append([]string{}, gateways...) // an empty list is sent as one
@@ -373,7 +375,7 @@ func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCa
 	both := slices.Concat(t.gateways, goneGateways)
 	keeping := func(label string, stays []string, removed ...string) {
 		all := slices.Concat(t.addresses, stays)
-		if sharedAddress(t.addresses, stays) || !gatewaysFit(all, both, t.dhcp) {
+		if sharedAddress(t.addresses, stays) || !gatewaysFit(all, both, t.dhcp) || noMore && len(all) > len(addresses) {
 			return
 		}
 		more = append(more, label+line(func(cmd *command) {
@@ -581,6 +583,13 @@ func (e *env) configCard(args []string) (err error) {
 	}
 	w := &client.Write{Method: http.MethodPost, Path: "/clusters/" + url.PathEscape(cluster) + "/changes", Body: body, Repeat: rp,
 		NeedsRevision: cardWriteRevision, Check: "changes show " + client.ShellWord(cluster)}
+	// A server that serves an earlier revision by the time of the send refuses the member was.
+	needsSeen := func() {
+		if in.Was != nil {
+			w.NeedsRevision = cardSeenRevision
+		}
+	}
+	needsSeen()
 	if rp == nil && at.epoch != "" {
 		w.ReadsAt(at.epoch, at.moves)
 	}
@@ -597,6 +606,7 @@ func (e *env) configCard(args []string) (err error) {
 			if err := judge(); err != nil {
 				return withLines(err, []string{"Whether the first send arrived is not known. See the card and what waits: " + seeCard})
 			}
+			needsSeen()
 			w.Body, err = json.Marshal(in)
 			return err
 		}

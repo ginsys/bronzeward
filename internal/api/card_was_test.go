@@ -135,6 +135,18 @@ func TestChangeCardWas(t *testing.T) {
 	})
 	c.t = t
 
+	// A machine with no import base has no stored text to hold was against, so a write that names it is refused.
+	t.Run("a machine with no import base", func(t *testing.T) {
+		rec := c.do(c.api, machineCall(c.human("h-importer"), "k-machine-nobase-01234", c.cluster, "2c6b7d2f-3e4a-4f60-9b0c-1d2e3f4a5b6c"))
+		nobase := decode[machineBody](t, rec, http.StatusCreated).ID
+		c.t = t
+		p := wantProblem(t, c.post(importer, withWas(t, cardBody(nobase, "eth0", list("192.0.2.30/24"), nil, false), seen)), http.StatusConflict, "conflict")
+		if p["rule"] != "stale-base" || p["card"] != "eth0" || p["now"] != nil || c.rows() != 0 {
+			t.Errorf("problem %v, %d rows", p, c.rows())
+		}
+	})
+	c.t = t
+
 	c.ownNow(base)
 	other := cardText{list("203.0.113.1/24"), list(), true}
 	// Only a caller who reads the own text is told anything of the card.
