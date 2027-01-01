@@ -3440,7 +3440,7 @@ all.
 | `machine` | identifier, name and role |
 | `changes` | the identifier and revision of each row of a place that the machine is in; for a machine with no recorded role also each row at `controlplane` or `worker`, with `reaches: false`. Where the list differs, the answer is outdated |
 | `release` | the `Applied` release, or `null`, and `sameTexts`, below |
-| `compared`, `reason`, `unreadable` | `false` with `no-release`, `no-import-base`, `too-large`, `todays-order` ([where](#a-setting-that-todays-order-still-decides)) or a reason of compilation §6.4. Nothing is then compared, and the page never says "no change". `unreadable` names the side that cannot be read, `stored` or `changes`; `todays-order` names none. With `stored`, where a waiting detach or new version leaves texts that read, `settings` still lists every setting of what the machine would get, each with `would` and with no `stored` or `changed`, and the clients say that what changes cannot be shown ([the save](#a-machine-that-cannot-be-compared)) |
+| `compared`, `reason`, `unreadable` | `false` with `no-release`, `no-import-base`, `too-large`, `todays-order` ([where](#a-setting-that-todays-order-still-decides)) or a reason of compilation §6.4. Nothing is then compared, and the page never says "no change". `unreadable` names the side that cannot be read, `stored` or `changes`; `todays-order` names none. With `stored`, where a waiting detach or new version leaves texts that read and [no value meets a block](#a-setting-that-todays-order-still-decides), `settings` still lists every setting of what the machine would get, each with `would` and with no `stored` or `changed`, and the clients say that what changes cannot be shown ([the save](#a-machine-that-cannot-be-compared)) |
 | `settings` | each setting with what is `stored`, what the machine `runs` and what it `would` get, each with `from`, `beats` and `same`, or with `sides`; `changed`, and the rows that touch it |
 | `published` | every setting in which the stored cluster, without the rows, differs from what the machine `runs`, whatever `sameTexts` says: "published, not on this machine yet" |
 | `blocked` | "Cannot be saved": what Talos refuses in the result and not in the stored cluster, what the place rules refuse (`kind` `place`), and each stored row that the write would no longer take (`does-not-fit`), with its `settings`, its `change` and a `message` that holds no value |
@@ -3548,7 +3548,9 @@ all.
 A warning refuses nothing. Each has a `kind` and a `message` that the page and the
 command show as it is. A message holds names of cards and of eviction limits, and
 no other value of a setting. Where a card's name comes from a secret, the message
-says no card's name.
+says no card's name. Where a text of the machine, stored or with the changes,
+holds a secret as itself under a YAML anchor, no warning names a card, and the
+warning is still given.
 
 | `kind` | When | The message |
 | --- | --- | --- |

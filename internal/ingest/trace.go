@@ -331,18 +331,14 @@ func SecretPaths(s Sanitized) ([]Path, error) { return secretPaths(s, false) }
 // delete can stand for any kind (persistence-api.md §3.7); the machinery takes it for one kind alone.
 func SecretPathsPastDeletes(s Sanitized) ([]Path, error) { return secretPaths(s, true) }
 
-// ScalarsAt is the scalars that stand at paths of s, each through an alias.
-func ScalarsAt(s Sanitized, paths []Path) (out []string) {
+// Anchored reports whether the value at one of paths of s stands under a YAML anchor, through an alias
+// too: any other place of its document can then be that value. It does so where s does not parse.
+func Anchored(s Sanitized, paths []Path) bool {
 	docs, err := parseStream(s.Documents())
-	if err != nil {
-		return nil // s was parsed to find paths
-	}
-	for _, p := range paths {
-		if n, ok := resolve(docs, p.Doc, p.Pointer); ok && deref(n).Kind == yaml.ScalarNode {
-			out = append(out, deref(n).Value)
-		}
-	}
-	return out
+	return err != nil || slices.ContainsFunc(paths, func(p Path) bool {
+		n, ok := resolve(docs, p.Doc, p.Pointer)
+		return ok && deref(n).Anchor != ""
+	})
 }
 
 func secretPaths(s Sanitized, pastDeletes bool) ([]Path, error) {

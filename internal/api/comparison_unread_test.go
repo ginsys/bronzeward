@@ -8,6 +8,7 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/config/machine"
 
 	"github.com/ginsys/bronzeward/internal/ingest"
+	"github.com/ginsys/bronzeward/internal/places"
 	"github.com/ginsys/bronzeward/internal/provider"
 )
 
@@ -25,12 +26,12 @@ func declares(name string, kind provider.Kind, embedded ...ingest.Embedded) inge
 // those at detached.
 func comparedDetached(t *testing.T, own string, fragments []refText, detached []int, rows ...waitingRow) (string, comparisonBody) {
 	t.Helper()
-	return comparedItem(t, own, fragments, detached, "", rows...)
+	return comparedItem(t, own, fragments, detached, "", false, rows...)
 }
 
 // comparedItem is comparedDetached, and where newer is a text, the row attaches it as the new version of the
-// one fragment at detached.
-func comparedItem(t *testing.T, own string, fragments []refText, detached []int, newer string, rows ...waitingRow) (string, comparisonBody) {
+// one fragment at detached, at the place of the machine's role where moved.
+func comparedItem(t *testing.T, own string, fragments []refText, detached []int, newer string, moved bool, rows ...waitingRow) (string, comparisonBody) {
 	t.Helper()
 	shape := storedShape{extra: own}
 	for _, f := range fragments {
@@ -63,6 +64,9 @@ func comparedItem(t *testing.T, own string, fragments []refText, detached []int,
 				t.Fatal(err)
 			}
 			n.At = texts[i+1].At
+			if moved {
+				n.At, n.layer = places.Place{Kind: places.Role, Name: m.role}, "role"
+			}
 			items.composed = slices.Clone(m.fragments)
 			items.composed[i] = "new"
 			r.act, r.itemRevision = "attach", "new"
@@ -164,9 +168,19 @@ func TestComparisonStoredUnreadRefused(t *testing.T) {
 	raw, b := comparedItem(t, "", []refText{
 		{text: text("a")},
 		{yamlDoc("KubeNodeConfig", "labels: !bwref a\n"), declares("a", provider.KindMapping)},
-	}, []int{1}, text("b"))
+	}, []int{1}, text("b"), false)
 	if *b.Compared || b.Unreadable != unreadableStored || len(b.Blocked) != 1 ||
 		b.Blocked[0].Change != "item" || b.Blocked[0].Settings[0].Pointer != at {
+		t.Errorf("%s", raw)
+	}
+}
+
+// Where what a change brings cannot be read either, the answer stays the one of the stored texts: here
+// the new version at another place, which the read of what the old one leaves does not see.
+func TestComparisonStoredUnreadBoth(t *testing.T) {
+	raw, b := comparedItem(t, "", []refText{{yamlDoc("KubeNodeConfig", "labels: !bwref a\n"), declares("a", provider.KindMapping)}},
+		[]int{0}, "version: v1alpha1\nmachine:\n  sysctls: {$patch: replace, vm.x: \"1\"}\n", true)
+	if *b.Compared || b.Reason != unreadSecret || b.Unreadable != unreadableStored || len(b.Settings) != 0 {
 		t.Errorf("%s", raw)
 	}
 }
