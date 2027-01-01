@@ -304,12 +304,14 @@ Undo it: bronzewardctl --context <context> changes undo <cluster ID> <change> --
 - Where `config cards` knows that a card cannot be changed here, it says why. The server can also
   refuse the write itself, with "Writing this card would change something else of this machine's
   network". That can be so for another address at a card that a fragment gives: `config cards` says so
-  below the table, and names the fragment, and `config card` then prints no command that writes
-  another address. Change an address in that fragment. Both need a server at API revision 73 or
-  later.
+  below the table, and names the fragment. Change an address in that fragment. Both need a server
+  at API revision 73 or later. For such a card `config card` prints no command line when it stops,
+  or when the server refuses the write as stale. Decide whether to keep what the shared fragment
+  gives or to take it away, read the values with `config cards`, and type the command yourself.
 - Where no change of the card waits and a publication gave the card something else after the command
   read it, the server refuses the write. The command says what the card has now, where you may see it,
-  and prints the command that runs it again. This needs a server at API revision 73 or later.
+  and prints the command that runs it again, except for a card that gets no command line. This needs
+  a server at API revision 73 or later.
 - Where it is not known whether a write arrived, run the printed command again. Without `--base` it
   reads the card first: it sends nothing where a value would go that you did not name, and it says so
   where the first send arrived and the repeat would differ from it. A repeat writes what you typed,

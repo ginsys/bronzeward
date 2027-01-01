@@ -287,40 +287,46 @@ func TestConfigCardPrintedCommands(t *testing.T) {
 	}
 }
 
-// TestConfigCardPrintsNoLineThatChangesNotedAddresses: where the list says that the card's addresses cannot be
-// changed, no printed line writes others than the texts give it, and what the list says stands in place of the line.
-func TestConfigCardPrintsNoLineThatChangesNotedAddresses(t *testing.T) {
+// TestConfigCardNotedCardPrintsNoCommandLine: a card that the list gives a note gets no command line, where the
+// command stops and where the server refuses the write as stale. The note and what to do stand in their place.
+func TestConfigCardNotedCardPrintsNoCommandLine(t *testing.T) {
 	const note = "The addresses cannot be changed here."
 	noted := strings.Replace(someCards, `"dhcp":false},`, `"dhcp":false,"addressNote":"`+note+`"},`, 1)
 	const both = "--address 192.0.2.10/24 --address 2001:db8::10/64 "
 	const three = both + "--address 192.0.2.11/24 "
+	stale := func(members string) string { return changeRefusal("409", "conflict", `"rule":"stale-base",`+members) }
 	for _, x := range []struct {
-		name, args string
-		rows       []string
-		lines      []string // those that stand
+		name, args, post string
+		rows             []string
+		want             []string
 	}{
-		{"another in place of one", "--address 192.0.2.11/24 --dhcp off", nil, nil},
-		{"one more", three + "--dhcp off", nil, nil},
-		{"one address left out", "--address 192.0.2.10/24 --gateway 192.0.2.1 --dhcp off", nil, []string{"To keep what it has: "}},
-		{"the gateway left out", both + "--dhcp off", nil, []string{"To keep what it has: ", "To take them away: "}},
-		{"to write it", three + "--gateway 192.0.2.1 --dhcp off --base 3", nil, nil},
-		{"to replace it", "--address 192.0.2.20/24 --address 2001:db8::10/64 --address 192.0.2.11/24 --dhcp on", []string{cardRow("eth0", "3", waitSets)}, nil},
+		{"another in place of one", "--address 192.0.2.11/24 --dhcp off", "", nil, []string{"Goes: ", "Comes: 192.0.2.11/24"}},
+		{"one address left out", "--address 192.0.2.10/24 --gateway 192.0.2.1 --dhcp off", "", nil, []string{"Goes: 2001:db8::10/64"}},
+		{"the gateway left out", both + "--dhcp off", "", nil, []string{"Goes: gateway 192.0.2.1"}},
+		{"the gateway replaced", both + "--gateway 192.0.2.2 --dhcp off", "", nil, []string{"Comes: gateway 192.0.2.2"}},
+		{"to write it", three + "--gateway 192.0.2.1 --dhcp off --base 3", "", nil, []string{"No change of eth0 waits"}},
+		{"to replace it", "--address 192.0.2.20/24 --address 2001:db8::10/64 --address 192.0.2.11/24 --dhcp on", "",
+			[]string{cardRow("eth0", "3", waitSets)}, []string{"A change of eth0 waits already, at revision 3."}},
+		{"stale, the texts moved", three + "--gateway 192.0.2.1 --dhcp off",
+			stale(`"card":"eth0","now":{"addresses":["192.0.2.10/24"],"gateways":[],"dhcp":true},`), nil,
+			[]string{"Not changed: eth0 has changed since it was read. It now has: 192.0.2.10/24, DHCP on."}},
+		{"stale, another change waits", three + "--gateway 192.0.2.1 --dhcp off", stale(`"change":"chg_eth0","revision":3,`), nil,
+			[]string{"Not changed: the change that was there is gone."}},
 	} {
 		t.Run(x.name, func(t *testing.T) {
-			changesServer(t, 73, cardAnswers(noted, x.rows...), "")
+			answers := cardAnswers(noted, x.rows...)
+			if x.post != "" {
+				answers["POST "+changesPath] = x.post
+			}
+			changesServer(t, 73, answers, "")
 			code, _, errOut := runDrift(t, cardArgs("eth0", x.args)...)
-			if code != 2 || len(posted()) != 0 {
+			if code == 0 || (len(posted()) != 0) != (x.post != "") {
 				t.Fatalf("exit %d, posted %q, %q", code, posted(), errOut)
 			}
-			shown := commandsBare(errOut)
-			wantIn(t, shown, "Nothing was sent.")
-			for _, label := range []string{"To put ", "To take them away: ", "To write it: ", "To replace it: ", "To keep what it has: "} {
-				if strings.Contains(shown, label) != slices.Contains(x.lines, label) {
-					t.Errorf("line %q:\n%s", label, errOut)
-				}
-			}
-			if x.lines == nil {
-				wantIn(t, shown, "eth0: "+note)
+			wantIn(t, errOut, append(x.want, "eth0: "+note, "No command is printed for this card: decide whether to keep what the shared fragment "+
+				"gives or to take it away, read the values in the list of this machine's network cards, and type the command yourself.")...)
+			if strings.Contains(errOut, "bronzewardctl --context") {
+				t.Errorf("a command line:\n%s", errOut)
 			}
 		})
 	}

@@ -222,8 +222,9 @@ func (e *env) tokenFromStdin() bool {
 }
 
 // writeRefused adds to a refusal of a write what the page says below it, and the command that goes on from there. It
-// reads the list for that, and looks up no revision to send by itself. file is --file as given.
-func (e *env) writeRefused(c *client.Client, err error, cluster, act string, file given, atMachine bool) error {
+// reads the list for that, and looks up no revision to send by itself. file is --file as given. card is given by a
+// card's write and names the card and its note, which takes the place of every command line (cardSaid).
+func (e *env) writeRefused(c *client.Client, err error, cluster, act string, file given, atMachine bool, card ...func() (string, string)) error {
 	var u *client.Unknown
 	var p *client.Problem
 	if errors.As(err, &u) || !errors.As(err, &p) {
@@ -250,6 +251,17 @@ func (e *env) writeRefused(c *client.Client, err error, cluster, act string, fil
 		}
 		return []string{sf("The value is read again from %s when you run it.", file.v)}
 	}
+	name, note := "", ""
+	if len(card) > 0 && (rule == "stale-base" || rule == "overlaps") {
+		name, note = card[0]()
+	}
+	// offer is a command line with what leads to it, and nothing for a card with a note.
+	offer := func(lead, line string) string {
+		if note != "" {
+			return ""
+		}
+		return lead + line
+	}
 	var more []string
 	switch rule {
 	case "stale-base":
@@ -259,24 +271,24 @@ func (e *env) writeRefused(c *client.Client, err error, cluster, act string, fil
 			if now, ok := p.Doc["now"].(map[string]any); ok {
 				more[0] += " It now has: " + client.Printable(cardNowWords(now)) + "."
 			}
-			more = append(more, "To run it again against what the card has now: "+again(0))
+			more = append(more, offer("To run it again against what the card has now: ", again(0)))
 			break
 		}
 		row, unread := e.waiting(c, cluster, id)
 		switch {
 		case id == "":
-			more = append([]string{"Not changed: nothing waits here now. Run it again without --base: " + again(0)}, readAgain()...)
+			more = append([]string{"Not changed: nothing waits here now." + offer(" Run it again without --base: ", again(0))}, readAgain()...)
 		case unread != nil:
-			more = []string{"A change waits here, and it could not be read. See what waits: " + c.Context.Command("changes show "+client.ShellWord(cluster))}
+			more = []string{"A change waits here, and it could not be read." + offer(" See what waits: ", c.Context.Command("changes show "+client.ShellWord(cluster)))}
 		case row == nil:
-			more = append([]string{"Not changed: the change that was there is gone. Run it again without --base: " + again(0)}, readAgain()...)
+			more = append([]string{"Not changed: the change that was there is gone." + offer(" Run it again without --base: ", again(0))}, readAgain()...)
 		case isItem(*row):
 			more = []string{sf("%s changed this at %s. Read it again.", e.who(row.Author), row.At.Format(time.RFC3339)),
 				"It is now: " + client.Printable(changeWords(*row, atMachine, itemHeads(c, *row)...)) + ".",
 				"To replace it: " + again(row.Revision)}
 		default:
 			more = []string{sf("%s changed this at %s: ", e.who(row.Author), row.At.Format(time.RFC3339)) + client.Printable(changeWords(*row, atMachine)) + ".",
-				"To replace it: " + again(row.Revision)}
+				offer("To replace it: ", again(row.Revision))}
 			more = append(more, readAgain()...)
 		}
 	case "overlaps":
@@ -284,10 +296,10 @@ func (e *env) writeRefused(c *client.Client, err error, cluster, act string, fil
 		switch {
 		case id == "":
 		case unread != nil:
-			more = []string{"A change that waits is in the way, and it could not be read. See what waits: " + c.Context.Command("changes show "+client.ShellWord(cluster))}
+			more = []string{"A change that waits is in the way, and it could not be read." + offer(" See what waits: ", c.Context.Command("changes show "+client.ShellWord(cluster)))}
 		case row == nil:
 			// The server judges the base first, so the command as typed is the one to run.
-			more = append([]string{"Not changed: the change that was in the way is gone. Run it again: " + e.retyped(c, func(*command) {})}, readAgain()...)
+			more = append([]string{"Not changed: the change that was in the way is gone." + offer(" Run it again: ", e.retyped(c, func(*command) {}))}, readAgain()...)
 		case isItem(*row):
 			// The row in the way can stand at another place than the one typed, so its place is named.
 			where := placeTitle(*row, "")
@@ -301,7 +313,7 @@ func (e *env) writeRefused(c *client.Client, err error, cluster, act string, fil
 		default:
 			more = []string{sf("A change that waits holds this setting or is inside it. Waiting at %s: ", rowWords(*row)) +
 				client.Printable(changeWords(*row, atMachine)) + ". Undo it first.",
-				"To undo it: " + undoLine(c, cluster, row.Id, row.Revision)}
+				offer("To undo it: ", undoLine(c, cluster, row.Id, row.Revision))}
 		}
 	case "nothing-here":
 		if act == "unset" {
@@ -311,6 +323,9 @@ func (e *env) writeRefused(c *client.Client, err error, cluster, act string, fil
 				more = []string{"To leave it out here instead: " + client.CommandLine(line)}
 			}
 		}
+	}
+	if note != "" { // offer left an empty line where a command stood alone
+		more = append(slices.DeleteFunc(more, func(l string) bool { return l == "" }), cardSaid(name, note)...)
 	}
 	return withLines(err, more)
 }

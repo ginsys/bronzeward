@@ -361,6 +361,11 @@ second run supplies the key again and does not replay the first answer; `--idemp
 `--expect-epoch` and `--expect-principal` repeat an unknown outcome as for any write. It is also the one
 write that takes the Ctrl-C ([§8.2](#82-errors)): the request can stall at the node.
 
+On a card that the card list gives an `addressNote`
+([persistence and API §3.1.2](persistence-api.md#the-network-cards-of-a-machine)), `config card`
+prints no command line where it stops, and none where its write is refused `stale-base`: it prints
+the sentence of the list and says what the person decides and where the values are read.
+
 ### 3.3 Client actions with no route
 
 | Client action | Why no route | Contract |

@@ -280,6 +280,30 @@ type cardWas struct {
 	dhcp  *bool
 	isNew bool
 	names []string
+	note  string // what the list says of a card that cannot be given another address
+}
+
+// cardNote is the note that the list gives the card, or nothing.
+func cardNote(r cardRead, name string) string {
+	for _, x := range listed(r.body.Cards) {
+		if x.Name == name && x.AddressNote != nil {
+			return *x.AddressNote
+		}
+	}
+	return ""
+}
+
+// noCardLine stands where no command line is printed: what the person decides and where the values are read.
+const noCardLine = "No command is printed for this card: decide whether to keep what the shared fragment gives or to take it away, " +
+	"read the values in the list of this machine's network cards, and type the command yourself."
+
+// cardSaid are the command lines that go on from a stop or a refusal. A card with a note gets none of them: which
+// write the server takes there follows the fragments' own lists, which a command line does not know.
+func cardSaid(name, note string, lines ...string) []string {
+	if note == "" {
+		return lines
+	}
+	return []string{sf("%s: %s", name, note), noCardLine}
 }
 
 // cardGuard judges the typed card against what the server's write would replace: the change that waits, whether or not
@@ -320,23 +344,9 @@ func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCa
 	}
 	var addresses, gateways []string
 	of := ""
-	// Where the list says that the card's addresses cannot be changed here, no line is printed that writes others
-	// than the texts give it; what the list says is printed in its place.
-	var noted []string
-	note := ""
-	if i := slices.IndexFunc(listed(r.body.Cards), func(x apitypes.ConfigurationCard) bool { return x.Name == t.name }); i >= 0 {
-		if x := listed(r.body.Cards)[i]; x.AddressNote != nil && x.Addresses != nil {
-			noted, note = *x.Addresses, *x.AddressNote
-		}
-	}
-	takes := func(a []string) bool { return note == "" || len(without(a, noted))+len(without(noted, a)) == 0 }
-	// offer is the line that writes what is typed, with edit made to the command.
-	offer := func(label string, edit func(*command)) string {
-		if !takes(t.addresses) {
-			return sf("%s: %s", t.name, note)
-		}
-		return label + line(edit)
-	}
+	was.note = cardNote(r, t.name)
+	// said are the command lines that go on from this stop.
+	said := func(lines ...string) []string { return cardSaid(t.name, was.note, lines...) }
 	asIs := func(*command) {}
 	switch {
 	case row != nil:
@@ -374,7 +384,7 @@ func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCa
 	goneAddresses, goneGateways := without(addresses, t.addresses, t.remove), without(gateways, t.gateways, t.remove)
 	if len(goneAddresses)+len(goneGateways) == 0 {
 		if undone != "" {
-			return was, nothing(undone, offer("To write it: ", asIs))
+			return was, nothing(append([]string{undone}, said("To write it: "+line(asIs))...)...)
 		}
 		if !unnamed {
 			return was, nil
@@ -383,9 +393,8 @@ func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCa
 		if base.set {
 			first = sf("The change that waits for %s is at revision %d, not %s.", t.name, row.Revision, base.v)
 		}
-		return was, nothing(first,
-			sf("%s changed this at %s: ", e.who(row.Author), row.At.Format(time.RFC3339))+client.Printable(changeWords(*row, true))+".",
-			offer("To replace it: ", asIs))
+		changed := sf("%s changed this at %s: ", e.who(row.Author), row.At.Format(time.RFC3339)) + client.Printable(changeWords(*row, true)) + "."
+		return was, nothing(append([]string{first, changed}, said("To replace it: "+line(asIs))...)...)
 	}
 	gateway := func(g string) string { return "gateway " + g }
 	words := func(a, g []string, none string) string {
@@ -397,12 +406,13 @@ func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCa
 	}
 	// A command that keeps values is printed only where the server takes them together with what is typed.
 	both := slices.Concat(t.gateways, goneGateways)
+	var lines []string
 	keeping := func(label string, stays []string, removed ...string) {
 		all := slices.Concat(t.addresses, stays)
-		if sharedAddress(t.addresses, stays) || !gatewaysFit(all, both, t.dhcp) || !takes(all) {
+		if sharedAddress(t.addresses, stays) || !gatewaysFit(all, both, t.dhcp) {
 			return
 		}
-		more = append(more, label+line(func(cmd *command) {
+		lines = append(lines, label+line(func(cmd *command) {
 			if len(all) > 0 { // else --no-address stays, as typed
 				cmd.drop("no-address")
 				cmd.set("address", all...)
@@ -418,7 +428,8 @@ func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCa
 	}
 	keeping("To keep what it has: ", goneAddresses)
 	remove := slices.Concat(t.remove, goneAddresses, goneGateways)
-	more = append(more, offer("To take them away: ", func(cmd *command) { cmd.set("remove", remove...) }))
+	lines = append(lines, "To take them away: "+line(func(cmd *command) { cmd.set("remove", remove...) }))
+	more = append(more, said(lines...)...)
 	more = append([]string{sf("%s has %s%s that this command does not name, so the write would take it away.",
 		t.name, words(goneAddresses, goneGateways, ""), of)}, more...)
 	if undone != "" {
@@ -678,7 +689,14 @@ func (e *env) configCard(args []string) (err error) {
 		return withLines(errors.New("The first send arrived: the server holds this key for a request that differs from this one. Nothing more was written."),
 			[]string{"See the card and what waits: " + seeCard})
 	}
-	return e.writeRefused(c, err, cluster, "set", given{}, true)
+	// The list is read again for the note: a publication can have given the card one since it was judged.
+	note := func() (string, string) {
+		if r, unread := readCards(c, cluster, machineID); unread == nil {
+			return t.name, cardNote(r, t.name)
+		}
+		return t.name, was.note
+	}
+	return e.writeRefused(c, err, cluster, "set", given{}, true, note)
 }
 
 // cardNowWords are the values of a card as a refusal gives them.
