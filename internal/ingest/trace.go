@@ -331,6 +331,20 @@ func SecretPaths(s Sanitized) ([]Path, error) { return secretPaths(s, false) }
 // delete can stand for any kind (persistence-api.md §3.7); the machinery takes it for one kind alone.
 func SecretPathsPastDeletes(s Sanitized) ([]Path, error) { return secretPaths(s, true) }
 
+// ScalarsAt is the scalars that stand at paths of s, each through an alias.
+func ScalarsAt(s Sanitized, paths []Path) (out []string) {
+	docs, err := parseStream(s.Documents())
+	if err != nil {
+		return nil // s was parsed to find paths
+	}
+	for _, p := range paths {
+		if n, ok := resolve(docs, p.Doc, p.Pointer); ok && deref(n).Kind == yaml.ScalarNode {
+			out = append(out, deref(n).Value)
+		}
+	}
+	return out
+}
+
 func secretPaths(s Sanitized, pastDeletes bool) ([]Path, error) {
 	docs, err := parseStream(s.Documents())
 	if err != nil {

@@ -32,7 +32,7 @@ const (
 // warn gives the warnings of what the comparison shows as would, one for each sentence. Where Talos does not
 // load it, the answer has no warnings member. A warning says nothing of whether it is so today: a sentence
 // about cards can read the same and be about other routes.
-func (b *comparisonBody) warn(today compile.Composed, would places.Result) {
+func (b *comparisonBody) warn(today compile.Composed, would places.Result, secrets []string) {
 	text, keys, err := would.WriteOut()
 	if err != nil {
 		return
@@ -48,8 +48,9 @@ func (b *comparisonBody) warn(today compile.Composed, would places.Result) {
 			b.Warnings = append(b.Warnings, comparisonWarning{Kind: warnNoAddress, Message: noAddress[level]})
 		}
 	}
-	b.Warnings = append(b.Warnings, gatewayFindings(is.config, is.hides)...)
-	b.Warnings = append(b.Warnings, evictionFindings(is.config, is.hides)...)
+	hides := func(v string) bool { return is.hides(v) || slices.Contains(secrets, v) }
+	b.Warnings = append(b.Warnings, gatewayFindings(is.config, hides)...)
+	b.Warnings = append(b.Warnings, evictionFindings(is.config, hides)...)
 }
 
 const noAddressFirst = "No card that leads out of the machine gets an address of its own from these settings. "

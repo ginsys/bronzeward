@@ -638,12 +638,13 @@ func TestChangesShowStoredUnread(t *testing.T) {
 	}
 	a := changesAnswers(setRow)
 	a["GET "+comparePath] = answered("mch_w", `"worker"`, `"compared":false,"reason":"differs","unreadable":"stored","settings":[`+
-		would("/machine/env/UNTOUCHED", "", "stays")+","+would("/machine/kubelet/maxPods", `"chg_a"`, "120")+`]`, "chg_a:7:true")
+		would("/machine/env/UNTOUCHED", "", "stays")+","+would("/machine/kubelet/maxPods", `"chg_a"`, "120")+
+		`,{"document":"","pointer":"/machine/env/GONE","changes":["chg_a"]}]`, "chg_a:7:true")
 	changesServer(t, 62, a, "")
 	out := ctl(t, "changes", "show", "alpha", "--machine", "w-1")
 	for _, w := range []string{"w-1: Not compared: ",
 		"Bronzeward cannot show what changes on this machine, because it cannot compare it with today. This is what the machine gets with the changes:",
-		"/machine/kubelet/maxPods", "120", "A change at Workers touches it.",
+		"/machine/kubelet/maxPods", "120", "A change at Workers touches it.", "/machine/env/GONE", "Nothing is written here.",
 		"The other setting: the same command with -o yaml."} {
 		wantIn(t, out, squashed(w))
 	}

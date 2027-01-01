@@ -1,6 +1,7 @@
 package api
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -23,6 +24,13 @@ func declares(name string, kind provider.Kind, embedded ...ingest.Embedded) inge
 // comparedDetached compares a worker whose fragments are fragments, with rows and with one row that detaches
 // those at detached.
 func comparedDetached(t *testing.T, own string, fragments []refText, detached []int, rows ...waitingRow) (string, comparisonBody) {
+	t.Helper()
+	return comparedItem(t, own, fragments, detached, "", rows...)
+}
+
+// comparedItem is comparedDetached, and where newer is a text, the row attaches it as the new version of the
+// one fragment at detached.
+func comparedItem(t *testing.T, own string, fragments []refText, detached []int, newer string, rows ...waitingRow) (string, comparisonBody) {
 	t.Helper()
 	shape := storedShape{extra: own}
 	for _, f := range fragments {
@@ -47,6 +55,19 @@ func comparedDetached(t *testing.T, own string, fragments []refText, detached []
 		for _, i := range detached {
 			r.keys = append(r.keys, namesOf(texts[i+1])...)
 			items.gone[m.fragments[i]] = true
+		}
+		if newer != "" {
+			i := detached[0]
+			n, err := revisionText("new", storedSource{name: m.sources[m.fragments[i]].name, layer: "cluster", document: newer})
+			if err != nil {
+				t.Fatal(err)
+			}
+			n.At = texts[i+1].At
+			items.composed = slices.Clone(m.fragments)
+			items.composed[i] = "new"
+			r.act, r.itemRevision = "attach", "new"
+			r.keys = append(r.keys, namesOf(n)...)
+			items.attach[r.id] = []placedText{n}
 		}
 		r.index()
 		rows = append(rows, r)
@@ -131,6 +152,21 @@ func TestComparisonStoredUnreadTodaysOrder(t *testing.T) {
 		text("{child: a}"), text("{child: b}"),
 	}, []int{0}, waiting("r", "machine", "set", at, "new"))
 	if *b.Compared || b.Reason != unreadSecret || b.Unreadable != unreadableStored || len(b.Settings) != 0 {
+		t.Errorf("%s", raw)
+	}
+}
+
+// No stored places say what was refused before, so a disagreement that a changed text is a side of blocks,
+// also where today's order decides it.
+func TestComparisonStoredUnreadRefused(t *testing.T) {
+	const at = "/machine/env/BW_X"
+	text := func(x string) string { return "version: v1alpha1\nmachine:\n  env: {BW_X: " + x + "}\n" }
+	raw, b := comparedItem(t, "", []refText{
+		{text: text("a")},
+		{yamlDoc("KubeNodeConfig", "labels: !bwref a\n"), declares("a", provider.KindMapping)},
+	}, []int{1}, text("b"))
+	if *b.Compared || b.Unreadable != unreadableStored || len(b.Blocked) != 1 ||
+		b.Blocked[0].Change != "item" || b.Blocked[0].Settings[0].Pointer != at {
 		t.Errorf("%s", raw)
 	}
 }

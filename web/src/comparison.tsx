@@ -126,7 +126,7 @@ function One({ cluster, answer: a, changes, placeOf }: { cluster: string; answer
   const unnamed = (s: ComparedSetting) => s.would?.decidedBy === "undecided"
     && !(a.blocked ?? []).some((b) => b.change !== undefined && b.settings?.some((x) => x.document === s.document && x.pointer === s.pointer));
   const rest = others(a);
-  const line = (s: ComparedSetting) => <Line key={JSON.stringify([s.document, s.pointer])} setting={s} role={role} unnamed={unnamed(s)} touches={touches} />;
+  const line = (s: ComparedSetting) => <Line key={JSON.stringify([s.document, s.pointer])} setting={s} role={role} unnamed={unnamed(s)} gone={onlyWould(a) && s.would === undefined} touches={touches} />;
   return (
     <div className="machine-said">
       <p className="from">Read {when(READ_AT.get(a)!)}. <Ref to={machineConfigurationPath(cluster, a.machine.id)}>Configuration of this machine</Ref></p>
@@ -197,7 +197,8 @@ function Side({ label, value: v, of, role }: { label: string; value: Compared | 
   );
 }
 
-function Line({ setting: s, role, unnamed, touches }: { setting: ComparedSetting; role: string; unnamed: boolean; touches: (ids: readonly string[]) => React.ReactNode }) {
+// gone: a setting of a result that stands alone, which that result holds no value for.
+function Line({ setting: s, role, unnamed, gone, touches }: { setting: ComparedSetting; role: string; unnamed: boolean; gone: boolean; touches: (ids: readonly string[]) => React.ReactNode }) {
   // Without `changed` nothing is compared: under today's order only today's side is told, to a person who may not read the
   // settings neither side.
   // `own` also marks what the roles and All machines typed: only a text at the machine's own place is its own.
@@ -221,6 +222,7 @@ function Line({ setting: s, role, unnamed, touches }: { setting: ComparedSetting
         {keepsOwn && <p className="note">This machine keeps its own.</p>}
         {s.changed === undefined && s.stored !== undefined && <Side label="Today" value={s.stored} of={s} role={role} />}
         {s.changed === undefined && s.stored === undefined && s.would !== undefined && <Side label="" value={s.would} of={s} role={role} />}
+        {gone && <div>Nothing is written here.</div>}
         {(s.changed === undefined || unnamed || (moves && s.would === undefined && s.stored === undefined)) && touches(s.changes)}
       </div>
     </li>
