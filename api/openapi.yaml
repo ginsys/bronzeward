@@ -6422,6 +6422,7 @@ components:
       - shouldRunVersion
       - runsVersion
       - runsAsImported
+      - runningTalos
       - observed
       - frozen
       - scopeState
@@ -6456,6 +6457,12 @@ components:
             is true (persistence and API §3.8, API revision 70).'}
         runsAsImported: {type: boolean, description: 'True when the Applied state is an adoption and pendingConvergence is true:
             the machine runs what it was imported with, and no version (persistence and API §3.8, API revision 70).'}
+        runningTalos:
+          description: 'The Talos version the machine answered and the time of that read, from the observation of the highest
+            basis that read the version, whatever its purpose; null when none has (persistence and API §9.3, API revision 72).'
+          oneOf:
+          - {$ref: '#/components/schemas/RunningTalos'}
+          - {type: 'null'}
         observed:
           oneOf:
           - {$ref: '#/components/schemas/ObservedBody'}
@@ -6550,6 +6557,13 @@ components:
         observation: {type: string}
         at: {type: string, format: date-time}
         release: {type: [string, 'null']}
+      additionalProperties: false
+    RunningTalos:
+      type: object
+      required: [version, at]
+      properties:
+        version: {type: string}
+        at: {type: string, format: date-time}
       additionalProperties: false
     OpenDriftBody:
       type: object
