@@ -297,7 +297,7 @@ export function ClusterItem({ id }: { id: string }) {
       <Panel title="About this cluster">
         <dl>
           <dt>Kubernetes endpoint</dt><dd>{d.endpoint}</dd>
-          <dt>Talos</dt><dd>{d.contract}</dd>
+          <dt>Configuration written for</dt><dd>Talos {d.contract}</dd>
         </dl>
         <TalosAccessSign cluster={d.id} onEnd={setChecked} />
       </Panel>

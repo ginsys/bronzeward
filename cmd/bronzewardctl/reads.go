@@ -324,7 +324,7 @@ func talosCell(machine []byte, r *apitypes.RunningTalos) string {
 // talosLine is a cluster's line of Talos versions: which one its configuration is written for, and how
 // many of its machines run which minor version, newest first. answers are ms as the server sent them.
 func talosLine(contract string, answers []json.RawMessage, ms []apitypes.MachineBody) string {
-	line := sf("Configuration written for %s.", contract)
+	line := sf("Configuration written for Talos %s.", contract)
 	type minor struct{ major, minor int }
 	count, unread := map[minor]int{}, 0
 	for i, m := range ms {
