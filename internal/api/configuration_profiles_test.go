@@ -77,17 +77,16 @@ func TestConfigurationProfiles(t *testing.T) {
 		t.Errorf("the profile's id is not its head: %v", heads)
 	}
 	const (
-		baseAll  = "base v1 own: ntp v1 own, web v1 library at cp1 new w1"
-		baseCP   = "base v1 own: ntp v1 own, web v1 library at cp1"
-		baseWork = "base v1 own: ntp v1 own, web v1 library at new w1"
+		baseAll = "base v1 own: ntp v1 own, web v1 library at cp1 new w1"
+		baseCP  = "base v1 own: ntp v1 own, web v1 library at cp1"
+		// A machine without an import base has no role, so it stands at no role's place.
+		baseWork = "base v1 own: ntp v1 own, web v1 library at w1"
 		rest     = "beaten v1 own: loser v1 own at cp1"
+		// What the fixture's first machine selects; it has no role either.
+		standard = "standard v1 own: base v1 own at first"
 		twin     = "twin v1 own: ntp v1 own at cp1"
 		webLine  = "web v1 library: web v1 library at cp1"
 	)
-	standard := "" // what the fixture's first machine selects
-	for _, p := range e.of(e.machine, e.human("h-viewer")).Profiles {
-		standard += e.profiles([]configurationProfile{p}) + " | "
-	}
 	check := func(what, got, want string) {
 		t.Helper()
 		if got != want {
@@ -95,7 +94,7 @@ func TestConfigurationProfiles(t *testing.T) {
 		}
 	}
 	lines := func(l ...string) string { return strings.Join(l, " | ") }
-	check("all", e.profiles(all.Profiles), standard+lines(baseAll, rest, twin, webLine))
+	check("all", e.profiles(all.Profiles), lines(baseAll, rest, standard, twin, webLine))
 	check("control planes", e.profiles(e.at("controlplane").Profiles), lines(baseCP, rest, twin, webLine))
 	check("workers", e.profiles(e.at("worker").Profiles), baseWork)
 	// A viewer reads no text of a machine's own, and the list carries none.

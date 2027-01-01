@@ -5423,7 +5423,7 @@ components:
       description: 'A profile that stands at a machine: the revision that the cluster holds of its name, which is the
         cluster''s own before an adopted one of the library (persistence and API §3.1.2).'
       properties:
-        id: {type: string, description: The profile, as attach and detach name it.}
+        id: {type: string, description: 'The profile, as attach and detach name it.'}
         name: {type: string}
         revision: {type: string}
         number: {type: integer}

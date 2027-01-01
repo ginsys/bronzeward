@@ -3503,7 +3503,7 @@ type ConfigurationProfile struct {
 	// Fragments What the revision pins, in its order.
 	Fragments []ConfigurationProfileFragment `json:"fragments"`
 
-	// Id The profile
+	// Id The profile, as attach and detach name it.
 	Id string `json:"id"`
 
 	// Machines The machines of the answer that have the profile.
