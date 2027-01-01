@@ -14,8 +14,12 @@ import (
 // short stand-ins the tests plant, so a random certificate, key, token or id that held one would
 // fail a test on a rare run (ginsys/bronzeward#572, ginsys/bronzeward#802). Two generations that
 // agree byte for byte leave no random value of any shape, and a random value added later fails
-// this test on its first run.
+// this test on its first run. The service account key is made once for the process, so the two
+// generations below agree on it however it was made: it is made twice here.
 func TestGeneratedMaterialIsDeterministic(t *testing.T) {
+	if a, b := seededServiceAccountKey(t), seededServiceAccountKey(t); !bytes.Equal(a, b) {
+		t.Error("two service account keys of one seed differ: the shared key changes from run to run")
+	}
 	if a, b := generatedBase(t), generatedBase(t); !bytes.Equal(a, b) {
 		t.Error("two generated bases differ: some value in them is random")
 	}
