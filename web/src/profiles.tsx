@@ -113,7 +113,8 @@ function ProfilePress({ editing, opened: p, have, all, page, roles, names, close
     const direct = standing(have).filter((s) => page.some((m) => s.direct.has(m)));
     const unread = have.some((a) => a.readable === false) || fragments.kind !== "ok";
     return going.some((g) => unread || direct.some((s) => s.name === g.fragment)
-      || all.some((s) => s.id !== p.head && onPage(s.machines) && s.fragments.some((f) => f.fragment === g.fragment))
+      // An attach replaces by name, so the other owner's profile of the name is no other source there.
+      || all.some((s) => (p.act === "attach" ? s.name !== p.name : s.id !== p.head) && onPage(s.machines) && s.fragments.some((f) => f.fragment === g.fragment))
       // What an attach that waits brings is not read here.
       || editing.changes.some((c) => c.act === "attach" && c.profile !== p.head && page.some((m) => reaches(c, m, roles)))
       || (!("machine" in target) && fragments.data.items.some((f) => f.name === g.fragment && (f.layer === "workload" || f.layer === "override"))));
@@ -126,8 +127,11 @@ function ProfilePress({ editing, opened: p, have, all, page, roles, names, close
   const old = p.act === "attach" && p.owner !== ownerWords(null) && fragments.kind === "ok"
     ? pins?.find((q) => q.cluster !== null && fragments.data.items.some((f) => f.name === q.fragment && f.cluster === q.cluster && f.revision !== q.revision))
     : undefined;
+  const removed = old !== undefined && fragments.kind === "ok" && fragments.data.items.some((f) => f.name === old.fragment && f.cluster === old.cluster && f.revision == null);
   const why = failed ? "What this version brings could not be read."
-    : old !== undefined ? `Not possible now: ${name} brings an older version of ${shown(old.fragment)} than this cluster has. In the Library, save ${name} with the newer version of ${shown(old.fragment)} first.` : undefined;
+    : old === undefined ? undefined
+      : removed ? `Not possible now: ${name} brings ${shown(old.fragment)}, which this cluster no longer has. In the Library, save ${name} without ${shown(old.fragment)} first.`
+        : `Not possible now: ${name} brings an older version of ${shown(old.fragment)} than this cluster has. In the Library, save ${name} with the newer version of ${shown(old.fragment)} first.`;
   let lead: string | undefined;
   let after = "";
   if (pins !== undefined && fragments.kind !== "loading" && old === undefined) {

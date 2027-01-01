@@ -439,7 +439,8 @@ to take one away. A change that you make here waits. No machine gets it yet.
 - A version that a profile brings stays. Where a profile brings a fragment to a machine of the place,
   another version of that name cannot be attached there. The page does not offer it beside the line.
   Where you find it by name and the server refuses, **Show profile** goes to the profile, or
-  **Undo that change** takes away the profile that waits to be attached. See
+  **Undo that change** takes away the profile that waits to be attached. Where it waits in more than
+  one place, undo it on the page **Changes**. See
   [Attach or detach a profile](#attach-or-detach-a-profile).
 - Where the page holds a newer answer back, the buttons of the list are off until you press
   **Read again**.
@@ -471,7 +472,7 @@ machine gets it yet.
   holds it.
 - A profile of the cluster's own can be attached only in the version that it holds now, and only
   while each of the cluster's own fragments in it is what that fragment holds now. Where one of them
-  has a newer version, the page names it and offers no **Attach**.
+  has a newer version or is removed, the page names it and offers no **Attach**.
 - A machine that is not imported yet is listed with its profiles. It gets their settings with its
   import.
 - You cannot make or change a profile on this page.
