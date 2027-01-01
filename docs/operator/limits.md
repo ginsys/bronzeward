@@ -29,9 +29,10 @@ Results hold for that topology only. A cluster can also have Talos v1.15; the fi
 - Upgrades. Bronzeward never upgrades Talos, and the Upgrade/LifecycleClient path is deferred, so the
   E3 compatibility evidence is not complete E3
   ([specification review §8](../design/research/20260927-poc-specification-review.md)).
-- Changing the Talos version of an existing cluster in Bronzeward. The change from v1.14 to v1.15 is
-  open in [ginsys/bronzeward#1212](https://github.com/ginsys/bronzeward/issues/1212). A machine of a
-  v1.14 cluster can run v1.15: [what Bronzeward then asks](#behaviour-to-know).
+- Changing the Talos version of an existing cluster in Bronzeward. A machine of a v1.14 cluster can run
+  v1.15: [what Bronzeward then asks](#behaviour-to-know). A real upgrade of a machine has not been tested
+  with Bronzeward yet. [The design of the change](../design/talos-version-move.md) says how the change of
+  the cluster's version is to work.
 - Remote transports, and recovery of a managed cluster's etcd.
 - Applying to a control plane: the acceptance tests applied only to worker machines, and applying to a
   control plane machine was not covered by them. The console's apply page labels each machine as a control

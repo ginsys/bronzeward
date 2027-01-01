@@ -25,7 +25,7 @@ Nothing goes from left to right by itself. Each arrow is something that a person
 
 ## The library
 
-A **fragment** is a piece of Talos configuration about one subject, such as time servers or a data disk. It holds one Talos document, part of one, or several. A fragment is made for one version of Talos, such as v1.14. A cluster on another version can attach it, and the page says that the two differ. Bronzeward refuses a setting that the cluster's own Talos version does not know.
+A **fragment** is a piece of Talos configuration about one subject, such as time servers or a data disk. It holds one Talos document, part of one, or several. A fragment is made for one version of Talos, such as v1.14. A cluster on another version can attach it, and the page says that the two differ. Bronzeward refuses a setting that the cluster's own Talos version does not know. [A cluster that moves to a newer Talos version](talos-version-move.md) says how that version changes.
 
 A **profile** is a set of fragments under one name. It names the exact version of each fragment. Two fragments in one profile never set the same thing, so they have no order. A profile holds no values of its own.
 
