@@ -433,16 +433,17 @@ jobs:
     # persistence-api.md §11 evidence 1, the previous release's database tests on the next release's
     # schema, and the command line of evidence 2 (scripts/ci/previous-release.sh), one leg each, side
     # by side (ginsys/bronzeward#1843). The job's result is success only when both legs are. The
-    # services are go-db's, and go-db's pin step checks their images. Each leg's limit is about 1.5
-    # times its longest time in run 53157793204, when one job ran both: 33 min 19 s for the database
-    # tests, which keep go-db's 40 min package limit, and 11 min for the command line, which now
-    # compiles first too, about 14 min together.
+    # services are go-db's, and go-db's pin step checks their images. The times are those of run
+    # 53157793204, when one job ran both. The database tests took 33 min 19 s and keep go-db's 40 min
+    # package limit: their leg's limit is about 1.5 times that. The command line took 11 min, and
+    # about 14 with the compile it now does first: its leg's limit is above the 25 min of its own
+    # `go test`, so that a hung test is named before the job is stopped.
     strategy:
       fail-fast: false
       matrix:
         part: [database, command-line]
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ matrix.part == 'database' && 52 || 21 }}
+    timeout-minutes: ${{ matrix.part == 'database' && 52 || 30 }}
     services:
       postgres:
         image: docker.io/library/postgres:17-alpine@sha256:f02121de6f74d30d8a94cd1d9584125e2178d7e6c377d8130112d4e52d867995
