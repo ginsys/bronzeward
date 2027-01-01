@@ -208,6 +208,8 @@ CREATE TABLE version_item (
     DEFERRABLE INITIALLY IMMEDIATE,
   FOREIGN KEY (profile_revision, profile_owner) REFERENCES profile_revision (id, owner)
     DEFERRABLE INITIALLY IMMEDIATE,
+  CONSTRAINT version_item_brought FOREIGN KEY (profile_revision, fragment_revision)
+    REFERENCES profile_revision_fragment (revision, fragment_revision) DEFERRABLE INITIALLY IMMEDIATE,
   FOREIGN KEY (release, cluster) REFERENCES version (release, cluster) ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE,
   FOREIGN KEY (machine, cluster) REFERENCES machine (id, cluster) DEFERRABLE INITIALLY IMMEDIATE
 );
@@ -245,11 +247,15 @@ CREATE TABLE version_machine (
   FOREIGN KEY (result_release, cluster) REFERENCES release (id, cluster) DEFERRABLE INITIALLY IMMEDIATE,
   FOREIGN KEY (result_release, machine) REFERENCES release_machine (release, machine)
     DEFERRABLE INITIALLY IMMEDIATE,
-  FOREIGN KEY (result_text, cluster) REFERENCES own_text (id, cluster) DEFERRABLE INITIALLY IMMEDIATE
+  FOREIGN KEY (result_text, cluster) REFERENCES own_text (id, cluster) DEFERRABLE INITIALLY IMMEDIATE,
+  -- A result text is one that the release was compiled from, in whichever order the two are written.
+  CONSTRAINT version_machine_held FOREIGN KEY (release, result_text) REFERENCES release_own_text (release, own_text)
+    DEFERRABLE INITIALLY DEFERRED
 );
 
 -- A result names the release that holds the texts, never one that names another in turn, nor a
--- version without a row for the machine. Checked at commit, whatever the order of the rows.
+-- version without a row for the machine, nor one that composes the machine from another import base:
+-- hiding a base hides what came from it (§3.8). Checked at commit, whatever the order of the rows.
 CREATE FUNCTION refuse_chained_result() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF EXISTS (SELECT FROM version_machine WHERE release = NEW.result_release AND machine = NEW.machine
@@ -258,6 +264,12 @@ BEGIN
       FROM version_machine m WHERE m.release = v.release AND m.machine = NEW.machine)) THEN
     RAISE EXCEPTION 'table %: the named release holds no texts of its own for the machine', TG_TABLE_NAME
       USING ERRCODE = 'check_violation', CONSTRAINT = 'version_machine_chained', TABLE = 'version_machine';
+  END IF;
+  IF EXISTS (SELECT FROM release_machine a, release_machine b
+      WHERE a.release = NEW.release AND b.release = NEW.result_release AND a.machine = NEW.machine
+        AND b.machine = NEW.machine AND a.import_base_revision <> b.import_base_revision) THEN
+    RAISE EXCEPTION 'table %: the named release composes the machine from another import base', TG_TABLE_NAME
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'version_machine_base', TABLE = 'version_machine';
   END IF;
   RETURN NEW;
 END

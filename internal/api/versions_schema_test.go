@@ -131,9 +131,12 @@ func TestVersionTablesRefuse(t *testing.T) {
 		itemRow = `INSERT INTO version_item (release, cluster, place, position, fragment_revision, fragment_owner,
 			shown_name) VALUES ($1, $2, 'worker', 0, $3, $4, 'shared-base')`
 	)
+	var base string // d.machine's import base revision in the last release
 	release := func(draft string, rows func(tx *sql.Tx, rel string)) string {
 		d.releaseRows = rows
-		return d.release(draft, 1, releaseProvenance).rel
+		s := d.release(draft, 1, releaseProvenance)
+		base = s.ibr
+		return s.rel
 	}
 	// A publication, then a version with a text of its own for d.machine.
 	published := release(d.draft, nil)
@@ -184,6 +187,16 @@ func TestVersionTablesRefuse(t *testing.T) {
 			VALUES ($1, $2, 'worker', $3, $4)`, rel, d.cluster, d.machine, own)
 		wantState(t, tx, unique, "", `INSERT INTO version_author (release, cluster, place, principal)
 			SELECT release, cluster, place, principal FROM version_author WHERE release = $1`, rel)
+		// A result text is one that the release was compiled from, whichever of the two is written first.
+		unlisted := id.New(id.OwnText)
+		mustExec(t, tx, `INSERT INTO own_text (id, cluster, document, embedded) VALUES ($1, $2, 'machine: {}', '[]')`,
+			unlisted, d.cluster)
+		mustExec(t, tx, `SAVEPOINT early`)
+		mustExec(t, tx, machineRow, rel, d.cluster, other, nil, unlisted)
+		wantState(t, tx, foreign, "version_machine_held", `SET CONSTRAINTS version_machine_held IMMEDIATE`)
+		mustExec(t, tx, releaseText, rel, d.cluster, unlisted)
+		mustExec(t, tx, `SET CONSTRAINTS version_machine_held IMMEDIATE`)
+		mustExec(t, tx, `ROLLBACK TO SAVEPOINT early`)
 		// A result text is a reproduction source, as an import base or a fragment revision is.
 		if err := tx.QueryRow(`SELECT object, version FROM dependency WHERE release = $1 AND kind = 'reproduction'
 			AND occurrence = 0`, rel).Scan(&object, &version); err != nil {
@@ -266,18 +279,29 @@ func TestVersionTablesRefuse(t *testing.T) {
 		wantState(t, tx, check, "fragment_shown_name_check", `UPDATE fragment SET shown_name = 'Not A Name'
 			WHERE id = $1`, frg)
 		// So is the profile revision that brings it.
-		var pinned string
-		if err := tx.QueryRow(`INSERT INTO profile_revision (id, cluster, name, author, created_at)
-			SELECT $1, $2, 'theirs', author, now() FROM fragment_revision WHERE id = $3 RETURNING id`,
-			id.New(id.ProfileRevision), theirCluster, frv).Scan(&pinned); err != nil {
-			t.Fatal(err)
+		profileRevision := func(cluster, name string, fragments ...string) (prv string) {
+			if err := tx.QueryRow(`INSERT INTO profile_revision (id, cluster, name, author, created_at)
+				SELECT $1, $2, $3, author, now() FROM fragment_revision WHERE id = $4 RETURNING id`,
+				id.New(id.ProfileRevision), cluster, name, frv).Scan(&prv); err != nil {
+				t.Fatal(err)
+			}
+			for i, f := range fragments {
+				mustExec(t, tx, `INSERT INTO profile_revision_fragment (revision, cluster, library, position, fragment_revision)
+					VALUES ($1, $2, true, $3, $4)`, prv, cluster, i, f)
+			}
+			return prv
 		}
+		pinned := profileRevision(theirCluster, "theirs", frv)
+		ours, without := profileRevision(d.cluster, "ours", frv), profileRevision(d.cluster, "without")
 		const brought = `INSERT INTO version_item (release, cluster, place, position, fragment_revision, fragment_owner,
 				profile_revision, profile_owner, shown_name, profile_shown_name)
 			VALUES ($1, $2, 'worker', 0, $3, 'library', $4, $5, 'shared-base', 'theirs')`
 		wantState(t, tx, foreign, "", brought, rel, d.cluster, frv, pinned, "library")
 		wantState(t, tx, check, "", brought, rel, d.cluster, frv, pinned, theirCluster)
+		wantState(t, tx, "", "", brought, rel, d.cluster, frv, ours, d.cluster)
+		wantState(t, tx, foreign, "version_item_brought", brought, rel, d.cluster, frv, without, d.cluster)
 	})
+	savedBase := base
 	// Two revisions of one name: only a row a version copied is exempt.
 	bare := release(d.draftOf("k-draft-version-0000002"), func(tx *sql.Tx, rel string) {
 		var second string
@@ -309,7 +333,12 @@ func TestVersionTablesRefuse(t *testing.T) {
 		wantState(t, tx, check, "release_source_from_version", source, rel, d.cluster, frg, second, true)
 		mustExec(t, tx, `INSERT INTO version (release, cluster, made_by) VALUES ($1, $2, 'save')`, rel, d.cluster)
 		wantState(t, tx, "", "", source, rel, d.cluster, frg, second, true)
+		// A result is not one of another import base: hiding that base hides what came from it.
+		mustExec(t, tx, `SET CONSTRAINTS chained IMMEDIATE`)
+		wantState(t, tx, check, "version_machine_base", machineRow, rel, d.cluster, d.machine, saved, nil)
 	})
+	// The releases from here on compose d.machine from the saved version's import base.
+	d.importBase = savedBase
 	// A result names the release that holds the texts.
 	pointer := release(d.draftOf("k-draft-version-0000003"), func(tx *sql.Tx, rel string) {
 		mustExec(t, tx, `INSERT INTO version (release, cluster, made_by) VALUES ($1, $2, 'save')`, rel, d.cluster)
