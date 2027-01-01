@@ -595,8 +595,8 @@ second restore, from the new `serverName`; retention; keeping others out of Open
 ran its own scripts, and the page marks or words as not run what it adds to them: the list of removed people and
 `grant-admin`, the settings taken from a saved `Cluster`, the check of the store before the delete, the system
 identifier query, the wait for the Deployment and the snapshot's time file. The snapshot command with that file was
-run against a stand-in for `kubectl`: a command that failed and an output that was no gzip left the old snapshot and
-time.
+run against stand-ins for `kubectl` and `date`: a command that failed, an output that was no gzip and a `date` that
+failed left the old snapshot and time.
 
 ## Limits
 

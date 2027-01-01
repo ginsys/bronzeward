@@ -483,17 +483,17 @@ replaces `openbao.snap` only when the new snapshot arrived whole. Note that toke
 `bao read -field=accessor auth/token/lookup-self` prints in a pod shell signed in with it: after a restore
 it names the token to revoke again.
 
-`openbao.snap.time` keeps the time read before the snapshot, which a restore of the database goes back to; a
-run that fails leaves it and `openbao.snap` as they were. The restore run read the time apart; this form ran
-only against a stand-in for `kubectl`.
+`openbao.snap.time` keeps the time read before the snapshot, which a restore of the database goes back to. The
+block prints `snapshot saved` once it has kept both; without that line, run it again before you count on either
+file. The restore run read the time apart; this form ran only against stand-ins for `kubectl` and `date`.
 
 ```sh
-date --rfc-3339=seconds >openbao.snap.time.new
-read -r -s T && printf '%s\n' "$T" | kubectl -n bronzeward exec -i bronzeward-openbao-0 -- sh -c \
+read -r -s T && date --rfc-3339=seconds >openbao.snap.time.new &&
+  printf '%s\n' "$T" | kubectl -n bronzeward exec -i bronzeward-openbao-0 -- sh -c \
   'read -r BAO_TOKEN && export BAO_TOKEN && bao operator raft snapshot save /openbao/data/backup.snap >&2 &&
    cat /openbao/data/backup.snap && rm /openbao/data/backup.snap' >openbao.snap.new &&
   gzip -t openbao.snap.new && mv openbao.snap.new openbao.snap &&
-  mv openbao.snap.time.new openbao.snap.time; unset T
+  mv openbao.snap.time.new openbao.snap.time && echo "snapshot saved"; unset T
 ```
 
 **Restore.** Tested with the static and the transit seal, not by hand unsealing. It needs an OpenBao with an
@@ -553,7 +553,8 @@ step says so.
 
 You need the `flux` command line, the backups in the `ObjectStore` with its credentials, an
 [OpenBao snapshot](#backup-and-removal) with the time noted before it, and the Secret that
-`secretStore.seal.keySecret` names (`bronzeward-openbao-seal` in the run) or your saved `unseal.key`.
+`secretStore.seal.keySecret` names (`bronzeward-openbao-seal` in the run) or your saved `unseal.key`. Where
+that Secret is gone, create it from the saved key under that name, before step 5.
 
 ### What a loss looks like
 
@@ -616,7 +617,7 @@ a patch of the live object.
    your database still runs, do not take these steps.**
 
    First look in the store for a base backup that finished before the time you noted before the snapshot: under
-   the `ObjectStore`'s `destinationPath`, a `<old name>/base/<time>/backup.info` that says `status=DONE`, with
+   the `destinationPath` of the `ObjectStore` that the `Cluster` names under `spec.plugins`, a `<old name>/base/<time>/backup.info` that says `status=DONE`, with
    an `end_time` before your time (it is written in UTC, `+00:00`). `<old name>` is where the lost `Cluster`
    wrote: `bronzeward-db`, or, after an earlier restore, the `serverName` that restore gave it. Where there is
    no such backup, delete nothing. It does not show that the log reaches your time: where it does not, the
@@ -652,11 +653,11 @@ a patch of the live object.
        - name: backup
          plugin:
            name: barman-cloud.cloudnative-pg.io
-           parameters: {barmanObjectName: <your database.backup.objectStore>, serverName: <old name>}
+           parameters: {barmanObjectName: <the ObjectStore of the lost Cluster>, serverName: <old name>}
      plugins:
        - name: barman-cloud.cloudnative-pg.io
          isWALArchiver: true
-         parameters: {barmanObjectName: <your database.backup.objectStore>, serverName: <new name>}
+         parameters: {barmanObjectName: <the ObjectStore of the lost Cluster>, serverName: <new name>}
    ```
 
    ```sh
@@ -664,7 +665,9 @@ a patch of the live object.
    kubectl -n bronzeward wait --for=condition=Ready cluster.postgresql.cnpg.io/bronzeward-db --timeout=10m
    ```
 
-   Take `imageName` and `storage` from `lost-cluster.yaml`: the volume must hold what the lost one held. Take
+   The `ObjectStore` of the lost `Cluster` is the `barmanObjectName` under `spec.plugins` in
+   `lost-cluster.yaml`: your `database.backup.objectStore` may have been changed since. Take `imageName` and
+   `storage` from there too: the volume must hold what the lost one held. Take
    `instances`, and whatever else you added to its `spec`, from there too. The run saved the image name only,
    and had one instance and 10 GiB, and set no storage class: its claim got `local-path`.
 
@@ -753,7 +756,8 @@ a patch of the live object.
       pluginConfiguration: {name: barman-cloud.cloudnative-pg.io}
     ```
 
-    Use a name no `Backup` has, apply it, and wait for it. The second command must then print `True`:
+    Give it a name no `Backup` has, the same in the manifest and in the wait, apply it, and wait for it. The
+    second command must then print `True`:
 
     ```sh
     kubectl -n bronzeward wait --for=jsonpath='{.status.phase}'=completed \
