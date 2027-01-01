@@ -43,6 +43,8 @@ cluster:
 		{"worker naming its kubelet", docs(worker, doc("KubeletConfig", "image: r/kubelet:v1.37.1\n")), []string{kubelet}, nil},
 		{"init is a control plane", "machine: {type: init}\n", nil, all},
 		{"join is a worker", "machine: {type: join}\n", nil, []string{kubelet}},
+		{"two keys redacted to one", "machine:\n  type: worker\n  nodeAnnotations:\n    <redacted:value>: a\n    <redacted:value>: b\n" +
+			"  kubelet: {image: \"r/kubelet:v1.37.1\"}\n", []string{kubelet}, nil},
 		{"a hidden switch counts as on", "machine: {type: controlplane}\ncluster:\n  proxy: {disabled: <redacted:bao/off>}\n",
 			nil, all},
 		{"old form, switched off", "machine:\n  type: controlplane\n  controlPlane:\n    controllerManager: {disabled: true}\n    scheduler: {disabled: true}\ncluster:\n  proxy: {disabled: true}\n",

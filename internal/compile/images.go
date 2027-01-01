@@ -34,12 +34,13 @@ var components = []component{
 // ImageNaming reads a configuration text, which publication and apply take redacted. A worker runs
 // the kubelet alone; a role that does not read counts as a control plane. A value redaction hid is a
 // name; a section it hid shows none, and a switch it hid counts as on.
+// It walks the nodes, not a decoded map: redaction can turn two keys anywhere in the text into one.
 func ImageNaming(text string) (Naming, error) {
-	var v1alpha1 map[string]any
-	own := map[string]map[string]any{}
+	var v1alpha1 *yaml.Node
+	own := map[string]*yaml.Node{}
 	dec := yaml.NewDecoder(bytes.NewReader([]byte(text)))
 	for {
-		var doc map[string]any
+		var doc yaml.Node
 		err := dec.Decode(&doc)
 		if errors.Is(err, io.EOF) {
 			break
@@ -48,24 +49,27 @@ func ImageNaming(text string) (Naming, error) {
 			// The error of the decoder quotes the text.
 			return Naming{}, errors.New("compile: the configuration does not read")
 		}
-		if kind, ok := doc["kind"].(string); ok {
-			own[kind] = doc
+		if len(doc.Content) == 0 {
+			continue
+		}
+		if kind := scalarMember(doc.Content[0], "kind"); kind != "" {
+			own[kind] = doc.Content[0]
 		} else if v1alpha1 == nil {
-			v1alpha1 = doc
+			v1alpha1 = doc.Content[0]
 		}
 	}
 	role := at(v1alpha1, "machine", "type")
-	worker := role == "worker" || role == "join" // Talos's old word for a worker
+	worker := role != nil && (role.Value == "worker" || role.Value == "join") // Talos's old word for a worker
 	var n Naming
 	for i, c := range components {
 		if worker && i > 0 {
 			break
 		}
 		// KubeletConfig and KubeAPIServerConfig hold no enabled key that Talos reads.
-		if c.off != nil && (at(v1alpha1, c.off...) == true || at(own[c.kind], "enabled") == false) {
+		if c.off != nil && (says(at(v1alpha1, c.off...), true) || says(at(own[c.kind], "enabled"), false)) {
 			continue
 		}
-		set := func(v any) bool { return v != nil && v != "" }
+		set := func(v *yaml.Node) bool { return v != nil && (v.Kind != yaml.ScalarNode || v.Value != "") }
 		if set(at(v1alpha1, c.image...)) || set(at(own[c.kind], "image")) {
 			n.Named = append(n.Named, c.name)
 		} else {
@@ -75,15 +79,19 @@ func ImageNaming(text string) (Naming, error) {
 	return n, nil
 }
 
-// at is the value at path in a decoded document, nil where there is none.
-func at(doc map[string]any, path ...string) any {
-	var v any = doc
+// at is the node at path in a document, nil where it says nothing.
+func at(n *yaml.Node, path ...string) *yaml.Node {
 	for _, key := range path {
-		m, ok := v.(map[string]any)
-		if !ok {
+		if n == nil {
 			return nil
 		}
-		v = m[key]
+		n = memberOf(n, key)
 	}
-	return v
+	return n
+}
+
+// says reports whether n is the boolean want.
+func says(n *yaml.Node, want bool) bool {
+	var v bool
+	return n != nil && n.Decode(&v) == nil && v == want
 }
