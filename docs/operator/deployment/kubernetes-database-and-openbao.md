@@ -483,14 +483,16 @@ replaces `openbao.snap` only when the new snapshot arrived whole. Note that toke
 `bao read -field=accessor auth/token/lookup-self` prints in a pod shell signed in with it: after a restore
 it names the token to revoke again.
 
-Run `date --rfc-3339=seconds` first and keep its output with the snapshot: a restore of the database goes
-back to that time.
+`openbao.snap.time` keeps the time read before the snapshot, which a restore of the database goes back to; a
+run that fails leaves it and `openbao.snap` as they were. This form was not run: the time was read apart.
 
 ```sh
+date --rfc-3339=seconds >openbao.snap.time.new
 read -r -s T && printf '%s\n' "$T" | kubectl -n bronzeward exec -i bronzeward-openbao-0 -- sh -c \
   'read -r BAO_TOKEN && export BAO_TOKEN && bao operator raft snapshot save /openbao/data/backup.snap >&2 &&
    cat /openbao/data/backup.snap && rm /openbao/data/backup.snap' >openbao.snap.new &&
-  gzip -t openbao.snap.new && mv openbao.snap.new openbao.snap; unset T
+  gzip -t openbao.snap.new && mv openbao.snap.new openbao.snap &&
+  mv openbao.snap.time.new openbao.snap.time; unset T
 ```
 
 **Restore.** Tested with the static and the transit seal, not by hand unsealing. It needs an OpenBao with an
@@ -525,8 +527,8 @@ bao operator raft snapshot restore -force /openbao/data/restore.snap &&
   rm /openbao/data/restore.snap && unset BAO_TOKEN
 ```
 
-Then check `bao status` in the pod: it must say `Sealed false`. With a wrong seal key the restore command
-succeeds too, and OpenBao stays sealed.
+The restore can still be going on when the command returns. After a minute, check `bao status` in the pod: it
+must say `Sealed false`. With a wrong seal key the restore command succeeds too, and OpenBao stays sealed.
 
 The restored OpenBao unlocks itself and is as it was when the snapshot was taken, with the old recovery key;
 the setup does not run again. The root token you just got is gone, and **a token present in the snapshot and
@@ -549,8 +551,8 @@ Kubernetes cluster, and an installation without Flux, were not tried. Where the 
 step says so.
 
 You need the `flux` command line, the backups in the `ObjectStore` with its credentials, an
-[OpenBao snapshot](#backup-and-removal) with the time noted before it, and the `bronzeward-openbao-seal` Secret
-or your saved `unseal.key`.
+[OpenBao snapshot](#backup-and-removal) with the time noted before it, and the Secret that
+`secretStore.seal.keySecret` names (`bronzeward-openbao-seal` in the run) or your saved `unseal.key`.
 
 ### What a loss looks like
 
@@ -572,10 +574,20 @@ kubectl -n bronzeward logs bronzeward-db-1 -c plugin-barman-cloud | grep 'Expect
 ```
 
 An empty one is newer than your loss, answers `0|0|0`, and cannot archive: the plugin finds your old log where
-it would write, and refuses with `Expected empty archive`. Take the same steps below; what was done in the empty
-installation is lost with it.
+it would write, and refuses with `Expected empty archive`. It also has another system identifier than the
+`systemid=` in your backups' `backup.info` files:
+
+```sh
+kubectl -n bronzeward exec bronzeward-db-1 -c postgres -- psql -Atc 'select system_identifier from pg_control_system()'
+```
+
+The run compared `systemid` between backups in the store; it did not run this query. Take the same steps below.
+What was done in the empty installation is lost with it, so take out first what you need of it.
 
 ### The steps
+
+Where your parameters are kept in Git, make each change to them in steps 1, 7, 8 and 9 there: Git can take back
+a patch of the live object.
 
 1. **Stop Bronzeward** and note the time, which the recovery entry asks for. Set `stopped: true` in your
    parameters and wait until the pods are gone, which can take several minutes:
@@ -583,8 +595,11 @@ installation is lost with it.
    ```sh
    kubectl -n bronzeward patch resourcesetinputprovider bronzeward --type merge -p \
      '{"spec":{"defaultValues":{"stopped":true}}}'
+   kubectl -n bronzeward wait --for=jsonpath='{.spec.replicas}'=0 deployment/bronzeward --timeout=10m
    kubectl -n bronzeward wait --for=delete pod -l app.kubernetes.io/name=bronzeward --timeout=10m
    ```
+
+   The first wait holds until the change has reached the Deployment; the run waited for the pods only.
 
 2. **Keep Flux's hands off** the two parts. A `kubectl patch` of `spec.suspend` does not do this: the
    ResourceSet takes it back at its next run.
@@ -600,8 +615,12 @@ installation is lost with it.
    your database still runs, do not take these steps.**
 
    First look in the store for a base backup that finished before the time you noted before the snapshot: under
-   the `ObjectStore`'s `destinationPath`, a `bronzeward-db/base/<time>/backup.info` that says `status=DONE`,
-   with an `end_time` before your time (it is written in UTC, `+00:00`). Where there is none, delete nothing.
+   the `ObjectStore`'s `destinationPath`, a `<old name>/base/<time>/backup.info` that says `status=DONE`, with
+   an `end_time` before your time (it is written in UTC, `+00:00`). `<old name>` is where the lost `Cluster`
+   wrote: `bronzeward-db`, or, after an earlier restore, the `serverName` that restore gave it. Where there is
+   no such backup, delete nothing. It does not show that the log reaches your time: where it does not, the
+   database of step 4 does not start, and the store stays as it is. The run read these files only after it had
+   deleted its `Cluster`.
 
    ```sh
    kubectl -n bronzeward get cluster.postgresql.cnpg.io/bronzeward-db -o yaml >lost-cluster.yaml &&
@@ -632,11 +651,11 @@ installation is lost with it.
        - name: backup
          plugin:
            name: barman-cloud.cloudnative-pg.io
-           parameters: {barmanObjectName: bronzeward-backup, serverName: bronzeward-db}
+           parameters: {barmanObjectName: <your database.backup.objectStore>, serverName: <old name>}
      plugins:
        - name: barman-cloud.cloudnative-pg.io
          isWALArchiver: true
-         parameters: {barmanObjectName: bronzeward-backup, serverName: bronzeward-db-2}
+         parameters: {barmanObjectName: <your database.backup.objectStore>, serverName: <new name>}
    ```
 
    ```sh
@@ -649,24 +668,38 @@ installation is lost with it.
    and had one instance, 10 GiB and no storage class.
 
    `database` and `owner` make the operator's new `bronzeward-db-app` Secret fit the restored database. The two
-   `serverName` values are places in the store. The one under `externalClusters` is where the lost `Cluster`
-   wrote. The one under `plugins` is where this one writes from now on, and must never have been used: **your
-   next restore reads it**, and the old place stays as it is. PostgreSQL does not start where nothing was
-   committed or rolled back after the target time; leave `recoveryTarget` out then.
+   `serverName` values are places in the store: `<old name>` of step 3, and a `<new name>` that nothing ever
+   wrote to (`bronzeward-db-2` in the run). This `Cluster` writes there from now on, **your next restore reads
+   it**, and the old place stays as it is.
 
-5. **Restore OpenBao** from the snapshot. Keep its StatefulSet, which Flux will not make again while suspended.
-   If its volume is not already new and empty, remove it, which destroys what it holds:
+   PostgreSQL does not start where the log ends before your time, or nothing was committed after it. Delete
+   this `Cluster` then, give an earlier time and apply again, and in step 7 count from that time (not run).
+
+   Then check that it is yours: the counts of [what a loss looks like](#what-a-loss-looks-like) are not
+   `0|0|0`.
+
+5. **Restore OpenBao** from the snapshot, **only where it lost its volume**. Run `bao status` in its pod.
+   `Initialized false` is a new, empty volume: go on. `Initialized true` means the volume holds data: where that
+   is your OpenBao, sealed or not, keep it, unseal it and go to step 6. Keep its StatefulSet, which Flux will
+   not make again while suspended. The run removed the volume and did not read `bao status` first.
+
+   With the same seal Secret, run `bao operator init -recovery-shares=1 -recovery-threshold=1` in the pod, keep
+   the root token for this step only, and restore the snapshot as under
+   [backup and removal](#backup-and-removal). After a minute, check that `bao status` says `Sealed false` and
+   that the token that took the snapshot works again; where you no longer hold it, that the root token you just
+   got no longer works.
+
+   Where it stays `Sealed true`, read the pod's log. With a wrong key it said `stored unseal keys are
+   supported, but none were found` and `no recovery key found`. Then correct the Secret, remove the volume,
+   which holds only what this step made, and do this step again:
 
    ```sh
    kubectl -n bronzeward delete pvc data-bronzeward-openbao-0 --wait=false
    kubectl -n bronzeward delete pod bronzeward-openbao-0
    ```
 
-   Then, with the same seal Secret, run `bao operator init -recovery-shares=1 -recovery-threshold=1` in the pod,
-   keep the root token for this step only, restore the snapshot as under
-   [backup and removal](#backup-and-removal), and check for `Sealed false`. Where it says `Sealed true`, the key
-   is wrong: correct the Secret, remove the volume as above and do this step again. Revoke the token that took
-   the snapshot, as described there.
+   Revoke again the token that took the snapshot, and every other token you revoked after it was taken, as
+   described there.
 
 6. **Give the two parts back to Flux.** It leaves the restored `Cluster` and OpenBao as they are.
 
@@ -719,4 +752,11 @@ installation is lost with it.
       pluginConfiguration: {name: barman-cloud.cloudnative-pg.io}
     ```
 
-Where your parameters are kept in Git, make the changes of steps 1, 7, 8 and 9 there.
+    Use a name no `Backup` has, apply it, and wait for it. The second command must then print `True`:
+
+    ```sh
+    kubectl -n bronzeward wait --for=jsonpath='{.status.phase}'=completed \
+      backup.postgresql.cnpg.io/bronzeward-db-after-restore --timeout=10m
+    kubectl -n bronzeward get cluster.postgresql.cnpg.io/bronzeward-db \
+      -o jsonpath='{.status.conditions[?(@.type=="ContinuousArchiving")].status}'
+    ```

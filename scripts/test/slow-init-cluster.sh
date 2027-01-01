@@ -418,12 +418,16 @@ say "no secret value and no local name in the evidence"
 	for ns in $namespaces; do
 		list=$(k -n "$ns" get secrets -o name | grep '^secret/bronzeward-db') || die "$ns: no database Secret to scan for"
 		for s in $list; do
+			found=
 			for field in password 'tls\.key' 'ca\.key'; do
 				value=$(k -n "$ns" get "$s" -o "jsonpath={.data.$field}") || die "$ns: cannot read $s"
+				[ -n "$value" ] || continue
+				found=1
 				printf '%s\n' "$value"
 				base64 -d <<<"$value"
 				echo
 			done
+			[ -n "$found" ] || die "$ns: $s holds nothing to scan for"
 		done
 	done
 	cat "$work"/pki/*.key

@@ -552,10 +552,11 @@ setting tried for the digest control, which then ran with another.
 
 ## Restoring both included parts
 
-1 January 2027, on a throwaway Talos cluster of two nodes. The published `v0.1.0-alpha.4`, its signature checked by
-Flux, was installed with the ResourceSet: the included database with both backup parameters, the included OpenBao
-under the static seal, and an S3 store outside the cluster over plain HTTP
-([versions](evidence/20261224-kube-shape-rehearsal/restore-included/restore.txt)). Both nodes were imported and
+1 January 2027, on a throwaway Talos cluster of two nodes. The published `v0.1.0-alpha.4` was installed with the
+ResourceSet, Flux set to verify its signature: the included database with both backup parameters, the included
+OpenBao under the static seal, and an S3 store outside the cluster over plain HTTP
+([what was applied](evidence/20261224-kube-shape-rehearsal/restore-included/installed.yaml),
+[versions](evidence/20261224-kube-shape-rehearsal/restore-included/restore.txt)). Both nodes were imported and
 adopted, one person got a grant and one change was left waiting. Then: a base backup, a record, the list of what
 must come back, an OpenBao snapshot at a noted time, and a second record. Both volumes were deleted with Flux
 running and nothing suspended.
@@ -563,8 +564,8 @@ running and nothing suspended.
 **What followed the loss** ([output](evidence/20261224-kube-shape-rehearsal/restore-included/loss.txt)). OpenBao got
 a new, empty volume at once. The database did not: its `Cluster` read
 `Cluster is unrecoverable and needs manual intervention` for the three minutes it was left. Once that `Cluster` was
-deleted, Flux made an empty database; it read as healthy, and the next Bronzeward pod's `migrate` made a new
-installation in it. Its log could not be archived (`Expected empty archive`), and its own base backup failed and
+deleted, Flux made an empty database; it read as healthy, and after the Bronzeward pod was replaced it held a new
+installation. Its log could not be archived (`Expected empty archive`), and its own base backup failed and
 left the old one usable.
 
 **The restore**, in the order of the [operator page](../../operator/deployment/kubernetes-database-and-openbao.md#restoring-both-included-parts),
@@ -582,16 +583,18 @@ A `kubectl patch` of a Kustomization's `suspend` was taken back by the ResourceS
 
 | Control | Result |
 | :--- | :--- |
-| A record made after the last archived log, in a restore with no target time | absent; everything archived was there |
+| A record made after the last archived log, in a restore with no target time | absent; the three made before it were there |
 | The comparison with one byte changed | failed |
 | OpenBao restored under a wrong seal key | the command exited 0; OpenBao stayed sealed and its pod not ready |
-| The kept files searched for the lab's tokens and keys, with one planted | none in the files; the planted one found |
+| The files searched for the lab's tokens and keys before those were deleted, with one planted | none found; the planted one found. This search's output was not kept |
+| The kept files searched for [token and key shapes](evidence/20261224-kube-shape-rehearsal/restore-included/scan.txt), with a made-up one added | none found; the added one found |
 
 Not shown: a new Kubernetes cluster; TLS to the store; the Shamir or transit seal; two database pods; a gateway;
 stopping Bronzeward while its database is unrecoverable (it was stopped after the empty one had been made); a
-second restore, from the new `serverName`; retention; the page's list of removed people and `grant-admin`, for
-nobody had been removed; taking storage and other settings from a saved `Cluster`. The lab ran the page's
-commands from scripts.
+second restore, from the new `serverName`; retention; keeping others out of OpenBao while it is restored. The lab
+ran its own scripts, and the page marks or words as not run what it adds to them: the list of removed people and
+`grant-admin`, the settings taken from a saved `Cluster`, the check of the store before the delete, the system
+identifier query, the wait for the Deployment and the snapshot's time file.
 
 ## Limits
 

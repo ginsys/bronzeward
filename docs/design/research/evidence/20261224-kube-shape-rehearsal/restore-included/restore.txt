@@ -16,6 +16,11 @@ R1-after-base-backup
 R2-after-snapshot
 R3-never-archived
 
+## Grant records in the list written before the loss, and in the restored database (reason only)
+
+before the loss: "on call", R1-after-base-backup
+restored:        "on call", R1-after-base-backup
+
 ## Restored to the noted time: the app Secret fits
 
 dbname=bronzeward user=bronzeward

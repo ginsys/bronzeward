@@ -930,7 +930,7 @@ further means restoring backups. Every restore ends in the full recovery procedu
 6. A machine that stays closed is accounted, marked and released by hand
    ([recovery](../operator/recovery.md#6-by-hand-a-machine-that-stays-closed)).
 
-For an included database and OpenBao,
+Where an included database and OpenBao both lost their volumes,
 [restoring both included parts](../operator/deployment/kubernetes-database-and-openbao.md#restoring-both-included-parts)
 gives every step for an installation made with Flux.
 

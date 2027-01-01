@@ -1,0 +1,67 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata: {name: bronzeward, namespace: bronzeward}
+spec:
+  interval: 10m
+  url: oci://ghcr.io/ginsys/bronzeward/deploy
+  ref: {tag: v0.1.0-alpha.4}
+  verify:
+    provider: cosign
+    matchOIDCIdentity:
+      - issuer: '^https://token\.actions\.githubusercontent\.com$'
+        subject: '^https://github\.com/ginsys/bronzeward/\.github/workflows/release\.yml@refs/heads/main$'
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: {name: bronzeward-install, namespace: bronzeward}
+spec:
+  interval: 10m
+  sourceRef: {kind: OCIRepository, name: bronzeward}
+  path: ./install
+  prune: true
+  targetNamespace: bronzeward
+  serviceAccountName: bronzeward-reconciler
+---
+apiVersion: fluxcd.controlplane.io/v1
+kind: ResourceSetInputProvider
+metadata: {name: bronzeward, namespace: bronzeward}
+spec:
+  type: Static
+  defaultValues:
+    hostname: bronzeward.example.com
+    internalTLSSecret: bronzeward-internal-tls
+    caBundleSecret: bw-lab-ca
+    database:
+      provisioning: in-cluster
+      backup: {objectStore: bronzeward-backup, schedule: "0 0 2 * * *"}
+    secretStore:
+      provisioning: in-cluster
+      tlsSecret: bronzeward-openbao-tls
+      seal: {type: static, keySecret: bronzeward-openbao-seal}
+    oidc: {issuer: "https://10.73.43.100:8443", audience: bronzeward, cliClientId: cli, webClientId: web}
+    roles:
+      viewer:    [{group: bw-authors,    installation: true}]
+      author:    [{group: bw-authors,    installation: true}]
+      publisher: [{group: bw-publishers, installation: true}]
+      warden:    [{group: bw-approvers,  installation: true}]
+      admin:     [{group: bw-approvers,  installation: true}]
+    exposure: {type: none}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: bw-lab-nodeport, namespace: bronzeward}
+spec:
+  type: NodePort
+  selector: {app.kubernetes.io/name: bronzeward}
+  ports: [{name: https, port: 443, targetPort: 8443, nodePort: 30443}]
+---
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata: {name: bronzeward-backup, namespace: bronzeward}
+spec:
+  configuration:
+    destinationPath: s3://bronzeward/
+    endpointURL: http://10.73.43.101:7070
+    s3Credentials:
+      accessKeyId: {name: bw-s3, key: key}
+      secretAccessKey: {name: bw-s3, key: secret}
