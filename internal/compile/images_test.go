@@ -61,6 +61,11 @@ cluster:
 			[]string{kubelet}, []string{api, cm, sched, proxy}},
 		{"a hidden section shows no name", "machine: {type: controlplane}\ncluster: <redacted:x>\n", nil, all},
 		{"no text", "", nil, all},
+		{"a null image names none", "machine:\n  type: controlplane\n  kubelet: {image: ~}\ncluster:\n  apiServer: {image: null}\n  controllerManager: {image: }\n", nil, all},
+		{"a null switch switches nothing off", docs(cp,
+			doc("KubeControllerManagerConfig", "enabled: null\n"),
+			doc("KubeSchedulerConfig", "enabled:\n"),
+			doc("KubeProxyConfig", "enabled: ~\n")), nil, all},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			n, err := compile.ImageNaming(c.text)
