@@ -1,6 +1,7 @@
 -- What a saved version stores (persistence-api.md §3.8). Nothing writes these tables yet. The
 -- release before this one writes none of them, and what it writes meets every constraint here (§11
--- rule 8).
+-- rule 8). It deletes a cluster without naming them, so their rows go, by cascade, with the
+-- operation, the release or the cluster that they hang on.
 
 -- The save draft of a cluster: the release of a saved version belongs to it, and an import that
 -- waits stands in it. The release before this one can discard it; a new one is then set.
@@ -18,7 +19,7 @@ ALTER TABLE profile ADD COLUMN shown_name text
 -- are own_text_reference's rows and its embedded ones.
 CREATE TABLE own_text (
   id       text PRIMARY KEY CHECK (id ~ '^own_[a-z2-7]{26}$'),
-  cluster  text NOT NULL REFERENCES cluster (id) DEFERRABLE INITIALLY IMMEDIATE,
+  cluster  text NOT NULL REFERENCES cluster (id) ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE,
   document text NOT NULL,
   embedded jsonb NOT NULL CHECK (jsonb_typeof(embedded) = 'array'),
   writer   xid8 NOT NULL,
@@ -51,8 +52,8 @@ ALTER TABLE release_own_text ADD CONSTRAINT release_own_text_text FOREIGN KEY (o
 -- What a save was asked to take. The commit removes the waiting rows it names, so the rows here
 -- keep who wrote each change (§10.5); an import's author is its revision's.
 CREATE TABLE save_request (
-  operation text PRIMARY KEY REFERENCES operation (id) DEFERRABLE INITIALLY IMMEDIATE,
-  cluster   text NOT NULL REFERENCES cluster (id) DEFERRABLE INITIALLY IMMEDIATE,
+  operation text PRIMARY KEY REFERENCES operation (id) ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE,
+  cluster   text NOT NULL REFERENCES cluster (id) ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE,
   base      text,
   back      text,
   writer    xid8 NOT NULL,
@@ -84,7 +85,8 @@ CREATE TABLE save_request_change (
   revision  bigint NOT NULL CHECK (revision >= 1),
   author    text NOT NULL REFERENCES principal (id) DEFERRABLE INITIALLY IMMEDIATE,
   PRIMARY KEY (operation, change),
-  FOREIGN KEY (operation, cluster) REFERENCES save_request (operation, cluster) DEFERRABLE INITIALLY IMMEDIATE
+  FOREIGN KEY (operation, cluster) REFERENCES save_request (operation, cluster) ON DELETE CASCADE
+    DEFERRABLE INITIALLY IMMEDIATE
 );
 
 CREATE TABLE save_request_import (
@@ -93,7 +95,8 @@ CREATE TABLE save_request_import (
   machine              text NOT NULL,
   import_base_revision text NOT NULL,
   PRIMARY KEY (operation, machine),
-  FOREIGN KEY (operation, cluster) REFERENCES save_request (operation, cluster) DEFERRABLE INITIALLY IMMEDIATE,
+  FOREIGN KEY (operation, cluster) REFERENCES save_request (operation, cluster) ON DELETE CASCADE
+    DEFERRABLE INITIALLY IMMEDIATE,
   FOREIGN KEY (machine, cluster) REFERENCES machine (id, cluster) DEFERRABLE INITIALLY IMMEDIATE,
   FOREIGN KEY (import_base_revision, machine) REFERENCES import_base_revision (id, machine)
     DEFERRABLE INITIALLY IMMEDIATE
@@ -106,7 +109,8 @@ CREATE TABLE save_request_machine (
   machine      text NOT NULL,
   not_compared boolean NOT NULL,
   PRIMARY KEY (operation, machine),
-  FOREIGN KEY (operation, cluster) REFERENCES save_request (operation, cluster) DEFERRABLE INITIALLY IMMEDIATE,
+  FOREIGN KEY (operation, cluster) REFERENCES save_request (operation, cluster) ON DELETE CASCADE
+    DEFERRABLE INITIALLY IMMEDIATE,
   FOREIGN KEY (machine, cluster) REFERENCES machine (id, cluster) DEFERRABLE INITIALLY IMMEDIATE
 );
 
@@ -123,12 +127,12 @@ CREATE TRIGGER with_request BEFORE INSERT ON save_request_machine
 -- A release that a save or going back made. A release with no row here is a publication's.
 CREATE TABLE version (
   release      text PRIMARY KEY,
-  cluster      text NOT NULL REFERENCES cluster (id) DEFERRABLE INITIALLY IMMEDIATE,
+  cluster      text NOT NULL REFERENCES cluster (id) ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE,
   made_by      text NOT NULL CHECK (made_by IN ('save', 'back')),
   from_release text,
   CHECK ((made_by = 'back') = (from_release IS NOT NULL)),
   UNIQUE (release, cluster),
-  FOREIGN KEY (release, cluster) REFERENCES release (id, cluster) DEFERRABLE INITIALLY IMMEDIATE,
+  FOREIGN KEY (release, cluster) REFERENCES release (id, cluster) ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE,
   FOREIGN KEY (from_release, cluster) REFERENCES release (id, cluster) DEFERRABLE INITIALLY IMMEDIATE
 );
 
@@ -142,7 +146,7 @@ CREATE TABLE version_text (
   own_text text NOT NULL,
   CHECK ((place = 'machine') = (machine IS NOT NULL)),
   UNIQUE NULLS NOT DISTINCT (release, place, machine),
-  FOREIGN KEY (release, cluster) REFERENCES version (release, cluster) DEFERRABLE INITIALLY IMMEDIATE,
+  FOREIGN KEY (release, cluster) REFERENCES version (release, cluster) ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE,
   FOREIGN KEY (machine, cluster) REFERENCES machine (id, cluster) DEFERRABLE INITIALLY IMMEDIATE,
   FOREIGN KEY (own_text, cluster) REFERENCES own_text (id, cluster) DEFERRABLE INITIALLY IMMEDIATE
 );
@@ -162,7 +166,7 @@ CREATE TABLE version_item (
   CHECK ((place = 'machine') = (machine IS NOT NULL)),
   CHECK ((profile_revision IS NULL) = (profile_shown_name IS NULL)),
   UNIQUE NULLS NOT DISTINCT (release, place, machine, position),
-  FOREIGN KEY (release, cluster) REFERENCES version (release, cluster) DEFERRABLE INITIALLY IMMEDIATE,
+  FOREIGN KEY (release, cluster) REFERENCES version (release, cluster) ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE,
   FOREIGN KEY (machine, cluster) REFERENCES machine (id, cluster) DEFERRABLE INITIALLY IMMEDIATE
 );
 
@@ -177,7 +181,7 @@ CREATE TABLE version_author (
   principal text NOT NULL REFERENCES principal (id) DEFERRABLE INITIALLY IMMEDIATE,
   CHECK ((place = 'machine') = (machine IS NOT NULL)),
   UNIQUE NULLS NOT DISTINCT (release, place, machine, principal),
-  FOREIGN KEY (release, cluster) REFERENCES version (release, cluster) DEFERRABLE INITIALLY IMMEDIATE,
+  FOREIGN KEY (release, cluster) REFERENCES version (release, cluster) ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE,
   FOREIGN KEY (machine, cluster) REFERENCES machine (id, cluster) DEFERRABLE INITIALLY IMMEDIATE
 );
 
@@ -194,7 +198,7 @@ CREATE TABLE version_machine (
   PRIMARY KEY (release, machine),
   CHECK (num_nonnulls(result_release, result_text) = 1),
   CHECK (result_release <> release),
-  FOREIGN KEY (release, cluster) REFERENCES version (release, cluster) DEFERRABLE INITIALLY IMMEDIATE,
+  FOREIGN KEY (release, cluster) REFERENCES version (release, cluster) ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE,
   FOREIGN KEY (release, machine) REFERENCES release_machine (release, machine) DEFERRABLE INITIALLY IMMEDIATE,
   FOREIGN KEY (result_release, cluster) REFERENCES release (id, cluster) DEFERRABLE INITIALLY IMMEDIATE,
   FOREIGN KEY (result_release, machine) REFERENCES release_machine (release, machine)
@@ -234,7 +238,9 @@ CALL admit_deletion('($1).cluster', 'own_text', 'save_request', 'save_request_ch
 -- Going back can give one release two revisions of one fragment name: a machine imported since the
 -- chosen version keeps the newest version's texts, and the others return to that version's. A row
 -- that a version copies from another release so that a machine compiles it is from_version, and the
--- one-revision-per-name rule does not count it. Building the index scans release_source.
+-- one-revision-per-name rule does not count it. Fragment rows only: a saved release writes no
+-- profile rows, where UNIQUE (release, profile) would refuse the same case. Building the index scans
+-- release_source.
 ALTER TABLE release_source ADD COLUMN from_version boolean NOT NULL DEFAULT false;
 DROP INDEX release_source_fragment;
 CREATE UNIQUE INDEX release_source_fragment ON release_source (release, fragment)

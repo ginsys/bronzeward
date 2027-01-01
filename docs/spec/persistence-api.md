@@ -3804,7 +3804,9 @@ text in the next version.
 #### Who wrote a version
 
 A save removes the waiting rows that it takes, so the version keeps who wrote
-them. The self-approval mark (§10.5) of a plan of a saved release reads these:
+them. The author of a change is the person who wrote it last, also where one
+person changed a change that another typed. The self-approval mark (§10.5) of a
+plan of a saved release reads these:
 
 | Rule | Test |
 | --- | --- |
@@ -4052,7 +4054,7 @@ answer. Test: each route with the previous release's client.
 | --- | --- |
 | A person approves a plan of a saved release | the mark can hold `created-plan`, `published`, `owned-automation` and `authored-reused`, never `authored-change`, and nothing for a typed value |
 | The equivalence check, the configuration read and the proposals read a saved release | they compose it from its import base alone, and the check finds no key record at an own text |
-| A person accepts such a proposal | it writes a draft that cannot be published (§11.1). No standing rule approves a plan of the cluster |
+| A person accepts such a proposal | it writes a draft that cannot be published (§11.1), which the person discards. No standing rule approves a plan of the cluster |
 - Routes and members take the next free API revision (§9.1) when built, with
   their rows in the tables of §9.2, §10.3.4 and §10.6.
 
