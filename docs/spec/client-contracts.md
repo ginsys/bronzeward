@@ -1534,9 +1534,9 @@ second read to compare. The table of `cluster show` is built the same way since 
 its machines for the line that counts their Talos versions; `-o json` and `-o yaml` print the cluster answer
 alone and read no machine. After reads that all succeed, it says so and names the command that reads
 again. A failed read that the command needs ends it with that read's own error. **Current** for
-the CLI: `status` (`cmd/bronzewardctl/reads.go:459`, `cmd/bronzewardctl/reads.go:499-510`),
+the CLI: `status` (`cmd/bronzewardctl/reads.go:581`, `cmd/bronzewardctl/reads.go:621-632`),
 `recovery status` (`cmd/bronzewardctl/recovery.go:72-78`, before it prints in any form) and
-`machine show` (`cmd/bronzewardctl/reads.go:325-373`). The web client has no command of this shape.
+`machine show` (`cmd/bronzewardctl/reads.go:424-460`). The web client has no command of this shape.
 
 **Without `viewer` on the whole installation.** `GET /recovery` is refused `403 forbidden` to a person
 who holds roles on some clusters only ([persistence and API §10.6](persistence-api.md#106-stored-grants)).

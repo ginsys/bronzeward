@@ -57,8 +57,8 @@ the State column when no state applies. The web page words a machine's state as 
    state (the worst state of its machines), machine count, next step and Kubernetes endpoint. A
    cluster's page shows its machines and its open drafts, then **About this cluster** with its
    endpoint and the Talos version its configuration is written for. Above the machines it says that
-   version again, with how many machines run which version; the counts open the Machines page for
-   that cluster. A person with the `warden` role also sees the cluster's **Talos access** line.
+   version again, with how many machines run which version; the sentence "Machines run …" opens the
+   Machines page for that cluster. A person with the `warden` role also sees the cluster's **Talos access** line.
 4. The page ends with "Health is not checked."
 
 ## Read the columns, and what they do not establish
@@ -88,13 +88,16 @@ says that the machine was read just now.
 
 ## The Talos version a machine runs
 
-Bronzeward keeps the Talos version that each read of a machine answers, and shows the newest one:
+A read of a machine asks for its Talos version. Bronzeward shows the one from the newest read that
+recorded a version, with that read's time: a later read that got none leaves both as they were.
 
 - `machine show`, and the machine's web page, say "Runs Talos v1.14.5, read at <date and time>.",
   or "No read of its Talos version recorded."
 - `machine list`, and the **Machines** web page, have the Talos column.
 - `cluster show`, and the cluster's web page, say for example "Configuration written for Talos v1.14.
-  Machines run v1.15 (1) and v1.14 (4).", and "Not read: 2." where two machines were never read.
+  Machines run v1.15 (1) and v1.14 (4).". Where some machines have a recorded version and two have
+  none, "Not read: 2." follows. Where none has, the second sentence is "No Talos version read from
+  its machines yet."
 
 These commands and pages start no read of a machine. A machine is read when Bronzeward adopts,
 applies or publishes for it, and on its checks for drift, so the time beside a version can be old. A

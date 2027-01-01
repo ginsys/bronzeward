@@ -181,7 +181,21 @@ func (e *env) clusterCmd(args []string) error {
 			}
 			pos = []string{cluster}
 		}
-		raw, items, next, err := l.read(c, "/clusters", url.Values{}, pos)
+		var raw []byte
+		var items []json.RawMessage
+		var next string
+		// cluster show's table says which versions the machines run: a second read, of all of them. It is compared
+		// with the epoch the cluster answer came with, so that answer is kept whole here.
+		table := len(pos) == 1 && e.output != "json" && e.output != "yaml"
+		moves := 0
+		if table {
+			var r *client.Response
+			if r, err = c.Get("/clusters/" + url.PathEscape(pos[0])); err == nil {
+				raw, items, moves = r.Body, []json.RawMessage{r.Body}, r.Moves
+			}
+		} else {
+			raw, items, next, err = l.read(c, "/clusters", url.Values{}, pos)
+		}
 		if err != nil {
 			return err
 		}
@@ -189,21 +203,19 @@ func (e *env) clusterCmd(args []string) error {
 		if err != nil {
 			return err
 		}
-		// cluster show's table says which versions the machines run: a second read, of all of them.
 		running := ""
-		if len(pos) == 1 && e.output != "json" && e.output != "yaml" {
-			moves := c.EpochMoves()
+		if table {
 			machines, err := c.List("/machines?" + url.Values{"cluster": {pos[0]}, "limit": {"500"}}.Encode())
+			if err != nil {
+				return err
+			}
+			ms, err := decode[apitypes.MachineBody](c, machines...)
 			if err != nil {
 				return err
 			}
 			if c.EpochMoves() != moves {
 				return fmt.Errorf("the epoch moved while the cluster was read; nothing is shown. Read it again with: %s",
 					c.Context.Command("cluster show "+client.ShellWord(pos[0])))
-			}
-			ms, err := decode[apitypes.MachineBody](c, machines...)
-			if err != nil {
-				return err
 			}
 			running = talosLine(cs[0].Contract, machines, ms)
 		}
