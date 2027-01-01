@@ -253,7 +253,7 @@ CARD  ADDRESSES         GATEWAYS   DHCPV4  WAITS
 eth0  <address/prefix>  <gateway>  off     -
 
 On a physical card that no text names, Talos does not run DHCPv4 by itself.
-To change one: bronzewardctl --context <context> config card <cluster ID> <card> --machine <machine ID> (--address <address/prefix> | --no-address) --dhcp on|off
+To change one: bronzewardctl --context <context> config card <cluster ID> <card> --machine <machine ID> (--address <address/prefix> | --no-address) [--gateway <address>] --dhcp on|off
 ```
 
 Then give the card as it is to be: each address with its prefix length, each gateway, and DHCPv4.
@@ -288,15 +288,19 @@ Undo it: bronzewardctl --context <context> changes undo <cluster ID> <change> --
 ```
 
 - The command writes the card as a whole. The page takes away an address or a gateway that you leave
-  out; the command stops until you name it with `--remove`. The other settings of the card stay.
+  out; the command stops until you name it with `--remove`. The other settings of the card stay, but
+  a default route loses its source address where that address goes.
 - The line that puts one address in place of another stands only where one new address and one old
-  one lie in the same network.
+  one lie in the same network. A line that keeps values stands only where one card can hold them with
+  what you typed.
 - Give `--address` once for each address, or `--no-address` for a card with no fixed address. A card
   has at most one gateway for IPv4 and one for IPv6.
 - `--dhcp on` or `--dhcp off` is always needed. The answer says where the write turns DHCPv4 on or off.
-- A name that no text knows is written as a new card, and the answer says so. Read it: `eht0` is not
-  `eth0`.
-- Where a change of the card waits already, give its revision with `--base`. The refusal says how.
+- A name that no text and no waiting change knows is written as a new card, and the answer says so.
+  Read it: `eht0` is not `eth0`.
+- Where a change of the card waits already, give its revision with `--base`. Without it, or with
+  another number, the command sends nothing and says how to go on. It exits 2 there, where
+  `config set` is refused by the server with exit 1.
 - Where `config cards` knows that a card cannot be changed here, it says why. The server can also
   refuse the write itself, with "Writing this card would change something else of this machine's
   network". That is so for another address at a card that a fragment gives. Change such a card in the

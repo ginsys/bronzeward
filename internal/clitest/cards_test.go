@@ -2,6 +2,7 @@ package clitest
 
 import (
 	"encoding/json"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -67,26 +68,42 @@ func TestCards(t *testing.T) {
 		"No text of "+e.s.machine+" names eth1: this is a new card.", "Nothing is sent to a machine. Saving comes later.")
 	f.want(author(list...), 0, "eth1", "Set to 192.0.2.20/24")
 
-	// The change that waits is replaced only with its revision, and then it is what the card has.
+	// The change that waits is replaced only with its revision, and it is what the card has, with --base or without.
 	r = write("eth1", "--address", "192.0.2.21/24", "--dhcp", "off")
-	f.want(r, 1, "changed this at", "To replace it:")
-	r = printed(r.err, "To replace it: ")
-	f.want(r, 2, "in the change that waits", "To keep what it has:")
+	f.want(r, 2, "in the change that waits", "To keep what it has:", "Nothing was sent.")
 	f.want(printed(r.err, "To put 192.0.2.21/24 in place of 192.0.2.20/24 and keep the rest: "), 0,
 		"set to 192.0.2.21/24, 2001:db8:1::20/64, gateway 2001:db8:1::1, DHCP off.")
-	// trapped types one address for eth1 and runs the printed retry, which stops.
-	trapped := func(address string) result {
-		t.Helper()
-		r := write("eth1", "--address", address, "--dhcp", "off")
-		f.want(r, 1, "To replace it:")
-		r = printed(r.err, "To replace it: ")
-		f.want(r, 2, "To keep what it has:", "To take them away:")
-		return r
-	}
-	f.want(printed(trapped("192.0.2.22/24").err, "To keep what it has: "), 0,
+	whole := []string{"--address", "192.0.2.21/24", "--address", "2001:db8:1::20/64", "--gateway", "2001:db8:1::1", "--dhcp", "off"}
+	r = write("eth1", whole...)
+	f.want(r, 2, "A change of eth1 waits already", "To replace it:")
+	f.want(printed(r.err, "To replace it: "), 0, "set to 192.0.2.21/24, 2001:db8:1::20/64")
+	f.want(printed(write("eth1", "--address", "192.0.2.22/24", "--dhcp", "off").err, "To keep what it has: "), 0,
 		"set to 192.0.2.22/24, 192.0.2.21/24, 2001:db8:1::20/64, gateway 2001:db8:1::1, DHCP off.")
-	r = printed(trapped("192.0.2.23/24").err, "To take them away: ")
+	r = printed(write("eth1", "--address", "192.0.2.23/24", "--dhcp", "off").err, "To take them away: ")
 	f.want(r, 0, "set to 192.0.2.23/24, DHCP off.")
+
+	// Somebody undoes the change after the command read it: the server refuses the write, which names its revision.
+	r = write("eth1", "--address", "192.0.2.23/24", "--dhcp", "off")
+	retry := r.err
+	row := regexp.MustCompile(`changes undo '[^']*' '(chg_[^']+)' --base (\d+)`).FindStringSubmatch(printed(retry, "To replace it: ").out)
+	if row == nil {
+		t.Fatalf("no line that undoes it after\n%s", retry)
+	}
+	retry = write("eth1", "--address", "192.0.2.23/24", "--dhcp", "off").err
+	undone := false
+	e.in.set(func(_ http.ResponseWriter, q *http.Request) bool {
+		if q.Method == http.MethodPost && strings.HasSuffix(q.URL.Path, "/changes") && !undone {
+			undone = true
+			f.want(author("changes", "undo", "lab-a", row[1], "--base", row[2]), 0, "Undone: Network card eth1")
+		}
+		return false
+	}, nil)
+	f.want(write("eth1", "--address", "192.0.2.23/24", "--dhcp", "off", "--base", row[2]), 1, "nothing waits here now")
+	e.in.set(nil, nil)
+	// The same revision typed again: the command reads that nothing waits, and sends nothing.
+	f.want(printed(retry, "To replace it: "), 2, "No change of eth1 waits", "To write it:")
+	r = printed(write("eth1", "--address", "192.0.2.23/24", "--dhcp", "off", "--base", row[2]).err, "To write it: ")
+	f.want(r, 0, "set to 192.0.2.23/24, DHCP off", "this is a new card")
 	undo := regexp.MustCompile(`changes undo '([^']*)' '(chg_[^']+)' --base (\d+)`).FindStringSubmatch(r.out)
 	if undo == nil {
 		t.Fatalf("no line that undoes it in\n%s", r.out)
