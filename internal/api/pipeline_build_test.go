@@ -198,7 +198,8 @@ func (b *buildEnv) store(revision, references string, src sanitizedSource, args 
 }
 
 // serviceAccountKey is one RSA 4096 key for the test process. Talos makes a new one for each secrets
-// bundle, which was 45% of the processor time of the package's tests (ginsys/bronzeward#1843).
+// bundle of a contract after v1.6, which was 45% of the processor time of the package's tests
+// (ginsys/bronzeward#1843).
 var serviceAccountKey = sync.OnceValues(func() (*x509.RSAKey, error) { return x509.NewRSAKey() })
 
 // testSecrets is the secrets bundle of a generated test configuration, for generate.WithSecretsBundle:
