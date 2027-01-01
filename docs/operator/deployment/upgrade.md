@@ -172,10 +172,10 @@ bronzeward migrate -config bronzeward.yaml
 bronzeward check-library -config bronzeward.yaml
 ```
 
-It compiles what each cluster's next publication would, as the cluster stands and after each open draft, and
-what an adopted machine was imported with, if nothing was applied to it since. It changes no configuration.
-The servers of the previous release may keep running. The last line counts, and the command fails unless
-both later numbers are 0:
+It compiles what each cluster's next publication would, as the cluster stands and after each open draft,
+what an adopted machine was imported with, if nothing was applied to it since, and what each cluster's newest
+release composes. It changes no configuration. The servers of the previous release may keep running. The last
+line counts, and the command fails unless the second and third numbers are 0:
 
 - `refused:` names the cluster, the draft if it is one, the machine and the reason. Repair it with the
   previous release's servers, started again if you stopped them: publish and apply a corrected
@@ -193,6 +193,23 @@ both later numbers are 0:
   carry it over. `also as imported` means that the next publication is refused for the same reason.
 - `not checked:` names what it could not judge and why: a secret that cannot be read, or a cluster or draft
   that cannot be composed. Clear the cause, and check again.
+- `refused:` or `not checked:` with `as its newest release composes it` is about the texts of that release,
+  where the next publication has no such line. Publish the cluster once with the previous release's servers,
+  and check again.
+
+A `note:` line fails nothing. It says what the update to saved versions changes, and the last number counts
+these lines:
+
+- **An open draft**, with its title. After the update it can only be read and discarded. Publish it or discard
+  it before you replace the servers. A draft that somebody opens after the check is not named.
+- **Another configuration**: a version saved with no change gives the machine another configuration than its
+  newest release. The machine was renamed or got a new first key since that release, or the new Talos library
+  writes the same texts another way. Read the machine's first plan after the update before you approve it.
+- **An imported text that cannot be read as settings**, or is over a size or nesting bound. After the update a
+  change that reaches this machine is refused. Change the node outside Bronzeward and import it again.
+
+A save starts from the newest release. So a fragment or profile that you saved and did not publish is not
+taken with it: publish it before the update, or attach the newer version after it.
 
 The servers of either release can also discard a draft that is refused or not checked; after an update that skipped
 a release, only the new ones start.
