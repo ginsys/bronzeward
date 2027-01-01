@@ -113,8 +113,12 @@ function Without({ cluster, label, machines }: { cluster: string; label: string;
   );
 }
 
-const cell = (machines: Load<Listed<Machine>> | Dropped, n: number): ReactNode =>
-  machines.kind === "ok" ? runsOn(machines.data.items, n) : machines.kind === "loading" || machines.kind === "discarded" ? "reading" : "not counted";
+// A machine read with no numbers, from an older server during an upgrade, would count as running nothing.
+const cell = (machines: Load<Listed<Machine>> | Dropped, n: number): ReactNode => {
+  if (machines.kind === "loading" || machines.kind === "discarded") return "reading";
+  if (machines.kind !== "ok" || machines.data.items.some((m) => m.runsVersion === undefined || m.shouldRunVersion === undefined)) return "not counted";
+  return runsOn(machines.data.items, n);
+};
 
 function VersionList({ cluster }: { cluster: string }) {
   const [list, more, busy] = useList<Version>(`/clusters/${encodeURIComponent(cluster)}/versions`, "", false);

@@ -128,7 +128,7 @@ bronzewardctl release provenance <release> <machine>
    Press a version to read which fragments it holds for all machines, for the control plane, for
    workers and on one machine alone. The page shows no machine's own settings; where you may read
    them, it links to the imported configuration. A machine's own page has the rows **Should run**
-   and **Runs**. The pages need a server of API revision 69.
+   and **Runs**. The pages need a server of API revision 72.
 
 ## What can go wrong
 

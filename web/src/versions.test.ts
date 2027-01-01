@@ -113,6 +113,14 @@ describe("the list of a cluster's versions", () => {
     expect(text()).toContain("FAILED 404");
   });
 
+  test("says 'not counted', never 0, where a machine's read gives no numbers", async () => {
+    // An older server answers a machine without the two members, as during an upgrade.
+    const without = { shouldRunVersion: undefined, runsVersion: undefined, runsAsImported: undefined };
+    served[MACHINES] = { items: [machine("m", "cp1", 2, 2), machine("n", "w1", 2, 2, without)] };
+    await open(LIST);
+    expect(ran()).toEqual([["Version 2", "not counted"], ["Version 1", "not counted"]]);
+  });
+
   test.each([
     ["every machine that should runs it", [machine("m", "cp1", 2, 2)], "Runs on 1 machine"],
     ["some that should do not run it yet", [machine("m", "cp1", 2, 2), machine("n", "w1", 2, 1), machine("o", "w2", 2, null)], "Runs on 1 of 3 that should"],
