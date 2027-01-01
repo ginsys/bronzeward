@@ -212,7 +212,7 @@ var cmdTable = []cmdEntry{
 	{path: "config cards", line: "the network cards of one machine, and what waits for them", roles: "any",
 		synopsis: "config cards <cluster> --machine <machine>",
 		notes: "One line for each card that a text of the machine or a waiting change names: addresses, gateways, DHCPv4 and what waits. The values\n" +
-			"are those of the published texts; a waiting change stands beside them. Below the table stands why a card cannot be changed here.\n" +
+			"are those of the published texts; a waiting change stands beside them. Below the table stands why a card cannot be changed here, and where another address cannot be added.\n" +
 			"A machine's cards are shown only to a person who may read its imported configuration, for which the role author is needed and not\n" +
 			"always enough. -o json and -o yaml print the server's answer for the machine and its waiting changes. It needs API revision 67 or later."},
 	{path: "config card", line: "set the addresses, gateways and DHCPv4 of one network card, as a change that waits", roles: "author",
@@ -224,7 +224,9 @@ var cmdTable = []cmdEntry{
 			"--remove, it sends nothing and prints the command that takes it away, and the command that keeps it where one card can hold both. A\n" +
 			"card that no text and no waiting change names is written as a new card, and the answer says so. Where a change waits for this card\n" +
 			"already, --base names that change's revision. Without it, or with another, the command sends nothing and exits 2, where config set is\n" +
-			"refused by the server with exit 1. It needs API revision 67 or later."},
+			"refused by the server with exit 1. It needs API revision 67 or later.\n" +
+			"From revision 70 the server refuses the write where a publication gave the card something else since it was read, and the command\n" +
+			"says what the card has now. A repeat without --base reads the card again before it sends."},
 	{path: "config show", line: "each setting of a machine or a place, what gives it and what that beats", roles: "any",
 		synopsis: "config show <cluster> [--place all|controlplane|worker | --machine <machine>]",
 		notes: "<cluster> is an identifier or the name of one cluster. --place reads what the fragments give all machines, the default, or the\n" +

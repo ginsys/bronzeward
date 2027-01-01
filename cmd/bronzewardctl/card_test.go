@@ -303,7 +303,7 @@ func TestConfigCardKeepsNoAddress(t *testing.T) {
 	}
 }
 
-// TestConfigCardAfterAnother: a change that waits is replaced only with its revision, and a repeat reads no card.
+// TestConfigCardAfterAnother: a change that waits is replaced only with its revision, and a repeat judges the card again.
 func TestConfigCardAfterAnother(t *testing.T) {
 	row := cardRow("eth0", "3", waitSets)
 	const cmd = "bronzewardctl --context lab config card alpha 'eth0' --machine 'w-1' "
@@ -338,14 +338,37 @@ func TestConfigCardAfterAnother(t *testing.T) {
 			}
 		})
 	}
-	t.Run("a repeat", func(t *testing.T) {
-		seen := changesServer(t, 67, cardAnswers(someCards), cardRow("eth0", "7", cardWritten))
-		code, out, errOut := runDrift(t, "config", "card", clusterA, "eth0", "--machine", "mch_w", "--address", "192.0.2.11/24", "--dhcp", "off",
-			"--idempotency-key", "BWSYNTHkey0000000000AA", "--expect-epoch", recoveryEpochHeader, "--expect-principal", "svc_BWSYNTH")
-		if code != 0 || slices.Contains(seen(), "GET "+cardsPath) || strings.Contains(out, "new card") {
-			t.Errorf("exit %d, %q, %q, asked %v", code, out, errOut, seen())
-		}
-	})
+	// A repeat without --base reads the cards again and judges by the texts alone: the change that waits for the card is
+	// probably its first send's. With --base it is the request as it was.
+	repeat := []string{"--idempotency-key", "BWSYNTHkey0000000000AA", "--expect-epoch", recoveryEpochHeader, "--expect-principal", "svc_BWSYNTH"}
+	whole := "--address 192.0.2.10/24 --address 2001:db8::10/64 --gateway 192.0.2.1 --dhcp on"
+	for _, x := range []struct {
+		name, args string
+		revision   int
+		code       int
+		read, saw  bool
+	}{
+		{"a repeat", whole, 70, 0, true, true},
+		{"a repeat on a server that takes no was", whole, 67, 0, true, false},
+		{"a repeat that would leave a value out", "--address 192.0.2.10/24 --dhcp off", 70, 2, true, false},
+		{"a repeat with --base", "--address 192.0.2.10/24 --dhcp off --base 7", 70, 0, false, false},
+	} {
+		t.Run(x.name, func(t *testing.T) {
+			seen := changesServer(t, x.revision, cardAnswers(someCards), cardRow("eth0", "7", cardWritten))
+			code, out, errOut := runDrift(t, append(append([]string{"config", "card", clusterA, "eth0", "--machine", "mch_w"}, strings.Fields(x.args)...), repeat...)...)
+			sent := strings.Join(posted(), "")
+			if code != x.code || slices.Contains(seen(), "GET "+cardsPath) != x.read || strings.Contains(out, "new card") ||
+				strings.Contains(sent, `"was":{`) != x.saw || (sent == "") != (x.code != 0) {
+				t.Errorf("exit %d, %q, %q, posted %q, asked %v", code, out, errOut, sent, seen())
+			}
+			if x.code != 0 {
+				wantIn(t, errOut, "Nothing was sent.", "Whether the first send arrived is not known.")
+				if strings.Contains(commandsBare(errOut), "--idempotency-key") {
+					t.Errorf("a command that repeats:\n%s", errOut)
+				}
+			}
+		})
+	}
 	t.Run("an unknown outcome prints the command with the cards' own words", func(t *testing.T) {
 		a := cardAnswers(someCards)
 		a["POST "+changesPath] = changeRefusal("500", "internal", "")
