@@ -300,6 +300,36 @@ func TestConfigCardKeepsWhereNoAddressIsAdded(t *testing.T) {
 	}
 }
 
+// TestConfigCardPrintsNoLineWithOneAddressMore: where the list says that the card takes no other address, no printed
+// line writes more addresses than the texts give it; what the list says stands in its place.
+func TestConfigCardPrintsNoLineWithOneAddressMore(t *testing.T) {
+	noted := strings.Replace(someCards, `"dhcp":false},`, `"dhcp":false,"addressNote":"Another address cannot be added here."},`, 1)
+	const three = "--address 192.0.2.10/24 --address 2001:db8::10/64 --address 192.0.2.11/24 "
+	for _, x := range []struct {
+		name, args string
+		rows       []string
+	}{
+		{"to take them away", three + "--dhcp off", nil},
+		{"to write it", three + "--gateway 192.0.2.1 --dhcp off --base 3", nil},
+		{"to replace it", "--address 192.0.2.20/24 --address 2001:db8::10/64 --address 192.0.2.11/24 --dhcp on", []string{cardRow("eth0", "3", waitSets)}},
+	} {
+		t.Run(x.name, func(t *testing.T) {
+			changesServer(t, 70, cardAnswers(noted, x.rows...), "")
+			code, _, errOut := runDrift(t, cardArgs("eth0", x.args)...)
+			if code != 2 || len(posted()) != 0 {
+				t.Fatalf("exit %d, posted %q, %q", code, posted(), errOut)
+			}
+			shown := commandsBare(errOut)
+			wantIn(t, shown, "eth0: Another address cannot be added here.", "Nothing was sent.")
+			for _, label := range []string{"To take them away: ", "To write it: ", "To replace it: ", "To keep what it has: "} {
+				if strings.Contains(shown, label) {
+					t.Errorf("a line that the server refuses:\n%s", errOut)
+				}
+			}
+		})
+	}
+}
+
 // TestConfigCardServerGoneBack: a write that holds was is not sent to a server that serves an earlier revision by the
 // time of the send, which refuses the member.
 func TestConfigCardServerGoneBack(t *testing.T) {

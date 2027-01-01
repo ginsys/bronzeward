@@ -311,8 +311,24 @@ func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCa
 		undone = sf("No change of %s waits, so there is none at revision %s to replace.", t.name, base.v)
 	}
 	var addresses, gateways []string
-	noMore := false // the server refuses the card one address more
 	of := ""
+	// Where the list says that the card takes no other address, no line is printed that writes more of them than the
+	// texts give it; what the list says is printed in its place.
+	most, note := 0, ""
+	if i := slices.IndexFunc(listed(r.body.Cards), func(x apitypes.ConfigurationCard) bool { return x.Name == t.name }); i >= 0 {
+		if x := listed(r.body.Cards)[i]; x.AddressNote != nil && x.Addresses != nil {
+			most, note = len(*x.Addresses), *x.AddressNote
+		}
+	}
+	takes := func(n int) bool { return note == "" || n <= most }
+	// offer is the line that writes what is typed, with edit made to the command.
+	offer := func(label string, edit func(*command)) string {
+		if !takes(len(t.addresses)) {
+			return sf("%s: %s", t.name, note)
+		}
+		return label + line(edit)
+	}
+	asIs := func(*command) {}
 	switch {
 	case row != nil:
 		if row.Addresses == nil || row.Gateways == nil || row.Dhcp == nil {
@@ -338,7 +354,6 @@ func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCa
 			return was, nothing(sf("The values of %s are not shown, so this command cannot tell what it would take away.", t.name))
 		}
 		addresses, gateways, was.dhcp = *x.Addresses, *x.Gateways, x.Dhcp
-		noMore = x.AddressNote != nil
 	}
 	if row == nil {
 		seen := append([]string{}, gateways...) // an empty list is sent as one
@@ -350,7 +365,7 @@ func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCa
 	goneAddresses, goneGateways := without(addresses, t.addresses, t.remove), without(gateways, t.gateways, t.remove)
 	if len(goneAddresses)+len(goneGateways) == 0 {
 		if undone != "" {
-			return was, nothing(undone, "To write it: "+line(func(*command) {}))
+			return was, nothing(undone, offer("To write it: ", asIs))
 		}
 		if !unnamed {
 			return was, nil
@@ -361,7 +376,7 @@ func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCa
 		}
 		return was, nothing(first,
 			sf("%s changed this at %s: ", e.who(row.Author), row.At.Format(time.RFC3339))+client.Printable(changeWords(*row, true))+".",
-			"To replace it: "+line(func(*command) {}))
+			offer("To replace it: ", asIs))
 	}
 	gateway := func(g string) string { return "gateway " + g }
 	words := func(a, g []string, none string) string {
@@ -375,7 +390,7 @@ func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCa
 	both := slices.Concat(t.gateways, goneGateways)
 	keeping := func(label string, stays []string, removed ...string) {
 		all := slices.Concat(t.addresses, stays)
-		if sharedAddress(t.addresses, stays) || !gatewaysFit(all, both, t.dhcp) || noMore && len(all) > len(addresses) {
+		if sharedAddress(t.addresses, stays) || !gatewaysFit(all, both, t.dhcp) || !takes(len(all)) {
 			return
 		}
 		more = append(more, label+line(func(cmd *command) {
@@ -394,7 +409,7 @@ func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCa
 	}
 	keeping("To keep what it has: ", goneAddresses)
 	remove := slices.Concat(t.remove, goneAddresses, goneGateways)
-	more = append(more, "To take them away: "+line(func(cmd *command) { cmd.set("remove", remove...) }))
+	more = append(more, offer("To take them away: ", func(cmd *command) { cmd.set("remove", remove...) }))
 	more = append([]string{sf("%s has %s%s that this command does not name, so the write would take it away.",
 		t.name, words(goneAddresses, goneGateways, ""), of)}, more...)
 	if undone != "" {
