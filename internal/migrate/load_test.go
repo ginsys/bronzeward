@@ -17,8 +17,9 @@ func TestEmbeddedLoads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ms) != 4 || ms[0].Version != 1 || ms[0].Name != "schema" || ms[1].Version != 2 || ms[1].Name != "restore_keeps_rights" ||
-		ms[2].Version != 3 || ms[2].Name != "waiting_change" || ms[3].Version != 4 || ms[3].Name != "saved_cluster" {
+	if len(ms) != 5 || ms[0].Version != 1 || ms[0].Name != "schema" || ms[1].Version != 2 || ms[1].Name != "restore_keeps_rights" ||
+		ms[2].Version != 3 || ms[2].Name != "waiting_change" || ms[3].Version != 4 || ms[3].Name != "saved_cluster" ||
+		ms[4].Version != 5 || ms[4].Name != "no_change" {
 		t.Fatalf("got %+v", ms)
 	}
 }

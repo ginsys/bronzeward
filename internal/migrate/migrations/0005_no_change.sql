@@ -1,0 +1,2 @@
+-- This release changes no table, so this migration holds no statement.
+-- Every release adds a migration, so that it can run beside the release before it (persistence-api.md §11 rule 7).
