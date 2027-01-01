@@ -3,7 +3,7 @@
 // of fragments (attach.tsx).
 
 import type { components } from "./api/v1";
-import { elsewhereWords, Finder, type Opened, ownerWords, placeWords, Press, useItems } from "./attach.tsx";
+import { elsewhereWords, Finder, type Opened, ownerWords, placeWords, Press, reaches, useItems } from "./attach.tsx";
 import { type Editing, useChanging } from "./change-form.tsx";
 import { type Answer, type MachineAnswer } from "./configuration-rows.ts";
 import { machineName, shown } from "./configuration.tsx";
@@ -114,22 +114,36 @@ function ProfilePress({ editing, opened: p, have, all, page, roles, names, close
     const unread = have.some((a) => a.readable === false) || fragments.kind !== "ok";
     return going.some((g) => unread || direct.some((s) => s.name === g.fragment)
       || all.some((s) => s.id !== p.head && onPage(s.machines) && s.fragments.some((f) => f.fragment === g.fragment))
+      // What an attach that waits brings is not read here.
+      || editing.changes.some((c) => c.act === "attach" && c.profile !== p.head && page.some((m) => reaches(c, m, roles)))
       || (!("machine" in target) && fragments.data.items.some((f) => f.name === g.fragment && (f.layer === "workload" || f.layer === "override"))));
   };
 
   const name = shown(p.name);
   const these = "machine" in target ? "it" : "these machines";
+  // The server takes a profile of the cluster's own only while each of the cluster's own fragments in it is what that
+  // fragment holds now.
+  const old = p.act === "attach" && p.owner !== ownerWords(null) && fragments.kind === "ok"
+    ? pins?.find((q) => q.cluster !== null && fragments.data.items.some((f) => f.name === q.fragment && f.cluster === q.cluster && f.revision !== q.revision))
+    : undefined;
+  const why = failed ? "What this version brings could not be read."
+    : old !== undefined ? `Not possible now: ${name} brings an older version of ${shown(old.fragment)} than this cluster has. In the Library, save ${name} with the newer version of ${shown(old.fragment)} first.` : undefined;
   let lead: string | undefined;
   let after = "";
-  if (pins !== undefined && fragments.kind !== "loading") {
+  if (pins !== undefined && fragments.kind !== "loading" && old === undefined) {
     if (p.act === "detach") {
       lead = `Profile ${name} (${p.owner}) goes from ${placeWords(target)}, ${withFragments(pins)}.`;
       if (stays(pins)) after = " A fragment that something else brings stays.";
     } else {
       const other = was !== undefined && was.revision !== p.revision;
-      const against = other && ownerWords(was.cluster) === p.owner ? changed(was.fragments, pins) : "";
+      const against = other ? changed(was.fragments, pins) : "";
+      // The other owner counts its versions apart, so whose it is is said.
+      const before = !other ? "" : `${ownerWords(was.cluster) === p.owner ? "" : was.cluster === null ? "the library's " : "this cluster's "}version ${was.number}`;
       const comes = `Profile ${name} version ${p.number} (${p.owner}) comes to ${placeWords(target)}`;
-      lead = against === "" ? `${comes}, ${withFragments(pins)}.` : `${comes}. Against version ${was!.number}: ${against}.`;
+      // The changes alone say what comes only where every machine of the page has the old version.
+      const held = other && page.every((m) => was.machines.includes(m));
+      lead = against !== "" && held ? `${comes}.` : `${comes}, ${withFragments(pins)}.`;
+      if (against !== "") lead += ` Against ${before}: ${against}.`;
       if (other) {
         const kept = stays(was.fragments.filter((w) => !pins.some((q) => q.revision === w.revision)));
         lead += ` Every other version of ${name} goes from ${these}, wherever it stands now${kept ? "; a fragment that something else brings stays" : ""}.`;
@@ -139,10 +153,5 @@ function ProfilePress({ editing, opened: p, have, all, page, roles, names, close
   const of = all.filter((s) => s.name === p.name && (p.act === "attach" || s.id === p.head))
     .map((s) => ({ owner: ownerWords(s.cluster), number: s.number, machines: s.machines }));
 
-  return (
-    <>
-      {failed && <Status role="alert">What this version brings could not be read.</Status>}
-      <Press editing={editing} opened={p} lead={lead} elsewhere={elsewhereWords(p, of, page, roles)} after={after} names={names} close={close} />
-    </>
-  );
+  return <Press editing={editing} opened={p} lead={lead} why={why} elsewhere={elsewhereWords(p, of, page, roles)} after={after} names={names} close={close} />;
 }
