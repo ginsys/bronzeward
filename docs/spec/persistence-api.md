@@ -3602,7 +3602,7 @@ configuration or the audit policy.
 
 | Change | What the machine `would` get |
 | --- | --- |
-| a newer version of an attached item, or another item of its name, at the place where the old one stands | it takes the old one's position in today's order, and the order goes on deciding. The fragments that both versions of a profile pin stand in the newer one's order. The other texts that stay follow the order in which the machine would compose them with the changes |
+| a newer version of an attached item, or another item of its name, at the place where the old one stands | it takes the old one's position in today's order, and the order goes on deciding. The position is the one that the machine's selections give after all waiting changes: where a detach takes away the profile that gave the old version its position, the new version stands where the remaining selection puts it. The fragments that both versions of a profile pin stand in the newer one's order. The other texts that stay follow the order in which the machine would compose them with the changes |
 | the same at another place | the old one goes, as by a detach, and the item is newly attached |
 | a detach | what the remaining texts say, in today's order |
 | a typed value, a leave-out or a newly attached item | the place rules decide. Where it wins, it is taken. Where it does not, today's value stays. So a newly attached item does not win over the text that the machine was imported with |
