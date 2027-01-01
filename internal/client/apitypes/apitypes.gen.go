@@ -3501,14 +3501,7 @@ type ConfigurationProfile struct {
 	Cluster *string `json:"cluster"`
 
 	// Fragments What the revision pins, in its order.
-	Fragments []struct {
-		Cluster *string `json:"cluster"`
-
-		// Fragment The fragment's name.
-		Fragment string `json:"fragment"`
-		Number   int    `json:"number"`
-		Revision string `json:"revision"`
-	} `json:"fragments"`
+	Fragments []ConfigurationProfileFragment `json:"fragments"`
 
 	// Id The profile
 	Id string `json:"id"`
@@ -3518,6 +3511,17 @@ type ConfigurationProfile struct {
 	Name     string   `json:"name"`
 	Number   int      `json:"number"`
 	Revision string   `json:"revision"`
+}
+
+// ConfigurationProfileFragment One fragment revision that a profile pins.
+type ConfigurationProfileFragment struct {
+	// Cluster The cluster whose fragment it is; null for one of the library.
+	Cluster *string `json:"cluster"`
+
+	// Fragment The fragment's name.
+	Fragment string `json:"fragment"`
+	Number   int    `json:"number"`
+	Revision string `json:"revision"`
 }
 
 // ConfigurationRelease defines model for ConfigurationRelease.
