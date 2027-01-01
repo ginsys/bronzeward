@@ -60,6 +60,7 @@ nav:
     - Architecture and design:
       - Architecture (code): architecture.md
       - How Bronzeward will work: design/way-of-working.md
+      - A cluster on a newer Talos: design/talos-version-move.md
       - Main design: design/Talos_Configuration_and_Machine_Management_Design.md
       - Console layout: design/console-layout.md
       - Console pages: design/console-pages.md
