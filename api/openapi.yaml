@@ -4281,7 +4281,7 @@ components:
         fragment: {type: string}
         revision: {type: string}
         revisionNumber: {type: integer, minimum: 1}
-        profile: {type: [string, 'null'], description: 'The profile that brings it, null where a name selects it.'}
+        profile: {type: [string, 'null'], description: 'The profile that brings it, also where a name selects it too, and the first of two profiles that bring it; null where only a name selects it.'}
         machines:
           type: array
           description: 'The machines of the version that get this revision from this place.'
@@ -4294,7 +4294,7 @@ components:
         fragment: {type: string}
         revision: {type: string}
         revisionNumber: {type: integer, minimum: 1}
-        profile: {type: [string, 'null'], description: 'The profile that brings it, null where a name selects it.'}
+        profile: {type: [string, 'null'], description: 'The profile that brings it, also where a name selects it too, and the first of two profiles that bring it; null where only a name selects it.'}
       additionalProperties: false
     VersionMachine:
       type: object

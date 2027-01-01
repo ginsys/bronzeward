@@ -5679,7 +5679,7 @@ type VersionDetailBody struct {
 type VersionItem struct {
 	Fragment string `json:"fragment"`
 
-	// Profile The profile that brings it, null where a name selects it.
+	// Profile The profile that brings it, also where a name selects it too, and the first of two profiles that bring it; null where only a name selects it.
 	Profile        *string `json:"profile"`
 	Revision       string  `json:"revision"`
 	RevisionNumber int     `json:"revisionNumber"`
@@ -5728,7 +5728,7 @@ type VersionPlaceItem struct {
 	// Machines The machines of the version that get this revision from this place.
 	Machines []string `json:"machines"`
 
-	// Profile The profile that brings it, null where a name selects it.
+	// Profile The profile that brings it, also where a name selects it too, and the first of two profiles that bring it; null where only a name selects it.
 	Profile        *string `json:"profile"`
 	Revision       string  `json:"revision"`
 	RevisionNumber int     `json:"revisionNumber"`
