@@ -121,6 +121,23 @@ func TestConfigurationProfiles(t *testing.T) {
 	if unbased.Reason == nil || *unbased.Reason != noBase || len(unbased.Settings) != 0 || len(unbased.Refused) != 0 {
 		t.Errorf("a machine without an import base: %+v", unbased)
 	}
+	// The comparison of that machine answers as it did.
+	comparison := func(token string) comparisonBody {
+		t.Helper()
+		rec := e.do(e.api, call{method: "GET", path: prefix + "/clusters/" + e.cluster + "/changes/comparison?machine=" + fresh, token: token})
+		var b comparisonBody
+		if err := json.Unmarshal(rec.Body.Bytes(), &b); err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("%d %v %s", rec.Code, err, rec.Body)
+		}
+		return b
+	}
+	if b := comparison(e.human("h-author")); b.Compared == nil || *b.Compared || b.Reason != noBase || len(b.Settings) != 0 {
+		t.Errorf("the author's comparison: %+v", b)
+	}
+	// A viewer's answer says neither whether it compared nor why not.
+	if b := comparison(e.human("h-viewer")); b.Compared != nil || b.Reason != "" || len(b.Settings) != 0 {
+		t.Errorf("the viewer's comparison: %+v", b)
+	}
 
 	// A newer version that waits to be attached leaves the stored list as it is.
 	newer := e.sharedProfileRevision("web", web.newer)
@@ -137,18 +154,6 @@ func TestConfigurationProfiles(t *testing.T) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 	check("with a newer version that waits", e.profiles(e.at("controlplane").Profiles), lines(baseCP, rest, twin, webLine))
-
-	// The comparison of a machine without an import base answers as it did.
-	for _, token := range []string{e.human("h-author"), e.human("h-viewer")} {
-		rec = e.do(e.api, call{method: "GET", path: prefix + "/clusters/" + e.cluster + "/changes/comparison?machine=" + fresh, token: token})
-		var compared comparisonBody
-		if err := json.Unmarshal(rec.Body.Bytes(), &compared); err != nil || rec.Code != http.StatusOK {
-			t.Fatalf("%d %v %s", rec.Code, err, rec.Body)
-		}
-		if compared.Compared == nil || *compared.Compared || compared.Reason != noBase || len(compared.Settings) != 0 {
-			t.Errorf("comparison: %s", rec.Body)
-		}
-	}
 }
 
 // TestConfigurationProfilesStatements: the list costs as many statements with twenty machines as with one,
