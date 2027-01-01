@@ -3790,7 +3790,7 @@ number.
 | the places of a version | for `all`, `controlplane`, `worker` and each machine: the own text, sanitized, with its reference rows; the attached revisions in order, each with the name it was shown under at the save and the profile that brings it; and [who wrote](#who-wrote-a-version) what stands there |
 | the machines of a version | the order of the machine's texts; its result, which is either "the texts of release X" or one sanitized text with its references, where release X holds texts of its own for the machine and is not this one; whether it was saved without a comparison. Its role and the import base revision that its own text comes from are those its release records |
 | the shown name of a library item | empty until the item is renamed |
-| references | `waiting_change_reference` and `own_text_reference`, each with its generation. The orphan report (§6.4) counts them |
+| references | `waiting_change_reference` and `own_text_reference`, each with its generation, which the typed CA-key reference has not. The orphan report (§6.4) counts them |
 | `release_own_text` | the own texts that a release was compiled from. Its read accepts them as a source or an override |
 
 The result of a machine is stored because the places alone do not always give it:
@@ -3966,7 +3966,9 @@ as for a save.
 | The comparison and going back are refused while a change or an import waits | `changes-wait` |
 | `would` is what the new version then holds | compare, go back, read |
 | A new version with the places and results of the chosen one. Nothing is sent | the chosen version does not change |
-| A machine imported since keeps its places and result of the newest version | one added machine |
+| A machine imported since keeps its own place and its result of the newest version, so its configuration has the same bytes. The places `all`, `controlplane` and `worker` are the chosen version's | one added machine |
+| The comparison and the answer of going back name such a machine and say that it keeps what it has now | both |
+| Its shared places then no longer give its result, so the next comparison shows what the older shared settings would change on it, and the person decides there | go back, then compare |
 | Where the chosen version and the newest one both hold a secret at the same place and setting, or in the same machine's result at the same setting, the newest stays | a password replaced since stays new |
 | A setting that is no secret in the chosen one, or is not there, is as the chosen one says | a secret turned into text, and removed |
 | A release made before this step can be chosen | back to such a release |
@@ -4040,20 +4042,28 @@ answer. Test: each route with the previous release's client.
   version's places: the content-equal verdict, the rules and "where an item is
   used".
 - The schema gains tables, and columns that may be null or have a constant
-  default, the shown name among them. Two constraints are loosened, which every
-  row of the release before meets (§11 rule 8): a dependency's reproduction
-  source may name an own text, and the rule that a release's sources hold one
-  revision of a fragment name does not count a row that a version copied from
-  another release, because going back can need two. The release before this step
-  already reads the mark of a saved cluster, the new references and the own
-  texts of a release, so it can run beside this one and be started again.
+  default, the shown name among them. Rules are loosened, which every row of the
+  release before meets (§11 rule 8):
+  - a dependency's reproduction source may name an own text;
+  - in a version, an effective dependency may also be declared by an own text of
+    that release, or by a fragment revision that a place of the version or the
+    release that holds the machine's result has;
+  - an own text's reference may be the typed one to the Talos CA key;
+  - the rule that a release's sources hold one revision of a fragment name does
+    not count a row that a version copied from another release, because going
+    back can need two.
+
+  The release before this step already reads the mark of a saved cluster, the
+  new references and the own texts of a release, so it can run beside this one
+  and be started again.
 - The release before this step knows no versions. Beside a saved release, for
   the time of an update:
 
 | What it does | Effect |
 | --- | --- |
 | A person approves a plan of a saved release | the mark can hold `created-plan`, `published`, `owned-automation` and `authored-reused`, never `authored-change`, and nothing for a typed value |
-| The equivalence check, the configuration read and the proposals read a saved release | they compose it from its import base alone, and the check finds no key record at an own text |
+| The equivalence check and the proposals read a saved release | they compose it from its import base alone, and the check finds no key record at an own text |
+| A person reads the configuration of a saved machine | it shows the import base in use with nothing attached: until the version is applied the one applied before, and `no-import-base` where no release of the machine was applied |
 | A person accepts such a proposal | it writes a draft that cannot be published (§11.1), which the person discards. No standing rule approves a plan of the cluster |
 - Routes and members take the next free API revision (§9.1) when built, with
   their rows in the tables of §9.2, §10.3.4 and §10.6.
