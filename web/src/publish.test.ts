@@ -40,6 +40,12 @@ describe("the publication page (ginsys/bronzeward#342, journeys §5.5)", () => {
     });
   });
 
+  test("a publication refused without a server message says the server's sentence first, which says what to do (ginsys/bronzeward#1212)", () => {
+    const detail = "Publication refused: w1 runs Talos v1.15 and leaves the proxy image unnamed; name the Kubernetes version first.";
+    const error = { type: "urn:bronzeward:problem:validation-failed", status: 422, rule: "publication-version", detail };
+    expect((publishEnd(op("failed", null, error)) as { text: string }).text).toContain(`The publication failed: validation-failed. The server says: ${detail} The rule: publication-version. ${SENT_NOTHING}`);
+  });
+
   // §8.2, Failed operations: the publication page words a failure by the table row's next step too, except where the
   // step points at the server's explanation that the text already shows. recovery-mode-entered is a publication's own code.
   test("a publication ended by recovery-mode entry names its next step, and a code that explains itself adds none", () => {
