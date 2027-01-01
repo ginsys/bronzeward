@@ -29,14 +29,14 @@ bronzeward-openbao-0          1/1     Running   0          73s   10.244.0.16   b
 # each change of version: programs/change.sh LABEL VERSION, copied whole. The image is read before the patch,
 # then the watch for the rollout's end sleeps 2 s between looks, and each look takes its own time on top: a time
 # in versions-{update,back,forward}.txt is that of the first look that found the rollout complete.
+# programs/load.py imports programs/api.py, the lab's own client, copied whole; change.sh runs both from E. api.py
+# reads, beside itself, pki/ca.crt, idp/oidc (the test identity provider of fixtures/oidc, built) and
+# idp/oidc.key. The set-up made those and is not here.
 # from env.sh, which the program sources and which is not here because it holds this host's paths; E is the
 # lab's scratch directory:
 set -euo pipefail
 k() { kubectl --kubeconfig "$E/kubeconfig" "$@"; }
 say() { echo "== $(date +%H:%M:%S) $*"; }
-# programs/load.py imports programs/api.py, the lab's own client, copied whole; change.sh runs both from E. api.py
-# reads, beside itself, pki/ca.crt, idp/oidc (the test identity provider of
-# fixtures/oidc, built) and idp/oidc.key. The set-up made those and is not here.
 # component versions, as pinned in the files the set-up read (the repository's, and the release's manifests):
 TALOS_IMAGE=ghcr.io/siderolabs/talos:v1.14.7@sha256:cf23135c4dc42f4031f6e68af92e312f2a1540c4071005d47ed82dbd58201cc3
 KUBERNETES_VERSION=1.36.2
