@@ -327,11 +327,14 @@ in_openbao() { # <namespace> <command>...; standard input goes to the command
 json() { python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$@"; }
 # Sets root. Keys and tokens go on standard input only: a command line is in the audit log.
 init_and_unseal() { # <namespace>
-	local out=$secrets/init-$1.json unseal
+	local out=$secrets/init-$1.json unseal hex
 	(umask 077 && in_openbao "$1" bao operator init -key-shares=1 -key-threshold=1 -format=json </dev/null >"$out")
 	unseal=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["unseal_keys_b64"][0])' "$out")
+	hex=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["unseal_keys_hex"][0])' "$out")
 	root=$(json "$out" root_token)
-	printf '%s\n' "$unseal" "$root" "$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["unseal_keys_hex"][0])' "$out")" >>"$secrets/values"
+	# an empty value would make the scan report clean without having looked for it
+	[ -n "$unseal" ] && [ -n "$hex" ] && [ -n "$root" ] || die "$1: init gave an empty key or token"
+	printf '%s\n' "$unseal" "$root" "$hex" >>"$secrets/values"
 	printf %s "$unseal" | in_openbao "$1" bao write sys/unseal key=- >/dev/null
 }
 
@@ -426,6 +429,7 @@ say "no secret value and no local name in the evidence"
 	cat "$work"/pki/*.key
 	for f in kubeconfig talosconfig; do
 		value=$(sed -n 's/^ *\(client-key-data\|key\): *//p' "$work/$f")
+		[ -n "$value" ] || die "$f: no client key read for the scan"
 		printf '%s\n' "$value"
 		base64 -d <<<"$value"
 		echo
