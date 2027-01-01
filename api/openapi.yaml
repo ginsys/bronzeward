@@ -5431,19 +5431,21 @@ components:
         fragments:
           description: What the revision pins, in its order.
           type: array
-          items:
-            type: object
-            required: [fragment, revision, number, cluster]
-            properties:
-              fragment: {type: string, description: The fragment's name.}
-              revision: {type: string}
-              number: {type: integer}
-              cluster: {type: [string, 'null']}
-            additionalProperties: false
+          items: {$ref: '#/components/schemas/ConfigurationProfileFragment'}
         machines:
           description: The machines of the answer that have the profile.
           type: array
           items: {type: string}
+      additionalProperties: false
+    ConfigurationProfileFragment:
+      type: object
+      required: [fragment, revision, number, cluster]
+      description: One fragment revision that a profile pins.
+      properties:
+        fragment: {type: string, description: The fragment's name.}
+        revision: {type: string}
+        number: {type: integer}
+        cluster: {type: [string, 'null'], description: The cluster whose fragment it is; null for one of the library.}
       additionalProperties: false
     ConfigurationPlaceSetting:
       type: object
