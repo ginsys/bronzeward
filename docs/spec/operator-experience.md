@@ -2617,7 +2617,7 @@ The page also links **Standing approval rules** ([§5.10](#510-standing-approval
 nothing.
 
 The page links **Versions** too (`/clusters/{id}/versions`, `web/src/versions.tsx`,
-[#1733](https://github.com/ginsys/bronzeward/issues/1733)), which needs API revision 69: the versions of the cluster
+[#1733](https://github.com/ginsys/bronzeward/issues/1733)), which needs API revision 72: the versions of the cluster
 ([persistence and API §3.8](persistence-api.md#38-versions)), newest first, each with its number, how and by whom it
 was made, when, and how many machines run it. The page counts that from `runsVersion` over every page of
 `GET /machines`; until the last page is read it says "reading", and "not counted" where a page is not read. It says how
