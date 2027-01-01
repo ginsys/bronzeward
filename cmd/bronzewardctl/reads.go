@@ -375,8 +375,12 @@ func (e *env) machineShow(c *client.Client, id string) error {
 		}
 		tf(w, "Hardware\tnode ID %s\tSMBIOS UUID %s\n", deref(m.Hardware.TalosNodeId), deref(m.Hardware.SmbiosUuid))
 		tf(w, "Scope\t%s\n", m.ScopeState)
-		// A server without the numbers leaves them out of its answer: "none" would be false.
-		if c.Revision >= versionsRevision {
+		// A server without the numbers leaves them out of its answer: "none" would be false. The answer
+		// itself says which server gave it, not the revision: two versions can serve side by side.
+		var held struct {
+			RunsAsImported *bool `json:"runsAsImported"`
+		}
+		if json.Unmarshal(r.Body, &held) == nil && held.RunsAsImported != nil {
 			should, runs := versionLines(m)
 			tf(w, "Versions\tshould run %s, runs %s\n", should, runs)
 		}
