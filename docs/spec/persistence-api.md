@@ -888,6 +888,12 @@ with an import base, and for one without, whose selections are not judged,
 nowhere. The member holds no text, so every role reads it whole. A change that
 waits is not in it.
 
+Both answers have `attached` too (API revision @REV@): by name, each fragment that
+the assignment of one of the answer's machines names by itself, as `fragment`,
+`revision` and `machines`, also where a profile brings it and a setting's line
+names the profile alone. The rules above for a machine without an import base,
+a name with no revision, roles and a change that waits hold for it too.
+
 #### A stored text over a bound
 
 A text that was stored before the bounds of compilation §2.3 step 2 (size written

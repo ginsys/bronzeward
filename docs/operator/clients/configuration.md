@@ -457,7 +457,9 @@ to take one away. A change that you make here waits. No machine gets it yet.
 - "on 2 of 3 machines" means that not every machine of the place has it. **Attach** gives it to all
   of them.
 - "Newer: version 4" stands where there is a newer version. **Attach version 4** beside it takes that one.
-- A version that a profile brings stays. Where a profile brings a fragment to a machine of the place,
+- A version that a profile brings stays. Before you detach, the page names each profile that brings
+  the fragment too.
+- Where a profile brings a fragment to a machine of the place,
   another version of that name cannot be attached there. The page does not offer it beside the line.
   Where you find it by name and the server refuses, **Show profile** goes to the profile, or
   **Undo that change** takes away the profile that waits to be attached. Where it waits in more than
@@ -490,7 +492,8 @@ machine gets it yet.
 - **Attach** gives the profile to every machine of the place, in place of every other version of it.
   **Detach** takes it from every machine of the place, with the fragments that it brings.
 - A fragment stays where something else brings it: it is attached by itself, or another profile
-  holds it.
+  holds it. Before the press the page names each fragment that stays, and on how many machines where
+  that is not all of them.
 - A profile of the cluster's own can be attached only in the version that it holds now, and only
   while each of the cluster's own fragments in it is what that fragment holds now. Where one of them
   has a newer version or is removed, the page names it and offers no **Attach**.

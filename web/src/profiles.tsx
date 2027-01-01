@@ -3,13 +3,14 @@
 // of fragments (attach.tsx).
 
 import type { components } from "./api/v1";
-import { elsewhereWords, Finder, type Opened, ownerWords, placeWords, Press, reaches, useItems } from "./attach.tsx";
+import { and, elsewhereWords, Finder, holds, type Opened, ownerWords, placeWords, Press, reaches, useItems, WAITING_PROFILE } from "./attach.tsx";
 import { type Editing, useChanging } from "./change-form.tsx";
+import type { Change } from "./changes.ts";
 import { type Answer, type MachineAnswer } from "./configuration-rows.ts";
 import { machineName, shown } from "./configuration.tsx";
 import { useEach, useList, usePending } from "./list.tsx";
 import { changed, type Pin, withFragments } from "./profile-words.ts";
-import { standing } from "./standing.ts";
+import { type Attached, attachedIn, standing } from "./standing.ts";
 import { Loading, Status } from "./states.tsx";
 
 type S = components["schemas"];
@@ -41,7 +42,7 @@ function Section({ editing, have, everyone, all }: { editing: Editing; have: rea
   const page = "machine" in target ? [target.machine] : own?.machines.map((m) => m.id) ?? [];
   const lines = all.filter((p) => p.machines.some((m) => page.includes(m)));
   const heads = list.kind === "ok" ? list.data.items : [];
-  const panel = (p: Opened) => <ProfilePress key={`${p.at} ${p.act}`} editing={editing} opened={p} have={have} all={all} page={page} roles={roles} names={names} close={() => close(p)} />;
+  const panel = (p: Opened) => <ProfilePress key={`${p.at} ${p.act}`} editing={editing} opened={p} have={have} attached={attachedIn(everyone)} all={all}page={page} roles={roles} names={names} close={() => close(p)} />;
 
   const line = (s: Standing) => {
     const head = heads.find((h) => h.id === s.id);
@@ -87,8 +88,8 @@ function Section({ editing, have, everyone, all }: { editing: Editing; have: rea
 }
 
 // The press on a profile: what the version brings is read where the page does not hold it, then said.
-function ProfilePress({ editing, opened: p, have, all, page, roles, names, close }: {
-  editing: Editing; opened: Opened; have: readonly (Answer | MachineAnswer)[]; all: readonly Standing[]; page: readonly string[];
+function ProfilePress({ editing, opened: p, have, attached, all, page, roles, names, close }: {
+  editing: Editing; opened: Opened; have: readonly (Answer | MachineAnswer)[]; attached: readonly Attached[] | undefined; all: readonly Standing[]; page: readonly string[];
   roles: ReadonlyMap<string, string | null>; names: ReadonlyMap<string, string | undefined>; close: () => void;
 }) {
   const { target } = editing;
@@ -108,6 +109,27 @@ function ProfilePress({ editing, opened: p, have, all, page, roles, names, close
       : bodies.map((b) => ({ fragment: b!.name, revision: b!.id, number: b!.number, cluster: b!.cluster }));
   const failed = version === null || bodies.includes(null);
 
+  // Which of the fragments that the press would take away something else keeps, among the page's machines that have the
+  // profile `held`, and what is said of it. A server that does not say what is attached by itself gives the answer below.
+  const kept =(going: readonly Pin[], held: readonly string[]) => {
+    const from = page.filter((m) => held.includes(m));
+    const waits = (act: Change["act"], fragment: string, m: string) => editing.changes.some((c) => c.act === act && c.fragment !== undefined && c.itemName === fragment && reaches(c, m, roles));
+    // An attach replaces by name, so the other owner's profile of the name is no other source there.
+    const others = all.filter((s) => (p.act === "attach" ? s.name !== p.name : s.id !== p.head));
+    const some = going.flatMap((g) => {
+      const on = from.filter((m) => (attached!.some((a) => a.fragment === g.fragment && a.machines.includes(m)) && !waits("detach", g.fragment, m))
+        || others.some((s) => s.machines.includes(m) && holds(s, m, editing.changes, roles) && s.fragments.some((f) => f.fragment === g.fragment))
+        || waits("attach", g.fragment, m)).length;
+      return on === 0 ? [] : [{ name: shown(g.fragment), on }];
+    });
+    const why = "also attached by itself or brought by another profile.";
+    const whole = some.filter((k) => k.on === from.length).map((k) => k.name);
+    const parts = some.filter((k) => k.on < from.length).map((k) => ` ${k.name} stays at ${k.on} of ${from.length} machines, where it is ${why}`);
+    const first = whole.length === 0 ? "" : whole.length === 1 ? ` ${whole[0]} stays where it is ${why}` : ` ${and(whole)} stay where they are also attached by themselves or brought by another profile.`;
+    // What an attach that waits brings is not read here.
+    const more = editing.changes.some((c) => c.act === "attach" && c.profile !== undefined && c.profile !== p.head && from.some((m) => reaches(c, m, roles))) ? WAITING_PROFILE : "";
+    return `${first}${parts.join("")}${more}`;
+  };
   // Whether a fragment that the press would take away is brought by something else on these machines.
   const stays = (going: readonly Pin[]) => {
     const direct = standing(have).filter((s) => page.some((m) => s.direct.has(m)));
@@ -137,7 +159,7 @@ function ProfilePress({ editing, opened: p, have, all, page, roles, names, close
   if (pins !== undefined && fragments.kind !== "loading" && old === undefined) {
     if (p.act === "detach") {
       lead = `Profile ${name} (${p.owner}) goes from ${placeWords(target)}, ${withFragments(pins)}.`;
-      if (stays(pins)) after = " A fragment that something else brings stays.";
+      after = attached !== undefined ? kept(pins, known?.machines ?? []) : stays(pins) ? " A fragment that something else brings stays." : "";
     } else {
       const other = was !== undefined && was.revision !== p.revision;
       const against = other ? changed(was.fragments, pins) : "";
@@ -149,8 +171,9 @@ function ProfilePress({ editing, opened: p, have, all, page, roles, names, close
       lead = against !== "" && held ? `${comes}.` : `${comes}, ${withFragments(pins)}.`;
       if (against !== "") lead += ` Against ${before}: ${against}.`;
       if (other) {
-        const kept = stays(was.fragments.filter((w) => !pins.some((q) => q.revision === w.revision)));
-        lead += ` Every other version of ${name} goes from ${these}, wherever it stands now${kept ? "; a fragment that something else brings stays" : ""}.`;
+        const going = was.fragments.filter((w) => !pins.some((q) => q.revision === w.revision));
+        if (attached !== undefined) after = kept(going, was.machines);
+        lead += ` Every other version of ${name} goes from ${these}, wherever it stands now${attached === undefined && stays(going) ? "; a fragment that something else brings stays" : ""}.`;
       }
     }
   }

@@ -19,19 +19,20 @@ import (
 // configurationBody is what one machine gets, setting by setting, and from where (persistence-api.md
 // §3.1.2). A null is something that nobody looked at.
 type configurationBody struct {
-	Machine        configurationMachine   `json:"machine"`
-	OwnText        *string                `json:"ownText"`
-	OwnTextNotRead bool                   `json:"ownTextNotRead"`
-	Readable       *bool                  `json:"readable"`
-	Reason         *string                `json:"reason"`
-	At             []configurationKey     `json:"at"`
-	Compared       bool                   `json:"compared"`
-	Settings       []configurationSetting `json:"settings"`
-	TwoForms       []configurationForms   `json:"twoForms"`
-	Refused        []configurationFault   `json:"refused"`
-	Release        *configurationRelease  `json:"release"`
-	Hostname       *string                `json:"hostname"`
-	Profiles       []configurationProfile `json:"profiles"`
+	Machine        configurationMachine    `json:"machine"`
+	OwnText        *string                 `json:"ownText"`
+	OwnTextNotRead bool                    `json:"ownTextNotRead"`
+	Readable       *bool                   `json:"readable"`
+	Reason         *string                 `json:"reason"`
+	At             []configurationKey      `json:"at"`
+	Compared       bool                    `json:"compared"`
+	Settings       []configurationSetting  `json:"settings"`
+	TwoForms       []configurationForms    `json:"twoForms"`
+	Refused        []configurationFault    `json:"refused"`
+	Release        *configurationRelease   `json:"release"`
+	Hostname       *string                 `json:"hostname"`
+	Profiles       []configurationProfile  `json:"profiles"`
+	Attached       []configurationAttached `json:"attached"`
 	// Both are absent but for a caller who reads the own text, over texts that compose.
 	Cards      []configurationCard      `json:"cards,omitempty"`
 	OtherCards *configurationOtherCards `json:"otherCards,omitempty"`
@@ -164,6 +165,9 @@ func configurationOf(ctx context.Context, tx *sql.Tx, q *request, m standingMach
 	}
 	var err error
 	if body.Profiles, err = profilesOf(ctx, tx, []standingMachine{m}); err != nil {
+		return body, err
+	}
+	if body.Attached, err = attachedOf(ctx, tx, []standingMachine{m}); err != nil {
 		return body, err
 	}
 	if m.importBase == "" {

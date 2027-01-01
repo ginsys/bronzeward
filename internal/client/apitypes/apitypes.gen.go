@@ -3318,10 +3318,25 @@ type ComparisonWarning struct {
 // ComparisonWarningKind defines model for ComparisonWarning.Kind.
 type ComparisonWarningKind string
 
+// ConfigurationAttached A fragment that machines of the answer have attached by itself: their assignments name it (persistence and API §3.1.2).
+type ConfigurationAttached struct {
+	// Fragment The fragment's name.
+	Fragment string `json:"fragment"`
+
+	// Machines The machines of the answer whose assignments name it.
+	Machines []string `json:"machines"`
+
+	// Revision The revision that the cluster holds of the name.
+	Revision string `json:"revision"`
+}
+
 // ConfigurationBody What one machine gets (persistence and API §3.1.2). A null in readable, at or twoForms is something that the server did not look at for this caller.
 type ConfigurationBody struct {
 	// At The settings that the reason is about.
 	At *[]ConfigurationKey `json:"at"`
+
+	// Attached Each fragment that the assignment of the machine names by itself and the cluster holds a revision of, whether or not a profile brings it too. API revision @REV@.
+	Attached []ConfigurationAttached `json:"attached"`
 
 	// Cards Each network card that a stored text of the machine names, only with cards=true. Absent where ownText is not read, and where the texts do not compose. API revision 67.
 	Cards *[]ConfigurationCard `json:"cards,omitempty"`
@@ -3456,6 +3471,8 @@ type ConfigurationOverridePlace string
 
 // ConfigurationPlaceBody What the fragments give at one place of a cluster (persistence and API §3.1.2). Nothing is composed.
 type ConfigurationPlaceBody struct {
+	// Attached Each fragment that the assignment of one of these machines names by itself and the cluster holds a revision of, whether or not a profile brings it too. API revision @REV@.
+	Attached []ConfigurationAttached        `json:"attached"`
 	Compared ConfigurationPlaceBodyCompared `json:"compared"`
 
 	// Machines Every machine that stands at the place.

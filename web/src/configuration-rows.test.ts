@@ -7,7 +7,7 @@ const line = (over: { [K in keyof Setting]?: Setting[K] | undefined } = {}): Set
   document: "", pointer: "/machine/kubelet/extraArgs", value: "110", decidedBy: "place", from: side(), machines: ["mch_1", "mch_2"], overriddenBy: [], ...over,
 }) as Setting;
 const answer = (place: Answer["place"], settings: Setting[], machines = ["mch_1", "mch_2"]): Answer => ({
-  place, machines: machines.map((id) => ({ id, name: id.replace("mch_", "m"), role: "worker" })), withoutRole: [], ownTextNotRead: true, readable: true, reason: null, notRead: [], compared: false, settings, refused: [], profiles: [],
+  place, machines: machines.map((id) => ({ id, name: id.replace("mch_", "m"), role: "worker" })), withoutRole: [], ownTextNotRead: true, readable: true, reason: null, notRead: [], compared: false, settings, refused: [], profiles: [], attached: [],
 });
 
 describe("the rows of a place", () => {
