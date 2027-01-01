@@ -249,8 +249,8 @@ bronzewardctl config cards <cluster> --machine <machine>
 ```text
 Network cards of machine <machine ID> (w-2), in cluster office.
 
-CARD  ADDRESSES         GATEWAYS   DHCPV4  WAITS
-eth0  <address/prefix>  <gateway>  off     -
+CARD  ADDRESSES                                   GATEWAYS   DHCPV4  WAITS
+eth0  <old address/prefix>, <other address/prefix>  <gateway>  off     -
 
 On a physical card that no text names, Talos does not run DHCPv4 by itself.
 To change one: bronzewardctl --context <context> config card <cluster ID> <card> --machine <machine ID> (--address <address/prefix> | --no-address) [--gateway <address>] --dhcp on|off
