@@ -3186,13 +3186,13 @@ type Comparison struct {
 	Refused *[]ConfigurationFault `json:"refused,omitempty"`
 	Release *ConfigurationRelease `json:"release"`
 
-	// Settings Where the reason is todays-order, only the setting where the value and the block stand and the settings that today's order decides and a waiting row meets, each with stored and changes and neither would nor changed. An older server leaves out the first.
+	// Settings Where the reason is todays-order, only the setting where the value and the block stand and the settings that today's order decides and a waiting row meets, each with stored and changes and neither would nor changed. An older server leaves out the first. Where unreadable is stored and the result with the changes reads, every setting of that result, each with would and neither stored nor changed; an older server gives none there.
 	Settings []ComparisonSetting `json:"settings"`
 
 	// Unreadable Which side cannot be read, the stored cluster or the one with the changes.
 	Unreadable *ComparisonUnreadable `json:"unreadable,omitempty"`
 
-	// Warnings What the settings that the comparison shows would do that a person may not expect. Absent where nothing is compared and for a caller who does not read the machine's own settings. A warning refuses nothing.
+	// Warnings What the settings that the comparison shows would do that a person may not expect. Absent where it shows no result and for a caller who does not read the machine's own settings. A warning refuses nothing.
 	Warnings *[]ComparisonWarning `json:"warnings,omitempty"`
 
 	// Withheld The caller may not read the machine's own settings.
