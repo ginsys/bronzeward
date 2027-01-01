@@ -66,7 +66,7 @@ func (w cardSeen) values() (addresses []netip.Prefix, gateways []netip.Addr, ok 
 func cardUnmoved(k *cardCheck, name string, was cardSeen) error {
 	moved := refuse(http.StatusConflict, "conflict", "this card has changed since it was read; read the cards again").
 		with("rule", "stale-base").with("card", name)
-	if !k.standing() {
+	if len(k.texts) == 0 || !k.standing() { // a machine with no import base has no text to hold was against
 		return moved
 	}
 	c, has, hidden := cardHas(k, name)
@@ -359,7 +359,7 @@ func writeCard(ctx context.Context, tx *sql.Tx, q *request, in *changeInput, clu
 	}
 	k := &cardCheck{at: at, texts: texts}
 	// Where a row waits, its revision says what the caller saw.
-	if same == nil && in.Was != nil && len(texts) > 0 {
+	if same == nil && in.Was != nil {
 		if err := cardUnmoved(k, name, *in.Was); err != nil {
 			return result{}, err
 		}

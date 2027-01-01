@@ -343,13 +343,13 @@ function Form({ editing, name, from, stored, current, mine, listed, note, undoBu
   const [adopted, setAdopted] = useState<typeof w>();
   const fresh = opening(from, mine, stored);
   // The read that follows such a refusal is what the form is opened on from then. For a card that is added here the read
-  // changes nothing of the form.
-  if (seen !== undefined && adopted !== w && current && (name === undefined || fresh.stamp !== opened.stamp)) {
+  // changes nothing of the form. A change of the card that waits by now is not taken over: the form says that one waits.
+  if (seen !== undefined && adopted !== w && mine === undefined && current && (name === undefined || fresh.stamp !== opened.stamp)) {
     setAdopted(w);
     setOpened({ ...fresh, was: seen, wasOf: card });
   }
   // A newer answer differs: the form says so and writes nothing until the person starts again from it.
-  const moved = !sending && (seen === undefined || adopted === w) && fresh.stamp !== opened.stamp;
+  const moved = !sending && (seen === undefined || adopted === w || mine !== undefined) && fresh.stamp !== opened.stamp;
 
   const panel = useId();
   const radios = useId();
@@ -382,7 +382,8 @@ function Form({ editing, name, from, stored, current, mine, listed, note, undoBu
       body: {
         machine: target.machine, act: "set", card, addresses, gateways: gateways.map((f) => typed[f].trim()), dhcp: typed.dhcp,
         ...(opened.base !== undefined ? { baseRevision: opened.base.revision }
-          : revision !== undefined && revision >= SEEN_REVISION && { was: name === undefined && opened.wasOf !== card ? from : opened.was }),
+          // What the sentence of a refusal named is what the next press says it saw, whatever the read shows.
+          : revision !== undefined && revision >= SEEN_REVISION && { was: seen ?? (name === undefined && opened.wasOf !== card ? from : opened.was) }),
       },
       settled: (o) => {
         if (o.kind === "done" && drawn.current) close();

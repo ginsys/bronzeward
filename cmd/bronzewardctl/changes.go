@@ -259,7 +259,7 @@ func (e *env) writeRefused(c *client.Client, err error, cluster, act string, fil
 			if now, ok := p.Doc["now"].(map[string]any); ok {
 				more[0] += " It now has: " + client.Printable(cardNowWords(now)) + "."
 			}
-			more = append(more, "To read it again and write: "+again(0))
+			more = append(more, "To run it again against what the card has now: "+again(0))
 			break
 		}
 		row, unread := e.waiting(c, cluster, id)

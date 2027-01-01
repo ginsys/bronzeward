@@ -3241,7 +3241,7 @@ The body of the `POST`:
 | `addresses` | required: each address with its prefix length, as `192.0.2.10/24`; empty for none |
 | `gateways` | at most one default gateway for each address family; left out or empty for none |
 | `dhcp` | required: whether DHCPv4 runs on the card. Left out it would switch DHCP off without a word |
-| `was` | optional (API revision 70): what the caller read the card to have, as `addresses`, `gateways` and `dhcp`. A member missing or a value that is no address is `400 invalid-request` |
+| `was` | optional (API revision 70): what the caller read the card to have, as `addresses`, `gateways` and `dhcp`; `gateways` may be left out, as none. Without `addresses` or `dhcp`, or with a value that is no address, the answer is `400 invalid-request` |
 
 A client reads what a card has now with
 [`cards=true`](#the-network-cards-of-a-machine). A form starts from the waiting
@@ -3253,7 +3253,8 @@ be dropped by the row without a message. With `was` the server compares what
 the caller saw with what the card list answers now, by value: addresses and
 gateways as sets, each by what it names and not by how it is written, and
 `dhcp`. A card that the list does not name has no address, no gateway and the
-`dhcp` of `otherCards`. Where they differ the write is `409 conflict`,
+`dhcp` of `otherCards`. A machine with no import base has no stored text to
+compare with, and a write with `was` is refused. Where they differ the write is `409 conflict`,
 `rule: stale-base`, with `card` and, where the list would give its values,
 `now` in the shape of `was`. It is judged after `overlaps`, `not-built` for the
 card itself, `secret-not-here` and a text that cannot be read, and before the

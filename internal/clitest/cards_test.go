@@ -57,10 +57,14 @@ func TestCards(t *testing.T) {
 
 	// An address alone would take the others and the gateway away.
 	r := write("eth0", "--address", "192.0.2.11/24", "--dhcp", "off")
-	f.want(r, 2, "that this command does not name", "To keep what it has:", "To take them away:", "Nothing was sent.")
+	f.want(r, 2, "that this command does not name", "To take them away:", "Nothing was sent.")
 	f.want(author("changes", "show", "lab-a"), 0, "No change waits in this cluster.")
-	// The card stands in a fragment, so the server refuses a write that gives it another address.
-	f.want(printed(r.err, "To keep what it has: "), 1, "it cannot be changed here yet")
+	// The card stands in a fragment, so the server refuses a write that gives it another address, and no line adds one.
+	if strings.Contains(r.err, "To keep what it has:") {
+		t.Errorf("a line that the server refuses: %s", r.err)
+	}
+	f.want(author("config", "card", "lab-a", "eth0", "--machine", e.s.machine, "--address", "192.0.2.11/24", "--address", "192.0.2.10/24",
+		"--address", "2001:db8::10/64", "--gateway", "192.0.2.1", "--dhcp", "off"), 1, "it cannot be changed here yet")
 
 	// A card that no text names is written into the machine's own settings.
 	f.want(write("eth1", "--address", "192.0.2.20/24", "--address", "2001:db8:1::20/64", "--gateway", "2001:db8:1::1", "--dhcp", "off"), 0,
@@ -176,9 +180,9 @@ func TestCards(t *testing.T) {
 		return false
 	})
 	r = write("eth0", keep...)
-	f.want(r, 1, "Not changed: eth0 has changed since it was read. It now has: ", "198.51.100.5/24", "To read it again and write: ")
+	f.want(r, 1, "Not changed: eth0 has changed since it was read. It now has: ", "198.51.100.5/24", "To run it again against what the card has now: ")
 	e.in.set(nil, nil)
-	f.want(printed(r.err, "To read it again and write: "), 2, "has 198.51.100.5/24 that this command does not name", "Nothing was sent.")
+	f.want(printed(r.err, "To run it again against what the card has now: "), 2, "has 198.51.100.5/24 that this command does not name", "Nothing was sent.")
 
 	// The first send arrived and nothing changed: the repeat gets the stored answer.
 	post(func(w http.ResponseWriter, q *http.Request) bool { e.in.commit(w, q); return true })

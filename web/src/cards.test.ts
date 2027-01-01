@@ -490,6 +490,32 @@ describe("the form of a card", () => {
     expect(section().querySelector("form")).toBeNull();
   });
 
+  test("writes nothing over a change that somebody else made to wait since the refusal", async () => {
+    serve([card("eth0")]);
+    await mount("machine=mch_2", ["author"], 70);
+    await show();
+    await change1("eth0");
+    serve([card("eth0")], [], [change("chg_1")]);
+    answers = [changedSince("eth0", { ...OPENED, addresses: ["192.0.2.20/24"] })];
+    await submit();
+    expect(saidAt(form())).toEqual([expect.stringContaining("Not changed. This card has changed since you opened the form. It now has: ")]);
+    expect(button("Change", form()).disabled).toBe(true);
+    await forceSubmit();
+    expect(sent).toHaveLength(1);
+  });
+
+  test("says on the second press that it saw the values that its sentence named, where the card reads as before again", async () => {
+    serve([card("eth0")]);
+    await mount("machine=mch_2", ["author"], 70);
+    await show();
+    await change1("eth0");
+    const now = { ...OPENED, addresses: ["192.0.2.20/24"] };
+    answers = [changedSince("eth0", now), made()];
+    await submit();
+    await submit();
+    expect(body()).toMatchObject({ was: now });
+  });
+
   test("adds a card that exists by now on the second press", async () => {
     serve([card("eth0")]);
     await mount("machine=mch_2", ["author"], 70);

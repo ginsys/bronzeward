@@ -103,11 +103,13 @@ var (
 	// recoveryRefreshEpoch, when not empty, is the epoch of the first GET /server read after the epoch
 	// moved: the epoch moves a second time before the client refreshes its server facts.
 	recoveryRefreshEpoch = ""
+	// recoveryRevisionByPath, once one of its paths is read, is the API revision that the server serves from then.
+	recoveryRevisionByPath map[string]int
 )
 
 func setServerFacts(t *testing.T, revision int, epochByPath map[string]string) {
 	t.Cleanup(func() {
-		recoveryEpochByPath, recoveryRevision, recoveryRefreshEpoch = nil, 44, ""
+		recoveryEpochByPath, recoveryRevision, recoveryRefreshEpoch, recoveryRevisionByPath = nil, 44, "", nil
 	})
 	recoveryEpochByPath, recoveryRevision = epochByPath, revision
 }
@@ -168,6 +170,9 @@ func recoveryServer(t *testing.T, answers map[string]string, post string) func()
 			if ep, ok := recoveryEpochByPath[k]; ok {
 				moved = ep
 			}
+		}
+		if v, ok := recoveryRevisionByPath[r.URL.Path]; ok {
+			recoveryRevision = v
 		}
 		if r.URL.Path == "/api/v1/server" && moved != "" && recoveryRefreshEpoch != "" {
 			moved = recoveryRefreshEpoch
