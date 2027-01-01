@@ -725,6 +725,65 @@ func TestProfileDetachedIsNoSource(t *testing.T) {
 	}
 }
 
+// §3.7: where one fragment revision stands at two places, each text names the profile that brings it
+// at its place, and none where no profile does.
+func TestProfileNamedByPlace(t *testing.T) {
+	type world struct {
+		e    *itemEnv
+		ntp  libItem
+		p, q libItem // two profiles that pin ntp's revision
+	}
+	atAll := func(w world) string { return attachesProfile("all", w.p) }
+	atWorkers := func(w world) string { return attachesProfile("worker", w.q) }
+	for _, c := range []struct {
+		name     string
+		assigned []string // profiles
+		selected []string // fragments
+		rows     []func(world) string
+		would    string // value, place and profile of the winner
+		all      string // the profile of the text at all machines that it beats or matches
+	}{
+		{"an attach at all and one at the workers", nil, nil, []func(world) string{atAll, atWorkers}, "l1 role q", "p"},
+		{"the same, written the other way round", nil, nil, []func(world) string{atWorkers, atAll}, "l1 role q", "p"},
+		{"an attach at the workers beside an assigned profile", []string{"p"}, nil, []func(world) string{atWorkers}, "l1 role q", "p"},
+		{"the assigned profile detached", []string{"p"}, nil, []func(world) string{atWorkers,
+			func(w world) string { return detachesProfile("all", w.p) }}, "l1 role q", ""},
+		{"an attach at the workers beside an assigned name", nil, []string{"cluster/ntp"}, []func(world) string{atWorkers}, "l1 role q", ""},
+		{"a fragment at the workers, a profile at all", nil, nil, []func(world) string{atAll,
+			func(w world) string { return attach("worker", w.ntp) }}, "l1 role ", "p"},
+		{"a profile at the workers, a fragment at all", nil, nil, []func(world) string{atWorkers,
+			func(w world) string { return attach("all", w.ntp) }}, "l1 role q", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newItemEnv(t)
+			e.role("worker")
+			w := world{e: e, ntp: e.item(true, "ntp", "cluster", labels("ntp", "l1"))}
+			w.p, w.q = e.sharedProfile("p", w.ntp.revision), e.sharedProfile("q", w.ntp.revision)
+			e.adopt("fragment", "ntp", w.ntp.head, w.ntp.revision, 1)
+			if c.assigned != nil || c.selected != nil {
+				e.assign(c.assigned, c.selected...)
+			}
+			for _, row := range c.rows {
+				e.stored(row(w))
+			}
+			b := e.waiting()
+			i := slices.IndexFunc(b.Settings, func(s comparisonSetting) bool { return s.Pointer == nodeLabel("ntp") })
+			if i < 0 || b.Settings[i].Would == nil || b.Settings[i].Would.From == nil {
+				t.Fatalf("no winner: %+v %+v", b.Settings, b.Blocked)
+			}
+			would := b.Settings[i].Would
+			if got := outcome(would.configurationValue) + " " + would.From.Place + " " + would.From.Profile; got != c.would {
+				t.Errorf("would is %q; want %q", got, c.would)
+			}
+			for _, s := range slices.Concat(would.Beats, would.Same) {
+				if s.Fragment == "ntp" && s.Place == "all" && s.Profile != c.all {
+					t.Errorf("the text at all names %q; want %q", s.Profile, c.all)
+				}
+			}
+		})
+	}
+}
+
 // Two revisions of one profile that pin two versions of a fragment block for the profile and for the
 // fragment.
 func TestProfileTwoRevisionsAndVersions(t *testing.T) {
