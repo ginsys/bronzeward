@@ -189,13 +189,53 @@ func TestPublicationImageNameRemoved(t *testing.T) {
 	}
 }
 
+// A machine upgraded between the publication's read and its commit: the release holds only if it
+// takes the newer Talos.
+func TestPublicationUpgradedBeforeCommit(t *testing.T) {
+	all := generatedConfig(t, "1.37.1")
+	for _, c := range []struct {
+		name, text string
+		refused    bool
+	}{{"named", all, false}, {"unnamed", without(all, "KubeletConfig"), true}} {
+		t.Run(c.name, func(t *testing.T) {
+			b := newBuildEnv(t)
+			_, r := b.publicationReader()
+			b.importBase(b.machine, c.text)
+			u, ref := b.build()
+			if ref != nil {
+				t.Fatal(ref.detail, ref.extra)
+			}
+			r.version = "v1.15.0"
+			if _, err := b.a.observe(t.Context(), b.machine, observeFor{purpose: "drift"}); err != nil {
+				t.Fatal(err)
+			}
+			b.unit = u
+			rel, ref := b.commit()
+			if !c.refused {
+				if ref != nil || rel == "" {
+					t.Fatalf("published %q: %+v", rel, ref)
+				}
+				return
+			}
+			if ref == nil || ref.status != 409 || ref.extra["cause"] != "newer-observation" || rel != "" {
+				t.Fatalf("published %q: %+v", rel, ref)
+			}
+		})
+	}
+}
+
 // namesKubelet is the redacted configuration of a worker release that names its one image.
 const namesKubelet = "machine:\n  type: worker\n  kubelet:\n    image: registry.k8s.io/kubelet:v1.36.0\n"
 
 const (
-	causeOlder      = "the evidence shows a running Talos minor older than the release's contract"
-	causeUnlisted   = "the evidence shows a running Talos minor that this Bronzeward does not support"
-	causeUnnamed    = "the evidence shows a newer Talos minor, and the release leaves a Kubernetes image to its default"
+	causeOlder = "the machine runs Talos v1.12, older than the release's v1.14; upgrade it to v1.14 or a newer supported " +
+		"version, then plan again"
+	causeUnlisted = "the machine runs Talos v1.16, which this Bronzeward does not support; a newer Bronzeward may"
+	causeUnnamed  = "the machine runs Talos v1.15 and the release names no image for the kubelet; publish a version that " +
+		"names Kubernetes v1.36.0, then plan again"
+	causeUnshown    = "the machine runs Talos v1.15, and whether the release names its Kubernetes images cannot be read"
+	causeKubernetes = "the machine runs Talos v1.15, which does not take the release's Kubernetes v1.32.4; upgrade Kubernetes " +
+		"outside Bronzeward, import the machine again, publish, then plan again"
 	causeNoVersion  = "the evidence shows no running Talos version"
 	causeContradict = "a newer observation contradicts the evidence"
 )
@@ -216,16 +256,25 @@ func newerAttemptEnv(t *testing.T, target string) *attemptEnv {
 
 func TestCommitmentNewerMachine(t *testing.T) {
 	t.Parallel()
-	for _, c := range []struct{ name, target, version, cause string }{
-		{"newer, named", namesKubelet, "v1.15.0", ""},
-		{"newer, unnamed", "", "v1.15.0", causeUnnamed},
-		{"older", namesKubelet, "v1.13.6", causeOlder},
-		{"newer, not listed", namesKubelet, "v1.16.0", causeUnlisted},
-		{"no version", namesKubelet, "", causeNoVersion},
+	for _, c := range []struct{ name, target, kubernetes, version, cause string }{
+		{"newer, named", namesKubelet, "", "v1.15.0", ""},
+		{"newer, unnamed", "", "", "v1.15.0", causeUnnamed},
+		{"newer, no configuration shown", noRedacted, "", "v1.15.0", causeUnshown},
+		{"newer, Kubernetes it does not take", namesKubelet, "v1.32.4", "v1.15.0", causeKubernetes},
+		{"same, Kubernetes the newer does not take", namesKubelet, "v1.32.4", "v1.14.5", ""},
+		{"older", namesKubelet, "", "v1.12.4", causeOlder},
+		{"newer, not listed", namesKubelet, "", "v1.16.0", causeUnlisted},
+		{"no version", namesKubelet, "", "", causeNoVersion},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			ce := newerCommitEnv(t, c.target)
+			if c.kubernetes != "" {
+				mustExec(t, ce.db, `ALTER TABLE release DISABLE TRIGGER immutable_rows`)
+				mustExec(t, ce.db, `UPDATE release SET kubernetes_version = $2 WHERE id = (SELECT release FROM plan WHERE id = $1)`,
+					ce.pid, c.kubernetes)
+				mustExec(t, ce.db, `ALTER TABLE release ENABLE TRIGGER immutable_rows`)
+			}
 			ce.approveIt(t)
 			obs := ce.evidence(t, ce.pid, func(s *evSeed) { s.version = c.version })
 			_, err := ce.a.commitPlan(context.Background(), ce.pid)
