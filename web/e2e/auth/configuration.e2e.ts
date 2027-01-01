@@ -4,7 +4,7 @@
 
 import { $, browser, expect } from "@wdio/globals";
 import { CONTROL, FIXTURE_PAGE } from "../auth.conf.ts";
-import { api, disposable, fixtureSignIn, fromTitle, measure, type Seed, tabTo, writes } from "./helpers.ts";
+import { api, disposable, faults, fixtureSignIn, fromTitle, measure, type Seed, tabTo, writes } from "./helpers.ts";
 
 const SERVER = /^Server .+, API revision \d+$/;
 // The synthetic secret of the seeded fragment (buildHeld in internal/api).
@@ -294,6 +294,30 @@ describe("the network cards of one machine (#1731)", () => {
     await expect($("main .comparisons")).toHaveText(expect.stringContaining("Two cards have a default gateway of the same priority (IPv4): eth0 and eth1."), { wait: 60_000 });
     await $("main tbody").$("button=Undo").click();
     await expect($("main")).toHaveText(expect.stringContaining("No change waits in this cluster."), { wait: 30_000 });
+  });
+
+  it("refuses a write over values that are gone, says what the card has now, and keeps what was typed", async function () {
+    this.timeout(240_000);
+    const cluster = await open("places-cards");
+    const { machine } = (await (await fetch(`${CONTROL}/seeded`)).json()) as Seed;
+    await press(cluster, "cp-1");
+    // The page is handed an outdated card list, eth1 without DHCPv4. The disposable deployment has no node that a
+    // publication could ask, so the server stays as it is and the page is the one that is behind.
+    const route = `/clusters/${cluster}/configuration`;
+    const real = (await api(deployed, "h-author", "GET", `${route}?machine=${machine}&cards=true`)).body!;
+    const cards = (real["cards"] as Record<string, unknown>[]).map((c) => (c["name"] === "eth1" ? { ...c, dhcp: false } : c));
+    await faults({ upstream: deployed, bodies: { [route]: { ...real, cards } } });
+    await $("main .cards").$("button=Show network cards").click();
+    const eth1 = () => $("main .cards").$("li.card*=eth1");
+    await eth1().$("button=Change").waitForExist({ timeout: 30_000 });
+    await eth1().$("button=Change").click();
+    await eth1().$("textarea").setValue("192.0.2.20/24");
+    await faults({ upstream: deployed });
+    await eth1().$("button=Change").click();
+    await expect(eth1()).toHaveText(expect.stringContaining("Not changed. eth1 has changed since you opened the form. It now has: no fixed address · no IPv4 gateway · no IPv6 gateway · DHCPv4 on."), { wait: 30_000 });
+    await expect(eth1().$("textarea")).toHaveValue("192.0.2.20/24");
+    await eth1().$("button=Change").click();
+    await expect(eth1()).toHaveText(expect.stringContaining("Waits:"), { wait: 30_000 });
   });
 });
 

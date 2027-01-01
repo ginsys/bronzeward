@@ -807,7 +807,9 @@ that only a shared text gives, another row is still taken. A client shows a card
 with `unchangeable` for reading only, and names the configuration text as the way
 to change it. A card without it can have `addressNote` (API revision 70): the
 write takes what was read and refuses one address more, as for a card whose
-address comes from a shared text, whose gateways and DHCP can still be changed.
+address comes from a fragment for all machines, whose gateways and DHCP can still
+be changed. Where the fragment is attached to the machine itself, the write can
+override it, and the card has no `addressNote`.
 The sentence names the fragments that give the card an address, where one does. It
 says what that one probe answers, not what every address would: the write
 decides. A client shows the sentence beside the card and beside the addresses

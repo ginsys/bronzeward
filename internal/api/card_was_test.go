@@ -172,11 +172,12 @@ func TestCardsOfAnotherAddress(t *testing.T) {
 	const name = "      - interface: eth0\n"
 	const named = "Another address cannot be added here: the fragment links gives this card its address."
 	for x, c := range map[string]struct{ own, library, note string }{
-		"the machine\u0027s own":    {worker + link + "addresses: [{address: 192.0.2.10/24}]\n", plain, ""},
-		"a shared document":       {worker, worker + link + "addresses: [{address: 198.51.100.5/24}]\n", named},
-		"a shared gateway only":   {worker + link + "addresses: [{address: 192.0.2.10/24}]\n", worker + link + "routes: [{gateway: 192.0.2.254}]\n", ""},
-		"the probed address":      {worker + link + "addresses: [{address: 192.0.2.1/24}]\n", plain, ""},
-		"a shared list":           {wasHead + name + "        mtu: 9000\n", wasHead + name + "        addresses: [198.51.100.5/24]\n", ""},
+		"the machine\u0027s own": {worker + link + "addresses: [{address: 192.0.2.10/24}]\n", plain, ""},
+		"a shared document":      {worker, worker + link + "addresses: [{address: 198.51.100.5/24}]\n", named},
+		"both":                   {worker + link + "addresses: [{address: 192.0.2.10/24}]\n", worker + link + "addresses: [{address: 198.51.100.5/24}]\n", ""}, // unchangeable as a whole
+		"a shared gateway only":  {worker + link + "addresses: [{address: 192.0.2.10/24}]\n", worker + link + "routes: [{gateway: 192.0.2.254}]\n", ""},
+		"the probed address":     {worker + link + "addresses: [{address: 192.0.2.1/24}]\n", plain, ""},
+		"a shared list":          {wasHead + name + "        mtu: 9000\n", wasHead + name + "        addresses: [198.51.100.5/24]\n", ""},
 	} {
 		own, ok1 := cardsStored(c.own)
 		library, ok2 := cardsStored(c.library)
