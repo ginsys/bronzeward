@@ -828,7 +828,7 @@ usage: bronzewardctl config cards <cluster> --machine <machine>
 the network cards of one machine, and what waits for them.
 
 One line for each card that a text of the machine or a waiting change names: addresses, gateways, DHCPv4 and what waits. The values
-are those of the published texts; a waiting change stands beside them. Below the table stands why a card cannot be changed here.
+are those of the published texts; a waiting change stands beside them. Below the table stands why a card cannot be changed here, and where another address cannot be added.
 A machine's cards are shown only to a person who may read its imported configuration, for which the role author is needed and not
 always enough. -o json and -o yaml print the server's answer for the machine and its waiting changes. It needs API revision 67 or later.
 
@@ -854,6 +854,8 @@ change that waits gives it where there is one. Where the card has an address or 
 card that no text and no waiting change names is written as a new card, and the answer says so. Where a change waits for this card
 already, --base names that change's revision. Without it, or with another, the command sends nothing and exits 2, where config set is
 refused by the server with exit 1. It needs API revision 67 or later.
+From revision 70 the server refuses the write where a publication gave the card something else since it was read, and the command
+says what the card has now. A repeat without --base reads the card again before it sends.
 
 Roles: author.
 

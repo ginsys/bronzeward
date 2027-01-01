@@ -11,8 +11,8 @@ import (
 )
 
 // TestCards runs config cards and config card against a server: a card that a published fragment gives is listed,
-// and a card is written whole as a change that waits,
-// replaced with --base and undone, and nothing of it goes unsaid.
+// and a card is written whole as a change that waits, replaced with --base and undone, and nothing of it goes unsaid,
+// neither what a publication gave a card since it was read nor on the repeat of a write whose outcome is unknown.
 func TestCards(t *testing.T) {
 	e := newWatchEnv(t) // its machine is adopted, so its import base is the one in force
 	f := e.f
@@ -133,5 +133,78 @@ func TestCards(t *testing.T) {
 		t.Errorf("a refused write waits:\n%s", r.out)
 	}
 	f.want(author("changes", "undo", "lab-a", undo[2], "--base", undo[3]), 0, "Undone: Network card eth1")
+
+	// publish gives net these cards beside the one above, each with one address.
+	first, err := os.ReadFile(links)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publish := func(eth0 string, more ...string) {
+		t.Helper()
+		text := strings.Replace(string(first), "routes:", eth0+"routes:", 1)
+		for _, card := range more {
+			name, address, _ := strings.Cut(card, "=")
+			text += "---\napiVersion: v1alpha1\nkind: LinkConfig\nname: " + name + "\naddresses:\n  - address: " + address + "\n"
+		}
+		if err := os.WriteFile(links, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		d := regexp.MustCompile(`drf_[a-z2-7]{26}`).FindString(author("draft", "create", "--cluster", "lab-a", "--title", "cards").out)
+		for _, step := range [][]string{{"fragment", "set", "net", "--draft", d, "--layer", "role", "--file", links},
+			{"profile", "set", "workers", "--draft", d, "--fragments", "labels,net"}} {
+			f.want(author(e.based(t, step)...), 0)
+		}
+		f.want(author("publish", d), 0)
+	}
+	// post runs once before the next write of a change is forwarded, or answers each of them itself.
+	post := func(hook func(http.ResponseWriter, *http.Request) bool) {
+		e.in.set(func(w http.ResponseWriter, q *http.Request) bool {
+			return q.Method == http.MethodPost && strings.HasSuffix(q.URL.Path, "/changes") && hook(w, q)
+		}, nil)
+	}
+	const again = "To repeat exactly this request, run:\n  "
+
+	// A publication between the read and the write: the server refuses, and the command says what the card has now.
+	f.want(author(list...), 0, "eth0: Another address cannot be added here: the fragment net gives this card its address.")
+	keep := []string{"--address", "192.0.2.10/24", "--address", "2001:db8::10/64", "--gateway", "192.0.2.1", "--dhcp", "on"}
+	published := false
+	post(func(http.ResponseWriter, *http.Request) bool {
+		if !published {
+			published = true
+			publish("  - address: 198.51.100.5/24\n")
+		}
+		return false
+	})
+	r = write("eth0", keep...)
+	f.want(r, 1, "Not changed: eth0 has changed since it was read. It now has: ", "198.51.100.5/24", "To read it again and write: ")
+	e.in.set(nil, nil)
+	f.want(printed(r.err, "To read it again and write: "), 2, "has 198.51.100.5/24 that this command does not name", "Nothing was sent.")
+
+	// The first send arrived and nothing changed: the repeat gets the stored answer.
+	post(func(w http.ResponseWriter, q *http.Request) bool { e.in.commit(w, q); return true })
+	r = write("eth2", "--address", "192.0.2.32/24", "--dhcp", "off")
+	f.want(r, 3, again)
+	e.in.set(nil, nil)
+	f.want(printed(r.err, again), 0, "Network card eth2, set to 192.0.2.32/24", "already done earlier")
+
+	// It did not arrive, and a publication gave the card an address: the repeat sends nothing.
+	post(func(w http.ResponseWriter, q *http.Request) bool { drop(w, q); return true })
+	r = write("eth3", "--address", "192.0.2.33/24", "--dhcp", "off")
+	f.want(r, 3, again)
+	e.in.set(nil, nil)
+	publish("", "eth3=198.51.100.33/24")
+	f.want(printed(r.err, again), 2, "eth3 has 198.51.100.33/24 that this command does not name", "Nothing was sent.",
+		"Whether the first send arrived is not known.")
+	f.want(author("changes", "show", "lab-a"), 0, "eth2")
+
+	// It arrived, and a publication gave the card the typed address since: the repeat says that it arrived.
+	post(func(w http.ResponseWriter, q *http.Request) bool { e.in.commit(w, q); return true })
+	r = write("eth4", "--address", "192.0.2.34/24", "--dhcp", "off")
+	f.want(r, 3, again)
+	e.in.set(nil, nil)
+	publish("", "eth4=192.0.2.34/24")
+	r = printed(r.err, again)
+	f.want(r, 1, "The first send arrived", "See the card and what waits: ")
+	f.want(printed(r.err, "See the card and what waits: "), 0, "eth4", "192.0.2.34/24")
 	f.scanFiles()
 }

@@ -303,8 +303,14 @@ Undo it: bronzewardctl --context <context> changes undo <cluster ID> <change> --
   `config set` is refused by the server with exit 1.
 - Where `config cards` knows that a card cannot be changed here, it says why. The server can also
   refuse the write itself, with "Writing this card would change something else of this machine's
-  network". That is so for another address at a card that a fragment gives. Change such a card in the
-  configuration text that gives it.
+  network". That can be so for another address at a card that a fragment gives: `config cards` says so
+  below the table, and names the fragment. Change an address in that fragment.
+- Where a publication gave the card something else after the command read it, the server refuses the
+  write. The command says what the card has now and prints the command that reads it again. This needs
+  a server at API revision 70 or later.
+- Where it is not known whether a write arrived, run the printed command again. Without `--base` it
+  reads the card first: it sends nothing where a value would go that you did not name, and it says so
+  where the first send arrived and the repeat would differ from it.
 - `changes show <cluster> --machine <machine>` prints what the machine would get, with its warnings,
   and `changes undo` takes the change away.
 

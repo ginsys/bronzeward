@@ -148,6 +148,8 @@ type Unknown struct {
 	Command, Again                                                  []string
 	CarryOn                                                         *CarryOn
 	SetAside, Ambiguous, Entry                                      bool
+	// Reused says the server holds the key for another request: an attempt with it arrived.
+	Reused bool
 	// Cause is the refusal a repeat got, kept so a command can read what the server named in it.
 	Cause error
 }
@@ -544,6 +546,7 @@ func (c *Client) Send(w *Write) (r *Response, err error) {
 			return nil, c.setAside(w, u, ambiguous)
 		case code == "idempotency-key-reused" && (try > 0 || w.Repeat != nil):
 			u.Why = "the key is recorded for another request; this send did nothing, and the original outcome is still unknown"
+			u.Reused = true
 			return nil, c.unknown(w, u)
 		case code == "forbidden" && p.Doc["plan"] != nil:
 			// The plan cancellation's creator check is decided after the idempotency lookup, which found no

@@ -316,6 +316,8 @@ describe("the network cards of one machine (#1731)", () => {
     await eth1().$("button=Change").click();
     await expect(eth1()).toHaveText(expect.stringContaining("Not changed. eth1 has changed since you opened the form. It now has: no fixed address · no IPv4 gateway · no IPv6 gateway · DHCPv4 on."), { wait: 30_000 });
     await expect(eth1().$("textarea")).toHaveValue("192.0.2.20/24");
+    // The refusal is said before the cards are read again, and until then nothing can be pressed.
+    await eth1().$("button=Change").waitForEnabled({ timeout: 30_000 });
     await eth1().$("button=Change").click();
     await expect(eth1()).toHaveText(expect.stringContaining("Waits:"), { wait: 30_000 });
   });

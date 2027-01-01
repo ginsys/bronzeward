@@ -22,13 +22,22 @@ import (
 // config cards and config card (persistence-api.md §3.1.2 and §3.7) list the network cards of one machine and write
 // one card as a change that waits. The server's write gives the card whole, so config card reads the card first and
 // sends nothing where an address or a gateway would go that the command does not name, or where it did not judge the
-// card against the state that the server's check of --base requires.
+// card against the state that the server's check of --base requires. What it read of a card that no change waits for
+// goes with the write, which the server refuses where a publication came in between.
 
-// The API revisions that serve the write of a card and the list of a machine's cards.
+// The API revisions that serve the write of a card, the list of a machine's cards, and the write's member `was`.
 const (
 	cardWriteRevision = 64
 	cardReadRevision  = 67
+	cardSeenRevision  = 70
 )
+
+// cardSeen is the write's member `was`: what was read of the card.
+type cardSeen = struct {
+	Addresses []string  `json:"addresses"`
+	Dhcp      bool      `json:"dhcp"`
+	Gateways  *[]string `json:"gateways,omitempty"`
+}
 
 // cardRead is what the server says of one machine's cards, and the changes of a card that wait for it.
 type cardRead struct {
@@ -197,6 +206,9 @@ func writeCards(w *tabwriter.Writer, head, next string, r cardRead) {
 		if x.Unchangeable != nil {
 			why = append(why, sf("%s cannot be changed here: %s", x.Name, *x.Unchangeable))
 		}
+		if x.AddressNote != nil {
+			why = append(why, sf("%s: %s", x.Name, *x.AddressNote))
+		}
 	}
 	for _, name := range r.names()[len(rows):] { // a new card that only a waiting change names
 		rows = append(rows, []string{name, "-", "-", "-", waits(name)})
@@ -262,8 +274,9 @@ func (t typedCard) decodable() bool {
 		!slices.ContainsFunc(t.gateways, func(s string) bool { _, err := netip.ParseAddr(s); return err != nil })
 }
 
-// cardWas is what was read of a card before its write.
+// cardWas is what was read of a card before its write; seen is nil where a change of the card waits.
 type cardWas struct {
+	seen  *cardSeen
 	dhcp  *bool
 	isNew bool
 	names []string
@@ -272,8 +285,8 @@ type cardWas struct {
 // cardGuard judges the typed card against what the server's write would replace: the change that waits, whether or not
 // --base names it, else what the texts give. The server takes a write only where --base is the revision of the change
 // that waits, or is left out where none does, and a revision is never given twice. So nothing is sent but what was
-// judged against the state that the write must find. A publication in between is not seen. asTyped is the command
-// before names became identifiers.
+// judged against the state that the write must find. asTyped is the command before names became identifiers; the
+// lines printed from it carry no flag of a repeat.
 func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCard, base given) (cardWas, error) {
 	was := cardWas{names: r.names()}
 	nothing := func(lines ...string) error {
@@ -284,6 +297,7 @@ func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCa
 	line := func(edit func(*command)) string {
 		e.typed = &asTyped
 		return e.retyped(c, func(cmd *command) {
+			cmd.drop(repeatOnly...)
 			cmd.drop("base")
 			if row != nil {
 				cmd.set("base", strconv.Itoa(row.Revision))
@@ -323,6 +337,10 @@ func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCa
 			return was, nothing(sf("The values of %s are not shown, so this command cannot tell what it would take away.", t.name))
 		}
 		addresses, gateways, was.dhcp = *x.Addresses, *x.Gateways, x.Dhcp
+	}
+	if row == nil {
+		seen := append([]string{}, gateways...) // an empty list is sent as one
+		was.seen = &cardSeen{Addresses: append([]string{}, addresses...), Dhcp: *was.dhcp, Gateways: &seen}
 	}
 	for _, v := range without(t.remove, addresses, gateways) {
 		return was, nothing(sf("%s has no %s to remove%s.", t.name, v, of))
@@ -504,7 +522,8 @@ func (e *env) configCard(args []string) (err error) {
 	defer func() { err = joinStoredSave(err, c.Save()) }()
 	asTyped := *e.typed
 	asTyped.words = slices.Clone(asTyped.words)
-	// A repeat sends the request as it was: it reads nothing, and the first attempt was judged.
+	// A repeat reads only after its own checks, below (§8.4 item 4).
+	revision := 0
 	if rp == nil {
 		_, srv, err := c.Server()
 		if err != nil {
@@ -513,6 +532,7 @@ func (e *env) configCard(args []string) (err error) {
 		if srv.ApiRevision < cardReadRevision {
 			return refusedArgs("the server serves API revision %d; config card reads the card before it writes it, which needs revision %d or later", srv.ApiRevision, cardReadRevision)
 		}
+		revision = srv.ApiRevision
 	}
 	var at epochBind
 	cluster := ref
@@ -528,8 +548,10 @@ func (e *env) configCard(args []string) (err error) {
 	if err != nil {
 		return err
 	}
+	// judge reads the cards, judges the typed card against them and puts what it read in the body. A repeat judges
+	// against the texts alone: a change that waits for the card is probably the one that its first send wrote.
 	var was cardWas
-	if rp == nil && t.decodable() {
+	judge := func() error {
 		r, err := readCards(c, cluster, *in.Machine)
 		if err != nil {
 			return err
@@ -537,7 +559,19 @@ func (e *env) configCard(args []string) (err error) {
 		if at.epoch == "" {
 			at = r.at
 		}
+		if rp != nil {
+			r.rows = slices.DeleteFunc(r.rows, func(b apitypes.ChangeBody) bool { return *b.Card == t.name })
+		}
 		if was, err = e.cardGuard(c, asTyped, r, t, base); err != nil {
+			return err
+		}
+		if revision >= cardSeenRevision {
+			in.Was = was.seen
+		}
+		return nil
+	}
+	if rp == nil && t.decodable() {
+		if err := judge(); err != nil {
 			return err
 		}
 	}
@@ -547,11 +581,28 @@ func (e *env) configCard(args []string) (err error) {
 	}
 	w := &client.Write{Method: http.MethodPost, Path: "/clusters/" + url.PathEscape(cluster) + "/changes", Body: body, Repeat: rp,
 		NeedsRevision: cardWriteRevision, Check: "changes show " + client.ShellWord(cluster)}
-	if at.epoch != "" {
+	if rp == nil && at.epoch != "" {
 		w.ReadsAt(at.epoch, at.moves)
 	}
+	seeCard := c.Context.Command("config cards " + client.ShellWord(cluster) + " --machine " + client.ShellWord(*in.Machine))
+	// With --base the first send said nothing of the texts, and the repeat is the request as it was.
+	var prep func(*client.Client) error
+	if rp != nil && !base.set && t.decodable() {
+		prep = func(c *client.Client) error {
+			_, srv, err := c.Server()
+			if err != nil {
+				return err
+			}
+			revision = srv.ApiRevision
+			if err := judge(); err != nil {
+				return withLines(err, []string{"Whether the first send arrived is not known. See the card and what waits: " + seeCard})
+			}
+			w.Body, err = json.Marshal(in)
+			return err
+		}
+	}
 	machineID := *in.Machine
-	err = e.writeWith(c, nil, w, func(c *client.Client, r *client.Response) ([]string, error) {
+	err = e.writeWith(c, prep, w, func(c *client.Client, r *client.Response) ([]string, error) {
 		var b apitypes.ChangeBody
 		if err := json.Unmarshal(r.Body, &b); err != nil {
 			return nil, err
@@ -576,7 +627,25 @@ func (e *env) configCard(args []string) (err error) {
 			"See what waits: "+c.Context.Command("changes show "+client.ShellWord(cluster)+" --machine "+client.ShellWord(machineID)),
 			"Undo it: "+undoLine(c, cluster, b.Id, b.Revision)), nil
 	})
+	var u *client.Unknown
+	if errors.As(err, &u) && u.Reused {
+		return withLines(errors.New("The first send arrived: the server holds this key for a request that differs from this one. Nothing more was written."),
+			[]string{"See the card and what waits: " + seeCard})
+	}
 	return e.writeRefused(c, err, cluster, "set", given{}, true)
+}
+
+// cardNowWords are the values of a card as a refusal gives them.
+func cardNowWords(now map[string]any) string {
+	list := func(member, before string) (out []string) {
+		values, _ := now[member].([]any)
+		for _, v := range values {
+			out = append(out, before+fmt.Sprint(v))
+		}
+		return out
+	}
+	dhcp, _ := now["dhcp"].(bool)
+	return joinedOr(append(list("addresses", ""), list("gateways", "gateway ")...), "no address") + ", DHCP " + onOff(dhcp)
 }
 
 // others is names without one of them, compared as text.

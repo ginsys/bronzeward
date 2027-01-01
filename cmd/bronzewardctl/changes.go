@@ -253,6 +253,15 @@ func (e *env) writeRefused(c *client.Client, err error, cluster, act string, fil
 	var more []string
 	switch rule {
 	case "stale-base":
+		// The write of a card that names it was refused for what the texts give the card, not for a change that waits.
+		if card, _ := p.Doc["card"].(string); card != "" {
+			more = []string{sf("Not changed: %s has changed since it was read.", card)}
+			if now, ok := p.Doc["now"].(map[string]any); ok {
+				more[0] += " It now has: " + client.Printable(cardNowWords(now)) + "."
+			}
+			more = append(more, "To read it again and write: "+again(0))
+			break
+		}
 		row, unread := e.waiting(c, cluster, id)
 		switch {
 		case id == "":
