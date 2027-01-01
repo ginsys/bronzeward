@@ -24,7 +24,8 @@ const runningMinor = `substring(o.running_version FROM '^v[0-9]+\.[0-9]+')`
 // planRelease is what decides which running minors take the release a plan sends to its machine.
 type planRelease struct {
 	contract, kubernetes string
-	unnamed              bool
+	unnamed              []string // the components left to Talos's default image
+	unread               bool     // the release shows no configuration, so no name is known
 }
 
 // readPlanRelease reads plan's release. Its image names are read from the redacted configuration the
@@ -38,28 +39,39 @@ func readPlanRelease(ctx context.Context, tx *sql.Tx, plan string) (planRelease,
 		return r, err
 	}
 	n, err := compile.ImageNaming(redacted)
-	r.unnamed = err != nil || len(n.Unnamed) > 0
+	r.unnamed, r.unread = n.Unnamed, err != nil || redacted == ""
 	return r, nil
 }
 
+// leftUnnamed reports whether the release leaves an image to its default, or may.
+func (r planRelease) leftUnnamed() bool { return r.unread || len(r.unnamed) > 0 }
+
 // takes are the running minors that take the release.
 func (r planRelease) takes() []string {
-	return contract.Supported.Takes(r.contract, r.kubernetes, r.unnamed)
+	return contract.Supported.Takes(r.contract, r.kubernetes, r.leftUnnamed())
 }
 
-// cause is the refusal of evidence that shows the running minor, "" where it takes the release.
+// cause is the refusal of evidence that shows the running minor, "" where it takes the release. It
+// says what to do; it holds versions and component names, never a value of the configuration.
 func (r planRelease) cause(running string) string {
-	switch contract.Supported.Judge(running, r.contract, r.kubernetes, r.unnamed) {
+	machine := "the machine runs Talos " + running
+	switch contract.Supported.Judge(running, r.contract, r.kubernetes, r.leftUnnamed()) {
 	case "":
 		return ""
 	case contract.Older:
-		return "the evidence shows a running Talos minor older than the release's contract"
+		return machine + fmt.Sprintf(", older than the release's %s; upgrade it to %s or a newer supported version, then plan again",
+			r.contract, r.contract)
 	case contract.Unlisted:
-		return "the evidence shows a running Talos minor that this Bronzeward does not support"
+		return machine + ", which this Bronzeward does not support; a newer Bronzeward may"
 	case contract.Unnamed:
-		return "the evidence shows a newer Talos minor, and the release leaves a Kubernetes image to its default"
+		if r.unread {
+			return machine + ", and whether the release names its Kubernetes images cannot be read"
+		}
+		return machine + fmt.Sprintf(" and the release names no image for the %s; publish a version that names Kubernetes %s, "+
+			"then plan again", inWords(r.unnamed), r.kubernetes)
 	case contract.Kubernetes:
-		return "the evidence shows a newer Talos minor that does not take the release's Kubernetes version"
+		return machine + fmt.Sprintf(", which does not take the release's Kubernetes %s; upgrade Kubernetes outside Bronzeward, "+
+			"import the machine again, publish, then plan again", r.kubernetes)
 	default:
 		return "the evidence shows no running Talos version"
 	}
@@ -136,6 +148,7 @@ func imageNameRefusal(ctx context.Context, tx *sql.Tx, m unitMachine) (*refusal,
 	}
 	return refuse(http.StatusUnprocessableEntity, "validation-failed",
 		fmt.Sprintf("Publication refused: the newest release of machine %s names an image for the %s and this one does not; "+
-			"keep a name for it (the version may change).", machineLabel(name, m.machine), inWords(removed))).
+			"name it in the machine's own text, a fragment or a profile (the version may change).",
+			machineLabel(name, m.machine), inWords(removed))).
 		with("machine", m.machine).with("rule", "publication-version").with("cause", "image-name-removed"), nil
 }
