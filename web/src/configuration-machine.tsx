@@ -10,6 +10,7 @@ import { Changing } from "./change-form.tsx";
 import { type Answer, type MachineAnswer, type MachineRow, machineRows, type Said, settingWords, sheets, UNDECIDED_BY_PLACE } from "./configuration-rows.ts";
 import { cannotWait, machineName, NotRead, PLACE_REVISION, Places, Refused, roleWords, Sheets, shown, Source, useAnswers, useHold, useSchema, type View, viewOf } from "./configuration.tsx";
 import { PageHead } from "./layout.tsx";
+import { Profiles } from "./profiles.tsx";
 import { Ref, useItem, usePending } from "./list.tsx";
 import { safeWord } from "./safe.ts";
 import { useServerRevision } from "./shell.tsx";
@@ -93,6 +94,7 @@ function MachineItem({ cluster, machine, listed }: { cluster: string; machine: s
           <p>{role == null ? "no role recorded" : safeWord(roleWord(role))}, in cluster {safeWord(c.data.name)}. <Ref to={`/machines/${encodeURIComponent(machine)}`}>Page of this machine</Ref></p>
           <Sentences answer={one} rows={[...rows.machine, ...rows.role, ...rows.all]} notRead={all?.notRead.filter((n) => n.machines.includes(machine)) ?? []} view={view} role={roleOf} />
           <AddSetting onPage={onPage} contract={c.data.contract} />
+          <Profiles have={all === undefined ? [one] : [one, all]} />
           <Fragments have={all === undefined ? [one] : [one, all]} />
           <Waiting onPage={onPage} wider={above} contract={c.data.contract} />
           <Cards />

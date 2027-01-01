@@ -436,15 +436,44 @@ to take one away. A change that you make here waits. No machine gets it yet.
   of them.
 - "Newer: version 4" stands where there is a newer version. **Attach** beside it takes that one.
 - A version that a profile brings stays. Where a profile brings a fragment to a machine of the place,
-  the server refuses another version of that name, and the page names the profile.
+  another version of that name cannot be attached there. The page does not offer it beside the line.
+  Where you find it by name and the server refuses, **Show profile** goes to the profile, or
+  **Undo that change** takes away the profile that waits to be attached. See
+  [Attach or detach a profile](#attach-or-detach-a-profile).
 - Where the page holds a newer answer back, the buttons of the list are off until you press
   **Read again**.
-- Where the server refuses, the page says what stands in the way: press **Undo that change**, or
-  attach a newer profile.
+- Where a change that waits is in the way, press **Undo that change**.
 - A fragment that gives no setting is not listed. A fragment for one machine alone is listed on that
   machine's page only, except where it cannot be read.
 - Where the place cannot be read, the page lists the fragments that the server names as unreadable,
   each with **Detach**. It cannot say there whether a profile brings one of them.
+
+## Attach or detach a profile
+
+A profile is a set of [fragments](shared-fragments.md) under one name. Use this to give a place a
+profile, to take a newer version of it, or to take it away. A change that you make here waits. No
+machine gets it yet.
+
+1. Open the cluster, press **Configuration**, then a place or a machine.
+2. Read **Profiles here**: each profile with its version, whose it is, the fragments that it brings
+   and, where not all machines of the page have it, on how many it stands.
+3. To attach one, press **Attach a profile**, type part of its name and press it. For a newer version,
+   or for the machines of the place that lack it, press **Attach** beside it. To detach one, press
+   **Detach**.
+4. Read what the press does, then press **Attach** or **Detach**. The change now stands under
+   **Waits here**, with **Undo**.
+
+- You need the role `author`. Without it the page shows the list and no buttons.
+- **Attach** gives the profile to every machine of the place, in place of every other version of it.
+  **Detach** takes it from every machine of the place, with the fragments that it brings.
+- A fragment stays where something else brings it: it is attached by itself, or another profile
+  holds it.
+- A profile of the cluster's own can be attached only in the version that it holds now, and only
+  while each of the cluster's own fragments in it is what that fragment holds now. The server refuses
+  otherwise and says why.
+- A machine that is not imported yet is listed with its profiles. It gets their settings with its
+  import.
+- You cannot make or change a profile on this page.
 
 ## See the changes that wait, and undo one
 

@@ -196,6 +196,54 @@ describe("attaching and detaching a fragment on the page Configuration (#1731)",
   });
 });
 
+describe("attaching and detaching a profile on the page Configuration (#1731)", () => {
+  it("shows what stands from the server's own read, takes the newer version, detaches one, and names the profile in a refusal", async function () {
+    this.timeout(240_000);
+    await open("places-profiles");
+    // A newer tuning, and a profile base that holds it: the page has a newer version to offer.
+    const tuning = await api(deployed, "h-publisher", "PUT", "/library/fragments/tuning", { contract: "v1.14", document: "machine:\n  nodeLabels:\n    tuned: \"yes\"\n" });
+    expect(tuning.status).toBeLessThan(300);
+    const base = (await api(deployed, "h-all", "GET", "/profiles")).body!["items"] as { name: string; revision: string }[];
+    const newer = await api(deployed, "h-publisher", "PUT", "/library/profiles/base", { fragments: [tuning.body!["revision"]], baseRevision: base.find((p) => p.name === "base")!.revision });
+    expect(newer.status).toBeLessThan(300);
+
+    await $("main .places > ul").$("a*=Workers").click();
+    await expect($("main h2")).toHaveText("Configuration of Workers", { wait: 30_000 });
+    const section = $("main section.profiles");
+    await expect(section).toHaveText(expect.stringContaining("Newer: version 2"), { wait: 30_000 });
+    await expect(section).toHaveText(expect.stringContaining("Brings tuning version 1 (library)."));
+    await expect(section).toHaveText(expect.stringContaining("on 2 of 3 machines"));
+
+    // The profile that stands holds another version of tuning, so the server refuses the fragment and names the profile.
+    await $("main section.fragments").$("button=Attach a fragment").click();
+    await $("main .finding input").setValue("tun");
+    await expect($("main .finding")).toHaveText(expect.stringContaining("library"), { wait: 30_000 });
+    await $("main .finding").$("button*=tuning").click();
+    await $("main .press").$("button=Attach").click();
+    await expect($("main .press")).toHaveText(expect.stringContaining("Not changed: profile base brings it."), { wait: 30_000 });
+    await $("main .press").$("button=Show profile base").click();
+    expect(await browser.execute(() => document.activeElement?.textContent ?? "")).toContain("base");
+    await $("main .press").$("button=Cancel").click();
+
+    await $(`main button[aria-label="Attach profile base (library), version 2"]`).click();
+    await expect($("main .press")).toHaveText(expect.stringContaining("Profile base version 2 (library) comes to every worker."), { wait: 30_000 });
+    const seen = await measure();
+    expect(seen.contrast).toBeGreaterThanOrEqual(4.5);
+    expect(seen.small).toBe(0);
+    await $("main .press").$("button=Attach").click();
+    await expect($("main .waits-here")).toHaveText(expect.stringContaining("Attaches profile base version 2 (library)"), { wait: 30_000 });
+
+    await $(`main button[aria-label="Detach profile storage (library)"]`).click();
+    await expect($("main .press")).toHaveText(expect.stringContaining("Profile storage (library) goes from every worker"), { wait: 30_000 });
+    await $("main .press").$("button=Detach").click();
+    await expect($("main .waits-here")).toHaveText(expect.stringContaining("Detaches profile storage (library)"), { wait: 30_000 });
+
+    await $("main").$("a*=Changes (").click();
+    await expect($("main tbody")).toHaveText(expect.stringContaining("Profile base"), { wait: 30_000 });
+    await expect($("main tbody")).toHaveText(expect.stringContaining("Profile storage"));
+  });
+});
+
 describe("the network cards of one machine (#1731)", () => {
   it("shows what each card has, refuses a wrong address beside its field, and changes a card, which Changes undoes", async function () {
     this.timeout(240_000);

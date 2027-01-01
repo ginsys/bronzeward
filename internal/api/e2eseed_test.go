@@ -151,15 +151,21 @@ func seedProposals(t *testing.T) (seeded, *proposalEnv) {
 // workers and for one machine. "places-unread" has beside them a fragment of one worker that cannot be read as settings, and one
 // that is selected and has no revision. "places-order" is "places" with a fragment for all machines that today's order lets win over
 // what cp-1 was imported with. "places-changes" is "places" with changes that wait. "places-cards" is "places" with network cards at
-// cp-1.
+// cp-1. "places-profiles" is "places" with the library profile base at every machine and storage at w-1 and w-2.
 func seedPlaces(t *testing.T, state string) (seeded, placeEnv) {
 	t.Helper()
 	e := newPlaceEnv(t)
 	mustExec(t, e.db, `UPDATE machine SET name = 'cp-1' WHERE id = $1`, e.machine)
 	mustExec(t, e.db, `UPDATE import_base_revision SET machine_role = 'controlplane' WHERE id = $1`, e.ibr)
 	mustExec(t, e.db, `ALTER TABLE assignment DISABLE TRIGGER USER`)
+	var everywhere, twoWorkers []string // the profiles of every machine, and of w-1 and w-2
+	if state == "places-profiles" {
+		e.adoptedSharedProfile("base", e.sharedRevision("tuning"))
+		e.adoptedSharedProfile("storage", e.sharedRevision("volumes"))
+		everywhere, twoWorkers = []string{"base"}, []string{"base", "storage"}
+	}
 	selects := func(fragments ...string) {
-		mustExec(t, e.db, `UPDATE assignment SET head_revision_id = $2 WHERE machine = $1`, e.machine, e.publishEnv.assignmentRevision(nil, fragments...))
+		mustExec(t, e.db, `UPDATE assignment SET head_revision_id = $2 WHERE machine = $1`, e.machine, e.publishEnv.assignmentRevision(everywhere, fragments...))
 	}
 	var shared, workers, one []string
 	if state != "places-import" {
@@ -193,13 +199,13 @@ func seedPlaces(t *testing.T, state string) (seeded, placeEnv) {
 		mustExec(t, e.db, `ALTER TABLE fragment_revision DISABLE TRIGGER USER`)
 		mustExec(t, e.db, `UPDATE fragment_revision SET document = $2 WHERE id = $1`, odd, "machine:\n  sysctls: {$patch: replace, vm.swappiness: \"1\"}\n")
 	}
-	e.joins("cp-2", "controlplane", true, shared...)
-	e.joins("w-1", "worker", true, workers...)
-	e.joins("w-2", "worker", true, one...)
+	e.joinsWith("cp-2", "controlplane", true, everywhere, shared...)
+	e.joinsWith("w-1", "worker", true, twoWorkers, workers...)
+	e.joinsWith("w-2", "worker", true, twoWorkers, one...)
 	if state == "places-unread" {
 		e.joins("w-3", "worker", true, append(slices.Clone(workers), "override/legacy", "site/rack")...)
 	} else {
-		e.joins("w-3", "worker", true, workers...)
+		e.joinsWith("w-3", "worker", true, everywhere, workers...)
 	}
 	if state == "places-changes" {
 		// An author reads every machine's import here, so the page Changes compares each of them (ginsys/bronzeward#1731).
@@ -265,6 +271,7 @@ func TestE2ESeedPlacesStates(t *testing.T) {
 		{"places-order", "all", true, true, 0},
 		{"places-changes", "all", true, true, 0},
 		{"places-cards", "all", true, true, 0},
+		{"places-profiles", "worker", true, true, 0},
 	} {
 		t.Run(c.state+" "+c.place, func(t *testing.T) {
 			_, e := seedPlaces(t, c.state)

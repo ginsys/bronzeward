@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { type Change } from "./changes.ts";
 import { WritesProvider } from "./forms.tsx";
 import { ReadsProvider, type Reads } from "./list.tsx";
+import { changed, withFragments } from "./profile-words.ts";
 import { Client } from "./request.ts";
 import { view } from "./resources.tsx";
 import { type Role, ShellContext } from "./shell.tsx";
@@ -36,7 +37,7 @@ const line = (from: ReturnType<typeof side>, on: typeof machines) => ({
 });
 const answer = (place: string, settings: object[], over: object = {}) => ({
   place, machines: place === "all" ? machines : machines.filter((m) => m.role === place), withoutRole: [], ownTextNotRead: true,
-  readable: true, reason: null, notRead: [], compared: false, settings, refused: [], ...over,
+  readable: true, reason: null, notRead: [], compared: false, settings, refused: [], profiles: [], ...over,
 });
 const change = (id: string, over: Record<string, unknown> = {}): Change => ({
   id, place: "worker", act: "attach", fragment: "frg_time", itemName: "time", itemRevision: "frv_t4", itemRevisionNumber: 4, author: ANNA, at: "2026-12-20T09:12:00Z", revision: 7, ...over,
@@ -84,10 +85,11 @@ const serve = (waiting: Change[] = [], over: Partial<Record<"all" | "controlplan
     [`${AT}?place=controlplane`]: over.controlplane ?? answer("controlplane", []),
     [`${AT}?place=worker`]: over.worker ?? answer("worker", [disks]),
     [`${AT}?machine=mch_2`]: {
-      machine: BIRCH, release: null, readable: true, reason: null, ownText: "read", ownTextNotRead: false, refused: [], hostname: null,
+      machine: BIRCH, release: null, readable: true, reason: null, ownText: "read", ownTextNotRead: false, refused: [], profiles: [], hostname: null,
       settings: [{ document: "", pointer: "/machine/time", value: "x", decidedBy: "place", from: side("time", "frv_t3", "all") }],
     },
     "/fragments": { items: HEADS },
+    "/profiles": { items: [] },
     "/fragment-revisions/frv_t3": rev("frv_t3", "time", null, 3),
     "/fragment-revisions/frv_d1": rev("frv_d1", "disks", CL, 1),
     [LIST]: { items: waiting },
@@ -259,7 +261,7 @@ describe("what a profile brings", () => {
     await press(button("Attach", lineOf("time")));
     answers = [refusal("conflict", { rule: "comes-with-profile", profile: { id: "prf_1", name: "worker-os" } })];
     await press(button("Attach", section().querySelector(".press")!));
-    expect(said()).toContain("Not changed: worker-os brings it.");
+    expect(said()).toContain("Not changed: profile worker-os brings it.");
   });
 });
 
@@ -516,6 +518,248 @@ describe("a refusal", () => {
     await press(button("Attach", lineOf("time")));
     answers = [refusal("conflict", { rule: "comes-with-profile", profile: { id: "prf_1", name: "worker-os" } })];
     await press(button("Attach", section().querySelector(".press")!));
-    expect(said()).toContain("Not changed: worker-os brings it. Attach a newer worker-os or detach it. Attaching and detaching a profile is not built yet.");
+    expect(said()).toContain("Not changed: profile worker-os brings it. Attach a newer worker-os or detach it.");
+  });
+});
+
+// Profiles on the page Configuration (ginsys/bronzeward#1731, persistence-api.md §3.1.2 and §3.7).
+
+const pin = (fragment: string, revision: string, number: number, cluster: string | null = null) => ({ fragment, revision, number, cluster });
+const NTP = pin("ntp", "frv_n1", 1);
+const WEB = pin("web", "frv_w3", 3, CL);
+const stands = (on: { id: string }[], over: object = {}) => ({ id: "prf_base", name: "base", revision: "prv_2", number: 2, cluster: null, fragments: [NTP, WEB], machines: on.map((m) => m.id), ...over });
+const profileHead = (id: string, name: string, cluster: string | null, revision: string, revisionNumber: number) => ({ id, name, cluster, revision, revisionNumber });
+const BASE = profileHead("prf_base", "base", null, "prv_3", 3);
+const EXTRA = profileHead("prf_extra", "extra", CL, "prv_x1", 1);
+
+// Puts the profiles into every answer, each with the answer's own machines, and the lists and versions that a press
+// reads. Version 3 of base brings disks for ntp, and version 4 of web.
+const profiled = (entries: ReturnType<typeof stands>[], heads = [BASE, EXTRA]) => {
+  for (const [path, a] of Object.entries(served) as [string, { place?: string; machines?: { id: string }[]; machine?: { id: string }; profiles?: unknown }][]) {
+    if (!path.startsWith(`${AT}?`)) continue;
+    const here = a.machines?.map((m) => m.id) ?? [a.machine!.id];
+    a.profiles = entries.map((e) => ({ ...e, machines: e.machines.filter((m) => here.includes(m)) })).filter((e) => e.machines.length > 0);
+  }
+  served["/profiles"] = { items: heads };
+  served["/profile-revisions/prv_3"] = { id: "prv_3", number: 3, cluster: null, name: "base", fragments: ["frv_disks2", "frv_w4"] };
+  served["/profile-revisions/prv_x1"] = { id: "prv_x1", number: 1, cluster: CL, name: "extra", fragments: ["frv_n1"] };
+  served["/fragment-revisions/frv_disks2"] = rev("frv_disks2", "logs", null, 2);
+  served["/fragment-revisions/frv_w4"] = rev("frv_w4", "web", CL, 4);
+  served["/fragment-revisions/frv_n1"] = rev("frv_n1", "ntp", null, 1);
+};
+
+const profiles = () => box.querySelector<HTMLElement>("section.profiles")!;
+const profileLine = (name: string) => [...profiles().querySelectorAll<HTMLElement>("li.profile")].find((li) => li.querySelector("b")!.textContent === name)!;
+const pressed = () => profiles().querySelector(".press")!.textContent;
+const confirm = (verb: string) => press(button(verb, profiles().querySelector(".press")!));
+const row = (over: Record<string, unknown> = {}) => change("chg_p", { fragment: undefined, profile: "prf_base", itemName: "base", itemRevision: "prv_3", itemRevisionNumber: 3, ...over });
+const open = async (query: string, waiting: Change[] = [], entries = [stands(machines)], roles?: Role[]) => {
+  serve(waiting);
+  profiled(entries);
+  await mount(query, roles);
+  await until(() => box.querySelector("section.profiles li.profile, section.profiles .none") !== null, box);
+};
+
+describe("the profiles that stand", () => {
+  test("each says its version, whose it is, what it brings and on how many of the page's machines it stands", async () => {
+    const five = [...machines, { id: "mch_4", name: "date", role: "worker" }, { id: "mch_5", name: "elm", role: "worker" }];
+    serve([], { all: answer("all", [], { machines: five }) });
+    profiled([stands([ALDER, BIRCH, CEDAR])]);
+    await mount("place=all");
+    await until(() => box.querySelector("section.profiles li.profile") !== null, box);
+    expect(profileLine("base").querySelector(".what")!.textContent).toBe("base · version 2 · library · on 3 of 5 machines");
+    expect(profileLine("base").textContent).toContain("Brings ntp version 1 (library), web version 3 (this cluster's).");
+    expect(profileLine("base").textContent).toContain("Newer: version 3");
+    expect(buttons(profileLine("base"))).toEqual(["Attach", "Detach"]);
+  });
+
+  test("none says so and still offers one", async () => {
+    await open("place=worker", [], []);
+    expect(profiles().querySelector(".none")!.textContent).toBe("No profile stands here.");
+    expect(button("Attach a profile", profiles())).toBeDefined();
+  });
+
+  test("a server that does not say them is said to, never that none stands", async () => {
+    serve();
+    for (const [path, a] of Object.entries(served)) if (path.startsWith(`${AT}?`)) delete (a as { profiles?: unknown }).profiles;
+    await mount("place=worker");
+    expect(profiles().textContent).toBe("Profiles hereThis server cannot say which profiles stand here.");
+  });
+
+  test("a person who only reads has no press", async () => {
+    await open("place=all", [], [stands(machines)], ["viewer"]);
+    expect(profileLine("base").textContent).toContain("version 2");
+    expect(buttons(profiles())).toEqual([]);
+  });
+});
+
+describe("a press on a profile", () => {
+  test("Attach of the newer version says what changes first, then the rule", async () => {
+    await open("place=worker");
+    await press(button("Attach", profileLine("base")));
+    expect(pressed()).toContain("Profile base version 3 (library) comes to every worker. Against version 2: logs comes, ntp goes, web changes to version 4. Every other version of base goes from these machines, wherever it stands now. Version 2 stays on 1 control plane. It waits; no machine gets it yet.");
+    answers = [made({})];
+    await confirm("Attach");
+    expect(sent).toEqual([{ method: "POST", path: LIST, body: { place: "worker", act: "attach", profile: "prf_base", revision: "prv_3" } }]);
+  });
+
+  test("keeps the sentence about what something else brings only where something does", async () => {
+    serve([], { all: answer("all", [line(side("ntp", "frv_n1", "all"), machines)]) });
+    served["/fragment-revisions/frv_n1"] = rev("frv_n1", "ntp", null, 1);
+    profiled([stands(machines)]);
+    await mount("place=all");
+    await until(() => box.querySelector("section.profiles li.profile") !== null, box);
+    await press(button("Detach", profileLine("base")));
+    expect(pressed()).toContain("Profile base (library) goes from every machine, with the fragments ntp and web. A fragment that something else brings stays. It waits; no machine gets it yet.");
+  });
+
+  test("Detach on a place names what goes with it and where it stays", async () => {
+    await open("place=worker");
+    await press(button("Detach", profileLine("base")));
+    expect(pressed()).toContain("Profile base (library) goes from every worker, with the fragments ntp and web. It stays on 1 control plane. It waits; no machine gets it yet.");
+    expect(sent).toEqual([]);
+    answers = [made({ act: "detach" })];
+    await confirm("Detach");
+    expect(sent).toEqual([{ method: "POST", path: LIST, body: { place: "worker", act: "detach", profile: "prf_base" } }]);
+  });
+
+  test("Attach on a place of the version that some of its machines lack", async () => {
+    await open("place=worker", [], [stands([BIRCH], { revision: "prv_3", number: 3 })]);
+    await press(button("Attach", profileLine("base")));
+    expect(pressed()).toContain("Profile base version 3 (library) comes to every worker, with the fragments ntp and web. It waits; no machine gets it yet.");
+  });
+
+  test("on one machine one is found by name, attached and detached", async () => {
+    await open("machine=mch_2");
+    await press(button("Attach", profileLine("base")));
+    await until(() => pressed()!.includes("It waits"), box);
+    expect(pressed()).toContain("Profile base version 3 (library) comes to birch. Against version 2: logs comes, ntp goes, web changes to version 4. Every other version of base goes from it, wherever it stands now. Only birch changes. It waits; no machine gets it yet.");
+    await press(button("Cancel", profiles()));
+    await press(button("Attach a profile", profiles()));
+    await press(button("extra · this cluster's · version 1", profiles()));
+    await until(() => pressed()!.includes("It waits"), box);
+    expect(pressed()).toContain("Profile extra version 1 (this cluster's) comes to birch, with the fragment ntp. Only birch changes. It waits; no machine gets it yet.");
+    answers = [made({ place: "machine", machine: "mch_2" })];
+    await confirm("Attach");
+    expect(sent[0]!.body).toEqual({ machine: "mch_2", act: "attach", profile: "prf_extra", revision: "prv_x1" });
+    await press(button("Detach", profileLine("base")));
+    expect(pressed()).toContain("Profile base (library) goes from birch, with the fragments ntp and web. Only birch changes.");
+    await confirm("Detach");
+    expect(sent[1]!.body).toEqual({ machine: "mch_2", act: "detach", profile: "prf_base" });
+  });
+
+  test("offers no Attach and says why where what a version brings cannot be read", async () => {
+    await open("place=worker");
+    delete served["/fragment-revisions/frv_w4"];
+    await press(button("Attach", profileLine("base")));
+    expect(pressed()).not.toContain("It waits");
+    expect(profiles().textContent).toContain("What this version brings could not be read.");
+    expect(button("Attach", profiles().querySelector(".press")!)!.disabled).toBe(true);
+  });
+
+  test("lists of more than five are said by how many there are", () => {
+    const many = (n: number, revision = "a") => Array.from({ length: n }, (_, i) => pin(`f${i}`, `${revision}${i}`, 1));
+    expect(withFragments(many(5))).toBe("with the fragments f0, f1, f2, f3 and f4");
+    expect(withFragments(many(6))).toBe("with 6 fragments");
+    expect(withFragments([])).toBe("with no fragment");
+    expect(changed([], many(6))).toBe("6 fragments come");
+    expect(changed(many(6), [])).toBe("6 fragments go");
+    expect(changed(many(6), many(6, "b"))).toBe("6 fragments change version");
+    expect(changed(many(2), many(2, "b"))).toBe("f0 changes to version 1 and f1 to version 1");
+    expect(changed([pin("web", "a", 1)], [pin("web", "b", 2, CL)])).toBe("web changes to this cluster's version 2");
+    expect(changed(many(2), many(2))).toBe("");
+  });
+});
+
+describe("a profile that waits", () => {
+  test("is said on its line and under Waits here, with Undo, and no second attach", async () => {
+    await open("place=worker", [row()]);
+    expect(profileLine("base").textContent).toContain("A change waits: version 3 comes to every worker.");
+    expect(buttons(profileLine("base"))).toEqual(["Detach"]);
+    const waits = box.querySelector("section.waits-here")!;
+    await until(() => waits.textContent!.includes("(library)"), box);
+    expect(waits.textContent).toContain("Attaches profile base version 3 (library)");
+    answers = [new Response(null, { status: 204, headers: { "Bronzeward-Epoch": "e1" } })];
+    served[LIST] = { items: [] };
+    await press(button("Undo", waits));
+    expect(sent).toEqual([{ method: "DELETE", path: `${LIST}/chg_p?baseRevision=7`, body: undefined }]);
+    await until(() => text().includes("Undone:"), box);
+    expect(buttons(profileLine("base"))).toEqual(["Attach", "Detach"]);
+  });
+
+  test("that changed in between is read again before it is replaced", async () => {
+    await open("place=worker", [row()]);
+    await press(button("Detach", profileLine("base")));
+    expect(pressed()).toContain("It takes the place of the change that waits.");
+    answers = [() => {
+      served[LIST] = { items: [row({ revision: 8 })] };
+      return refusal("conflict", { rule: "stale-base", change: "chg_p", revision: 8 });
+    }, made({ act: "detach" })];
+    await confirm("Detach");
+    expect(pressed()).toContain("changed this at");
+    await confirm("Detach");
+    expect(sent.map((s) => (s.body as { baseRevision?: number }).baseRevision)).toEqual([7, 8]);
+  });
+});
+
+describe("a refusal of a press on a profile", () => {
+  test("a change in the way is named", async () => {
+    await open("place=worker");
+    await press(button("Detach", profileLine("base")));
+    answers = [() => {
+      served[LIST] = { items: [row({ place: "all", itemRevisionNumber: 2 })] };
+      return refusal("conflict", { rule: "overlaps", change: "chg_p" });
+    }];
+    await confirm("Detach");
+    expect(pressed()).toContain("Not changed: a change that waits is in the way: Attaches profile base version 2 (library), at All machines. Undo it first.");
+  });
+
+  test.each([
+    ["revision-not-current", "this profile pins the fragment ntp at another revision; save the profile with the newer version first"],
+    ["library-removed", "the library holds no revision of this name to adopt"],
+    ["library-reference", "a shared revision with a secret reference cannot be adopted"],
+  ])("by the rule %s is said in the server's words", async (rule, detail) => {
+    await open("place=worker");
+    await press(button("Attach", profileLine("base")));
+    answers = [json(422, { type: "urn:bronzeward:problem:validation-failed", title: "validation-failed", status: 422, rule, detail }, "application/problem+json")];
+    await confirm("Attach");
+    expect(pressed()).toContain(detail);
+  });
+});
+
+describe("the way out where a profile brings a fragment", () => {
+  const refuseTime = async (id: string) => {
+    await press(button("Attach", lineOf("time")));
+    answers = [refusal("conflict", { rule: "comes-with-profile", profile: { id, name: "base" } })];
+    await press(button("Attach", section().querySelector(".press")!));
+  };
+
+  test("leads to the line of the profile", async () => {
+    await open("place=worker");
+    await refuseTime("prf_base");
+    expect(said()).toContain("Not changed: profile base brings it. Attach a newer base or detach it.");
+    await press(button("Show profile base", section()));
+    expect(document.activeElement).toBe(profileLine("base"));
+  });
+
+  test("leads to the change that waits, with its Undo, where the profile only waits", async () => {
+    await open("place=worker", [row()], []);
+    await refuseTime("prf_base");
+    expect(said()).toContain("Not changed: profile base brings it. It waits to be attached at Workers. Undo that change first.");
+    answers = [new Response(null, { status: 204, headers: { "Bronzeward-Epoch": "e1" } })];
+    await press(button("Undo that change", section().querySelector(".press")!));
+    expect(sent.at(-1)).toMatchObject({ method: "DELETE", path: `${LIST}/chg_p?baseRevision=7` });
+  });
+
+  test("a version that a profile holds otherwise is not offered on the fragment's line", async () => {
+    await open("place=worker", [], [stands(machines, { fragments: [pin("time", "frv_t3", 3)] })]);
+    expect(lineOf("time").textContent).toContain("Newer: version 4");
+    expect(buttons(lineOf("time"))).toEqual(["Detach"]);
+  });
+
+  test("a waiting detach of a fragment says that a profile's copy stays", async () => {
+    serve([change("chg_1", { act: "detach", itemRevision: undefined, itemRevisionNumber: undefined })], { worker: answer("worker", [line(side("time", "frv_t3", "all", { profile: "base" }), [BIRCH, CEDAR])]) });
+    await mount();
+    expect(lineOf("time").textContent).toContain("A change waits: it goes from every worker. A copy that a profile brings stays.");
   });
 });
