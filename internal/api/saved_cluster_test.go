@@ -160,6 +160,7 @@ func TestSavedClusterReleaseReadsOwnText(t *testing.T) {
 		{"a source at an own text of no release", record(own, output), false, false, http.StatusInternalServerError},
 		{"an override by an own text of no release", record("{ibr}", override), false, true, http.StatusInternalServerError},
 	}
+	mustExec(t, d.db, `INSERT INTO own_text (id, cluster, document, embedded) VALUES ($1, $2, '', '[]')`, own, d.cluster)
 	var reviews []string
 	for i, c := range cases {
 		draft := d.draft
