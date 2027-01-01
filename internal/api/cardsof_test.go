@@ -311,9 +311,9 @@ func TestCardBareAddress(t *testing.T) {
 	}
 }
 
-// §3.1.2: the read asks the write about at most cardsChecked cards, and one new card. A card takes two
-// compositions at most, what was read and one address more, and the first of them none where its write
-// leaves the own text as it is.
+// §3.1.2: the read asks what was read for at most cardsChecked cards, then one address more while fewer
+// than cardsChecked compositions were made, and one new card. A write that leaves the own text as it is
+// costs no composition.
 func TestCardsOfChecksSoMany(t *testing.T) {
 	of := func(setting string) ([]configurationCard, int) {
 		text := "version: v1alpha1\nmachine:\n  type: worker\n  network:\n    interfaces:\n"
@@ -334,8 +334,12 @@ func TestCardsOfChecksSoMany(t *testing.T) {
 	}
 	// An address without a length is written back with one, so each takes a composition.
 	cards, composed := of("addresses: [192.0.2.%d]")
-	if composed != 2*cardsChecked+1 {
+	if composed != cardsChecked+1 {
 		t.Errorf("%d compositions", composed)
+	}
+	// What was read took every composition, so no card was asked about one address more.
+	if i := slices.IndexFunc(cards, func(c configurationCard) bool { return c.AddressNote != "" }); i >= 0 {
+		t.Errorf("%+v", cards[i])
 	}
 	// Past the number a card still has its values, and what its texts say against it.
 	if past := cards[cardsChecked]; past.Unchangeable != "" || past.DHCP == nil || *past.DHCP {

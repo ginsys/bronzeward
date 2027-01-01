@@ -38,9 +38,9 @@ type configurationOtherCards struct {
 	Unchangeable string `json:"unchangeable,omitempty"`
 }
 
-// cardsChecked is for how many cards of a machine a read asks the write: each question costs a
-// composition, two for each card at most, and a text can name very many cards. For the others the write
-// decides.
+// cardsChecked bounds what a read of a machine asks the write about its cards: a question can cost a
+// composition, and a text can name very many cards. What was read is asked first, for this many cards,
+// and then one address more while fewer compositions than this were made. Past that the write decides.
 const cardsChecked = 64
 
 // cardsOf is each card that a text of k names, and what holds for the others; nil, nil where the texts do
@@ -86,7 +86,11 @@ func cardsOf(k *cardCheck, contract string, brought []ingest.Sanitized, over *re
 	names := cardNames(k.today, k.was)
 	cards := make([]configurationCard, 0, len(names))
 	asked := 0
-	var shared []fragmentCards // composed at the first card that has an addressNote
+	type asRead struct {
+		card int
+		c    places.Card
+	}
+	var takes []asRead // the cards that take what was read
 	for _, name := range names {
 		today, was := cardReads(k.today.config, name), cardReads(k.was.config, name)
 		card := configurationCard{Name: name, Unchangeable: refused(name)}
@@ -110,17 +114,27 @@ func cardsOf(k *cardCheck, contract string, brought []ingest.Sanitized, over *re
 			card.Unchangeable = cardOrdersDiffer
 		case asked < cardsChecked:
 			asked++
-			// What was read is taken where its write leaves the own text as it is, so one address more is
-			// asked too: a person types another address, not the one that is there. The card stays
-			// changeable, because its gateways and DHCP can be.
-			if card.Unchangeable = kept(c); card.Unchangeable == "" && kept(oneMore(c)) != "" {
-				if shared == nil {
-					shared = fragmentsAlone(k)
-				}
-				card.AddressNote = addressNote(shared, name)
+			if card.Unchangeable = kept(c); card.Unchangeable == "" {
+				takes = append(takes, asRead{len(cards), c})
 			}
 		}
 		cards = append(cards, card)
+	}
+	// What was read is taken where its write leaves the own text as it is, so one address more is asked
+	// too: a person types another address, not the one that is there. The card stays changeable, because
+	// its gateways and DHCP can be.
+	var shared []fragmentCards // composed at the first card that has an addressNote
+	for _, x := range takes {
+		if k.kept >= cardsChecked {
+			break
+		}
+		if kept(oneMore(x.c)) == "" {
+			continue
+		}
+		if shared == nil {
+			shared = fragmentsAlone(k)
+		}
+		cards[x.card].AddressNote = addressNote(shared, cards[x.card].Name)
 	}
 
 	// A new card is asked with a name that no text holds, a waiting one included, and one address of the
