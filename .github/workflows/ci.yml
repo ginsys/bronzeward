@@ -434,10 +434,10 @@ jobs:
     # schema, and the command line of evidence 2 (scripts/ci/previous-release.sh), one leg each, side
     # by side (ginsys/bronzeward#1843). The job's result is success only when both legs are. The
     # services are go-db's, and go-db's pin step checks their images. The times are those of run
-    # 53157793204, when one job ran both. The database tests took 33 min 19 s and keep go-db's 40 min
-    # package limit: their leg's limit is about 1.5 times that. The command line took 11 min, and
-    # about 14 with the compile it now does first: its leg's limit is above the 25 min of its own
-    # `go test`, so that a hung test is named before the job is stopped.
+    # 53157793204, when one job ran both. The database tests took 33 min 19 s, and their leg's limit
+    # is about 1.5 times that; their packages keep go-db's 40 min limit. The command line took 11 min,
+    # and about 14 with the compile it now does first: its leg's limit is above the 25 min of its own
+    # `go test`, so that a hung test is still named when set-up and compile take less than 5 min.
     strategy:
       fail-fast: false
       matrix:
