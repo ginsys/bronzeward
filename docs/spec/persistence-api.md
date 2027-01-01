@@ -865,10 +865,12 @@ profiles stand.
 | `machines` | the machines of the answer that have it: with `machine=`, that one |
 
 It lists what is selected, not what decides: a profile whose fragments are all
-beaten, or give nothing, is listed. A selected name that the cluster holds no
-revision of has no line: it is in `refused`. A machine without an import base is
-listed with its profiles, also where nothing else of it is read. The member holds
-no text, so every role reads it whole. A change that waits is not in it.
+beaten, or give nothing, is listed. A machine without an import base is listed
+with its profiles, also where nothing else of it is read. A selected name that
+the cluster holds no revision of has no line: it is in `refused` for a machine
+with an import base, and for one without, whose selections are not judged,
+nowhere. The member holds no text, so every role reads it whole. A change that
+waits is not in it.
 
 #### A stored text over a bound
 

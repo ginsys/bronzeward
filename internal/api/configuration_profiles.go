@@ -25,8 +25,8 @@ type configurationProfileFragment struct {
 }
 
 // profilesOf reads the profiles that the machines' assignments select, by name. A selected name that the
-// view holds no revision of has no line: it is a fault of its machines. It asks the same statements for one
-// machine as for a hundred.
+// view holds no revision of has no line: it is a fault of each of its machines that has an import base. It
+// asks the same statements for one machine as for a hundred.
 func profilesOf(ctx context.Context, tx *sql.Tx, machines []standingMachine) ([]configurationProfile, error) {
 	out := []configurationProfile{}
 	if len(machines) == 0 {
