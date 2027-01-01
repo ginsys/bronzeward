@@ -263,6 +263,8 @@ section.editor > h3 { margin: 0 calc(var(--s4) * -1) var(--s4); padding: var(--s
 tbody th[scope="row"] { color: var(--foreground); }
 tbody tr:last-child th { border-bottom: 0; }
 td.action, th.action { text-align: right; white-space: nowrap; }
+/* A short name that reads as one word, such as "Version 12", in a table that gives its room to another column. */
+td.whole { white-space: nowrap; }
 /* The action column's hidden header word is absolutely positioned (.sr-only): with no positioned ancestor it sits where it would flow, at the
    right end of a wide table, outside the scroll region's clip, and scrolls the page sideways. The cell is its containing block. */
 th.action { position: relative; }

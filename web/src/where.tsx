@@ -33,6 +33,10 @@ export const inCluster = (cluster: string, of: string, ...below: ReactNode[]): R
 export const inRules = (cluster: string, listed = true): ReactNode =>
   <Where trail={[<Section key="clusters" of="/clusters" />, <ClusterLink key="cluster" id={cluster} />, ...(listed ? [<Ref key="rules" to={ruleListPath(cluster)}>{RULES_LINK}</Ref>] : [])]} />;
 
+// A cluster's versions: the list names the cluster, and one version names the list too.
+export const inVersions = (cluster: string, listed = true): ReactNode =>
+  <Where trail={[<Section key="clusters" of="/clusters" />, <ClusterLink key="cluster" id={cluster} />, ...(listed ? [<Ref key="versions" to={`/clusters/${encodeURIComponent(cluster)}/versions`}>Versions</Ref>] : [])]} />;
+
 export const machineLink =(id: string): ReactNode => <MachineById key="machine" id={id} />;
 export const objectLink = (id: string): ReactNode => <Named key={id} id={id} />;
 

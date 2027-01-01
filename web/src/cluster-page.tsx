@@ -21,6 +21,7 @@ import { ruleListPath } from "./rule-paths.ts";
 import { safeWord } from "./safe.ts";
 import { Action, useGate, useRoles } from "./shell.tsx";
 import { Status, useAnnounced } from "./states.tsx";
+import { versionsPath } from "./versions.tsx";
 import { TalosAccessSign } from "./talosaccess.tsx";
 import { AdminAccess } from "./handout.tsx";
 import { inSection } from "./where.tsx";
@@ -276,7 +277,7 @@ export function ClusterItem({ id }: { id: string }) {
   const talos = talosLine(d.contract, items(machines));
   return (
     <>
-      <PageHead heading={d.name} where={inSection("/clusters")} actions={<><Ref to={configurationPath(d.id)} button="outline">Configuration</Ref><Ref to={changesPath(d.id)} button="outline">Changes</Ref><Ref to={ruleListPath(d.id)} button="outline">{RULES_LINK}</Ref>{share && <span className="own-row"><ShareLink cluster={d.id} /></span>}</>}>
+      <PageHead heading={d.name} where={inSection("/clusters")} actions={<><Ref to={configurationPath(d.id)} button="outline">Configuration</Ref><Ref to={changesPath(d.id)} button="outline">Changes</Ref><Ref to={versionsPath(d.id)} button="outline">Versions</Ref><Ref to={ruleListPath(d.id)} button="outline">{RULES_LINK}</Ref>{share && <span className="own-row"><ShareLink cluster={d.id} /></span>}</>}>
         {/* Drawn empty until the state is known: its place keeps a long name's lines the same. */}
         <p className="beside-name" data-testid={state && "cluster-state"}>{state !== undefined && <StateBadge of={state} />}</p>
       </PageHead>

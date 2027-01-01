@@ -15,6 +15,7 @@ import { withKinds } from "./problems.tsx";
 import { safeWord } from "./safe.ts";
 import { machineConfigurationPath } from "./configuration.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
+import { VersionRows } from "./versions.tsx";
 import { inCluster, inSection } from "./where.tsx";
 import { CHANGED_ON_THE_MACHINE, contentEqualSentence, NAME_NOT_READ, CONFIG_IT_WOULD_RECEIVE, CREATE_A_DRAFT, DECIDE_ON_THE_CHANGE, NO_CONFIG_TO_RECEIVE, OPEN_THE_FULL_REVIEW, DIFFERS_IN_FORM_ONLY, FORM_ONLY_NOTE, FREEZE_THIS_MACHINE, MACHINE_NOTE, NAME_THIS_MACHINE, RELEASE_NOT_APPLIED_YET, RENAME_MACHINE, roleWords, UNFREEZE_OR_DECIDE, UNFREEZE_THE_MACHINE } from "./words.ts";
 import { HostWaits, hostRefusalNode } from "./host-waits.tsx";
@@ -543,6 +544,7 @@ export function MachineShown({ id, m, obs, km, ko, tl, kt, older, busy, changed,
       </Panel>
       <Panel title="Details" label="Machine details">
         <dl>
+          <VersionRows m={d} />
           <dt>Desired</dt><dd>{release(d.desired)}</dd>
           <dt>Applied</dt><dd>{d.applied === null ? "none" : <>{release(d.applied.release)} by {safeWord(d.applied.source)}</>}</dd>
           <dt>Import base</dt><dd data-testid="import-base">{d.applied?.importBase == null ? "none" : <ImportBaseRef id={d.applied.importBase} />}</dd>
