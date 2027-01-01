@@ -80,7 +80,7 @@ const versionDetail = `{"release":"rel_bbbbbbbbbbbbbbbbbbbbbbbbba","number":2,"p
 // versionServer serves cluster alpha, whose version list has two pages, and its version 2.
 func versionServer(t *testing.T) func() []string {
 	t.Helper()
-	setServerFacts(t, 69, nil)
+	setServerFacts(t, 72, nil)
 	versions := "GET /api/v1/clusters/" + clusterA + "/versions"
 	answers := clusterAnswers()
 	answers[versions] = `{"items":[{"release":"rel_ccccccccccccccccccccccccca","number":3}],"next":"c2"}`
@@ -137,10 +137,10 @@ func TestVersionShowRefusals(t *testing.T) {
 			t.Errorf("%s: exit %d, out %q, stderr %q; want %q", c.ref, code, out, errOut, c.want)
 		}
 	}
-	setServerFacts(t, 68, nil)
+	setServerFacts(t, 70, nil)
 	seen := recoveryServer(t, clusterAnswers(), "")
-	if code, _, errOut := runDrift(t, "version", "show", "2", "--cluster", "alpha"); code != 2 || !strings.Contains(errOut, "needs revision 69 or later") {
-		t.Errorf("revision 68: exit %d, stderr %q", code, errOut)
+	if code, _, errOut := runDrift(t, "version", "show", "2", "--cluster", "alpha"); code != 2 || !strings.Contains(errOut, "needs revision 72 or later") {
+		t.Errorf("revision 70: exit %d, stderr %q", code, errOut)
 	}
 	for _, r := range seen() {
 		if strings.Contains(r, "/clusters") {
