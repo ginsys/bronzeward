@@ -488,7 +488,7 @@ block prints `snapshot saved` once it has kept both; without that line, run it a
 file. The restore run read the time apart; this form ran only against stand-ins for `kubectl` and `date`.
 
 ```sh
-read -r -s T && date --rfc-3339=seconds >openbao.snap.time.new &&
+read -r -s T && date -u '+%Y-%m-%d %H:%M:%S+00:00' >openbao.snap.time.new &&
   printf '%s\n' "$T" | kubectl -n bronzeward exec -i bronzeward-openbao-0 -- sh -c \
   'read -r BAO_TOKEN && export BAO_TOKEN && bao operator raft snapshot save /openbao/data/backup.snap >&2 &&
    cat /openbao/data/backup.snap && rm /openbao/data/backup.snap' >openbao.snap.new &&
@@ -648,7 +648,7 @@ a patch of the live object.
          source: backup
          database: bronzeward
          owner: bronzeward
-         recoveryTarget: {targetTime: "<the time noted before the snapshot, such as 2027-01-01 12:00:00+01:00>"}
+         recoveryTarget: {targetTime: "<the time noted before the snapshot, such as 2027-01-01 12:00:00+00:00>"}
      externalClusters:
        - name: backup
          plugin:
@@ -678,8 +678,9 @@ a patch of the live object.
    wrote to (`bronzeward-db-2` in the run). This `Cluster` writes there from now on, **your next restore reads
    it**, and the old place stays as it is.
 
-   PostgreSQL does not start where the log ends before your time, or nothing was committed after it. Delete
-   this `Cluster` then, give an earlier time and apply again, and in step 7 count from that time (not run).
+   PostgreSQL does not start where the log ends before your time, or nothing was committed or rolled back after
+   it. Delete this `Cluster` then, give an earlier time and apply again, and in step 7 count from that time (not
+   run).
 
    Then check that it is yours: the counts of [what a loss looks like](#what-a-loss-looks-like) are not
    `0|0|0`.
@@ -744,6 +745,10 @@ a patch of the live object.
    kubectl -n bronzeward patch resourcesetinputprovider bronzeward --type merge -p \
      '{"spec":{"defaultValues":{"recoveryStart":false}}}'
    ```
+
+   A machine that stays closed is released [by hand](../recovery.md#6-by-hand-a-machine-that-stays-closed).
+   Where there is no machine, or the person who entered was revoked or denied,
+   [exit by hand](../recovery.md#7-exit-by-hand).
 
 10. **Take a base backup now.** Until there is one, the new place holds only log, and nothing can be restored
     from it; the schedule's next run can be a day away.
