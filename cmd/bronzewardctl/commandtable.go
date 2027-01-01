@@ -222,8 +222,9 @@ var cmdTable = []cmdEntry{
 			"settings of the card stay, but a default route loses its source address where that address goes. It reads the card first, as the\n" +
 			"change that waits gives it where there is one. Where the card has an address or a gateway that you do not give and do not name with\n" +
 			"--remove, it sends nothing and prints the command that takes it away, and the command that keeps it where one card can hold both.\n" +
-			"Where config cards says that the card cannot be given another address here, it prints no command that writes other addresses. A\n" +
-			"card that no text and no waiting change names is written as a new card, and the answer says so. Where a change waits for this card\n" +
+			"Where config cards says that the card cannot be given another address here, it prints no command line when it stops or when the\n" +
+			"server refuses the write as stale, and says what to decide. A card that no text and no waiting change names is written as a\n" +
+			"new card, and the answer says so. Where a change waits for this card\n" +
 			"already, --base names that change's revision. Without it, or with another, the command sends nothing and exits 2, where config set is\n" +
 			"refused by the server with exit 1. It needs API revision 67 or later.\n" +
 			"From revision 73, where no change of the card waits, the server refuses the write if a publication gave the card something else\n" +

@@ -815,7 +815,8 @@ All addresses can still be taken away. The sentence says that the card cannot be
 given another address here, names the fragments that give one, where they are
 known, and says that the addresses are changed there. It rests on that one probe:
 the write decides. A client shows the sentence beside the card and beside the
-addresses that a person types, and offers no command that writes other addresses.
+addresses that a person types. The CLI prints no command line for such a card
+where `config card` stops or its write is refused as stale.
 For the cards
 that the texts name, a read first asks what was read, for at most 64 cards, and
 then one address more while it has composed fewer than 64 writes; a write that

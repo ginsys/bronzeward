@@ -60,59 +60,42 @@ func TestCards(t *testing.T) {
 	f.want(r, 2, "that this command does not name", "eth0: This card cannot be given another address here: the fragment net",
 		"Nothing was sent.")
 	f.want(author("changes", "show", "lab-a"), 0, "No change waits in this cluster.")
-	// The card stands in a fragment, so the server refuses a write that gives it another address, and no line does.
-	if strings.Contains(r.err, ": bronzewardctl ") {
-		t.Errorf("a line that the server refuses: %s", r.err)
-	}
 	f.want(author("config", "card", "lab-a", "eth0", "--machine", e.s.machine, "--address", "192.0.2.11/24", "--address", "192.0.2.10/24",
 		"--address", "2001:db8::10/64", "--gateway", "192.0.2.1", "--dhcp", "off"), 1, "it cannot be changed here yet")
 
-	// Every line that a stopped command prints for this card is taken by the server, with no change waiting and with one.
-	offered := regexp.MustCompile(`(?m)^(To [^:\n]*: )bronzewardctl `)
-	undoes := regexp.MustCompile(`changes undo '([^']*)' '(chg_[^']+)' --base (\d+)`)
-	var undoWaiting []string // the line that undoes what waits for the card
-	wait := func(waits []string) {
+	// The card stands in a fragment, so no stopped command prints a line for it, with no change waiting and with one.
+	const noLine = "No command is printed for this card:"
+	noCommand := func(r result) {
 		t.Helper()
-		r := write("eth0", waits...)
-		f.want(r, 0)
-		undoWaiting = undoes.FindStringSubmatch(r.out)
+		if strings.Contains(r.err, ": bronzewardctl ") {
+			t.Errorf("a command line: %s", r.err)
+		}
 	}
-	everyLine := func(waits []string) {
+	noCommand(r)
+	stopped := func() {
 		t.Helper()
-		ran := 0
 		const addresses = "--address 192.0.2.10/24 --address 2001:db8::10/64 "
 		for _, args := range []string{
-			"--address 192.0.2.11/24 --dhcp off",
 			"--address 192.0.2.10/24 --gateway 192.0.2.1 --dhcp off",
 			addresses + "--dhcp off",
+			addresses + "--gateway 192.0.2.2 --dhcp off",
 			"--no-address --dhcp off",
 		} {
-			stopped := write("eth0", strings.Fields(args)...)
-			f.want(stopped, 2, "Nothing was sent.")
-			for _, m := range offered.FindAllStringSubmatch(stopped.err, -1) {
-				// Printed anew: the line before it moved the revision of what waits.
-				done := printed(write("eth0", strings.Fields(args)...).err, m[1])
-				f.want(done, 0)
-				ran++
-				u := undoes.FindStringSubmatch(done.out)
-				if u == nil {
-					t.Fatalf("no line that undoes it in\n%s", done.out)
-				}
-				f.want(author("changes", "undo", "lab-a", u[2], "--base", u[3]), 0)
-				if waits != nil {
-					wait(waits)
-				}
-			}
-		}
-		if ran == 0 {
-			t.Error("no stopped command printed a line")
+			r := write("eth0", strings.Fields(args)...)
+			f.want(r, 2, noLine, "Nothing was sent.")
+			noCommand(r)
 		}
 	}
-	everyLine(nil)
-	waits := strings.Fields("--address 192.0.2.10/24 --address 2001:db8::10/64 --gateway 192.0.2.1 --dhcp on")
-	wait(waits)
-	everyLine(waits)
-	f.want(author("changes", "undo", "lab-a", undoWaiting[2], "--base", undoWaiting[3]), 0)
+	stopped()
+	undoes := regexp.MustCompile(`changes undo '([^']*)' '(chg_[^']+)' --base (\d+)`)
+	r = write("eth0", strings.Fields("--address 192.0.2.10/24 --address 2001:db8::10/64 --gateway 192.0.2.1 --dhcp on")...)
+	f.want(r, 0)
+	waiting := undoes.FindStringSubmatch(r.out)
+	if waiting == nil {
+		t.Fatalf("no line that undoes it in\n%s", r.out)
+	}
+	stopped()
+	f.want(author("changes", "undo", "lab-a", waiting[2], "--base", waiting[3]), 0)
 
 	// A card that no text names is written into the machine's own settings.
 	f.want(write("eth1", "--address", "192.0.2.20/24", "--address", "2001:db8:1::20/64", "--gateway", "2001:db8:1::1", "--dhcp", "off"), 0,
@@ -228,9 +211,9 @@ func TestCards(t *testing.T) {
 		return false
 	})
 	r = write("eth0", keep...)
-	f.want(r, 1, "Not changed: eth0 has changed since it was read. It now has: ", "198.51.100.5/24", "To run it again against what the card has now: ")
+	f.want(r, 1, "Not changed: eth0 has changed since it was read. It now has: ", "198.51.100.5/24", noLine)
+	noCommand(r)
 	e.in.set(nil, nil)
-	f.want(printed(r.err, "To run it again against what the card has now: "), 2, "has 198.51.100.5/24 that this command does not name", "Nothing was sent.")
 
 	// The first send arrived and nothing changed: the repeat gets the stored answer.
 	post(func(w http.ResponseWriter, q *http.Request) bool { e.in.commit(w, q); return true })
