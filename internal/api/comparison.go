@@ -650,8 +650,10 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 		rule places.Rule
 	}
 	had, openBefore := map[kind]bool{}, read.opened()
-	for _, f := range read.decided.Lift().Refusals {
-		had[kind{f.Key, f.Rule}] = true
+	if unstored == "" { // no stored places say what was refused before
+		for _, f := range read.decided.Lift().Refusals {
+			had[kind{f.Key, f.Rule}] = true
+		}
 	}
 	taken, refused, held := next.moved(base.decided.Lift(), decided, kept, func(f places.Refusal) bool {
 		_, ordered := openBefore(f.Key)
@@ -764,7 +766,12 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 		}
 		b.Settings[i].Would = &value
 	}
-	b.warn(today, rest)
+	// A warning names no value that a setting hides for being a secret.
+	var secrets []string
+	for i, t := range edited {
+		secrets = append(secrets, ingest.ScalarsAt(t.Body, next.marked[i])...)
+	}
+	b.warn(today, rest, secrets)
 	return nil
 }
 

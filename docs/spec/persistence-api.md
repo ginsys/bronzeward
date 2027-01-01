@@ -3416,7 +3416,7 @@ all.
 | `machine` | identifier, name and role |
 | `changes` | the identifier and revision of each row of a place that the machine is in; for a machine with no recorded role also each row at `controlplane` or `worker`, with `reaches: false`. Where the list differs, the answer is outdated |
 | `release` | the `Applied` release, or `null`, and `sameTexts`, below |
-| `compared`, `reason`, `unreadable` | `false` with `no-release`, `no-import-base`, `too-large`, `todays-order` ([where](#a-setting-that-todays-order-still-decides)) or a reason of compilation §6.4. Nothing is then compared, and the page never says "no change". `unreadable` names the side that cannot be read, `stored` or `changes`; `todays-order` names none. With `stored`, where the texts with the attached items changed read, `settings` still lists every setting of what the machine would get, each with `would` and with no `stored` or `changed`, and the clients say that what changes cannot be shown ([the save](#a-machine-that-cannot-be-compared)) |
+| `compared`, `reason`, `unreadable` | `false` with `no-release`, `no-import-base`, `too-large`, `todays-order` ([where](#a-setting-that-todays-order-still-decides)) or a reason of compilation §6.4. Nothing is then compared, and the page never says "no change". `unreadable` names the side that cannot be read, `stored` or `changes`; `todays-order` names none. With `stored`, where a waiting detach or new version leaves texts that read, `settings` still lists every setting of what the machine would get, each with `would` and with no `stored` or `changed`, and the clients say that what changes cannot be shown ([the save](#a-machine-that-cannot-be-compared)) |
 | `settings` | each setting with what is `stored`, what the machine `runs` and what it `would` get, each with `from`, `beats` and `same`, or with `sides`; `changed`, and the rows that touch it |
 | `published` | every setting in which the stored cluster, without the rows, differs from what the machine `runs`, whatever `sameTexts` says: "published, not on this machine yet" |
 | `blocked` | "Cannot be saved": what Talos refuses in the result and not in the stored cluster, what the place rules refuse (`kind` `place`), and each stored row that the write would no longer take (`does-not-fit`), with its `settings`, its `change` and a `message` that holds no value |
@@ -3566,8 +3566,8 @@ says no card's name.
   veth pair with an address that leads nowhere.
   Where Talos still asks by itself and the old list has no entry, nothing says which
   cards there are, and as long as that stays so there is no warning.
-- `warnings` is `[]` where there is none. It is absent where nothing is compared,
-  and where Talos does not load that configuration. With entries
+- `warnings` is `[]` where there is none. It is absent where the answer shows no
+  result, and where Talos does not load that configuration. With entries
   under `blocked`, the warnings are of what the comparison shows.
 - A gateway is counted where a link document or the old interface list writes a
   default route. Priority is Talos's: the metric, 1024 where none or 0 is
@@ -3621,13 +3621,20 @@ today's order, and nothing at or inside it is taken, nor is a block around a
 value that stays there left out or emptied. An `unset` there gives what that
 order says without the value that is unset.
 
+Where the stored texts cannot be read, they had no refusal, and what counts as
+the order deciding before is read in the texts that the changed items leave. The
+clash of a value and a block above is read in those texts too, and in them with
+the changes: a text that a change takes away takes no part. Where it is found,
+the answer is the one of the stored texts, with no settings.
+
 At an empty block `would` can differ from a composition of the texts with the
 changes: where a change writes or leaves an empty block that wins nothing else,
 `would` can say nothing, and it can keep an empty block that such a composition
 drops. A save writes what `would` says.
 
 Where the texts that a change of an item leaves cannot be read, nothing is
-compared, with that reason and `unreadable: changes`.
+compared, with that reason and `unreadable: changes`. Where the stored texts
+cannot be read either, their reason and `unreadable: stored` stay.
 
 #### Who gets what
 

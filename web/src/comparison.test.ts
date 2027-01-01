@@ -311,6 +311,11 @@ describe("one machine", () => {
     expect(t).not.toContain("Today");
   });
 
+  test("a setting that a change touches and that the result holds no value for says so", async () => {
+    await unread([untouched("FIRST"), setting({})]);
+    expect(entry("w1").querySelector(".machine-said > ul")!.textContent).toContain("env ANothing is written here.");
+  });
+
   test("where no change touches a setting of such a result, the fold alone stands", async () => {
     await unread([untouched("FIRST")]);
     expect(entry("w1").querySelector(".machine-said > ul")).toBeNull();

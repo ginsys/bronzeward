@@ -466,6 +466,8 @@ func (v changesView) detail(a apitypes.Comparison) error {
 			side("Today", s.Stored)
 		case s.Changed == nil && s.Would != nil:
 			side("", s.Would)
+		case gets:
+			t.say("  Nothing is written here.")
 		case moves:
 			if s.Stored != nil {
 				side("Today", s.Stored)

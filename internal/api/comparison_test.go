@@ -471,6 +471,24 @@ func TestComparisonSecretAlias(t *testing.T) {
 	}
 }
 
+// A warning names no value that the page hides: a card's name that is such a value by an alias is not said.
+func TestComparisonSecretAliasWarning(t *testing.T) {
+	const plain = "BWSYNTH-aliased"
+	m := storedShape{}.build(t, shapeBase(t, "v1.14", machine.TypeWorker))
+	m.sources["ibr"] = storedSource{document: "version: v1alpha1\nmachine:\n  type: worker\n  token: t\n" +
+		"  registries: {config: {reg.example.test: {auth: {password: &p " + plain + "}}}}\n" +
+		"  network:\n    interfaces:\n" +
+		"      - {interface: *p, routes: [{network: 0.0.0.0/0, gateway: 192.0.2.1}]}\n" +
+		"      - {interface: eth1, routes: [{network: 0.0.0.0/0, gateway: 192.0.2.2}]}\n"}
+	b := comparisonBody{Settings: []comparisonSetting{}, Compared: new(bool)}
+	if err := b.compare(m, "v1.14", []waitingRow{waiting("r", "machine", "set", "/machine/env/A", "v")}, waitingItems{}, noReferences); err != nil {
+		t.Fatal(err)
+	}
+	if raw := mustJSON(t, b); len(b.Warnings) != 1 || strings.Contains(raw, plain) {
+		t.Errorf("%s", mustJSON(t, b.Warnings))
+	}
+}
+
 // comparedUnit is the comparison of one stored shape with rows, whose places hold no reference.
 func comparedUnit(t *testing.T, s storedShape, rows ...waitingRow) (string, comparisonBody) {
 	t.Helper()
