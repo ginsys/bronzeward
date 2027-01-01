@@ -4063,7 +4063,7 @@ answer. Test: each route with the previous release's client.
 | --- | --- |
 | A person approves a plan of a saved release | the mark can hold `created-plan`, `published`, `owned-automation` and `authored-reused`, never `authored-change`, and nothing for a typed value |
 | The equivalence check and the proposals read a saved release | they compose it from its import base alone, and the check finds no key record at an own text |
-| A person reads the configuration of a saved machine | it shows the import base in use with nothing attached: until the version is applied the one applied before, and `no-import-base` where no release of the machine was applied |
+| A person reads the configuration of a saved machine | it shows the import base in use with nothing attached: until the version is applied the one applied before, or a published split of it that the version took (§3.2), and `no-import-base` where no release of the machine was applied |
 | A person accepts such a proposal | it writes a draft that cannot be published (§11.1), which the person discards. No standing rule approves a plan of the cluster |
 - Routes and members take the next free API revision (§9.1) when built, with
   their rows in the tables of §9.2, §10.3.4 and §10.6.

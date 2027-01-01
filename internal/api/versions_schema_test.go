@@ -260,6 +260,11 @@ func TestVersionTablesRefuse(t *testing.T) {
 		wantState(t, tx, "", "", itemRow, rel, d.cluster, frv, "library")
 		wantState(t, tx, foreign, "", itemRow, rel, d.cluster, theirs, "library")
 		wantState(t, tx, check, "", itemRow, rel, d.cluster, theirs, theirCluster)
+		// The save draft is a draft of its cluster, and a shown name has a name's form.
+		wantState(t, tx, foreign, "cluster_save_draft", `UPDATE cluster SET save_draft = (SELECT draft FROM release
+			WHERE id = $1) WHERE id = $2`, rel, theirCluster)
+		wantState(t, tx, check, "fragment_shown_name_check", `UPDATE fragment SET shown_name = 'Not A Name'
+			WHERE id = $1`, frg)
 		// So is the profile revision that brings it.
 		var pinned string
 		if err := tx.QueryRow(`INSERT INTO profile_revision (id, cluster, name, author, created_at)
@@ -281,6 +286,16 @@ func TestVersionTablesRefuse(t *testing.T) {
 			id.New(id.FragmentRevision), frv).Scan(&second); err != nil {
 			t.Fatal(err)
 		}
+		// These checks run at commit, so the order of a release's rows decides nothing.
+		mustExec(t, tx, `SAVEPOINT early`)
+		text := id.New(id.OwnText)
+		mustExec(t, tx, occurrence, rel, object, "registry/early", text, 30)
+		mustExec(t, tx, releaseText, rel, d.cluster, text)
+		mustExec(t, tx, source, rel, d.cluster, frg, second, true)
+		wantState(t, tx, check, "release_source_from_version", `SET CONSTRAINTS copied IMMEDIATE`)
+		mustExec(t, tx, `INSERT INTO version (release, cluster, made_by) VALUES ($1, $2, 'save')`, rel, d.cluster)
+		wantState(t, tx, foreign, "release_own_text_text", `SET CONSTRAINTS own_text_written IMMEDIATE`)
+		mustExec(t, tx, `ROLLBACK TO SAVEPOINT early`)
 		// A publication is judged as before, and its own text declares nothing.
 		mustExec(t, tx, `SET CONSTRAINTS effective IMMEDIATE`)
 		mustExec(t, tx, `SET CONSTRAINTS own_text_written IMMEDIATE`)
@@ -312,6 +327,11 @@ func TestVersionTablesRefuse(t *testing.T) {
 			VALUES ($1, $2, 'back', $1)`, rel, d.cluster)
 		mustExec(t, tx, `INSERT INTO version (release, cluster, made_by, from_release) VALUES ($1, $2, 'back', $3)`,
 			rel, d.cluster, saved)
+		// The chain check runs at commit too: the row goes in, and the commit would refuse it.
+		mustExec(t, tx, `SAVEPOINT early`)
+		mustExec(t, tx, machineRow, rel, d.cluster, d.machine, bare, nil)
+		wantState(t, tx, check, "version_machine_chained", `SET CONSTRAINTS chained IMMEDIATE`)
+		mustExec(t, tx, `ROLLBACK TO SAVEPOINT early`)
 		mustExec(t, tx, `SET CONSTRAINTS chained IMMEDIATE`)
 		wantState(t, tx, check, "version_machine_chained", machineRow, rel, d.cluster, d.machine, pointer, nil)
 		// A version that holds no row for the machine holds no texts of it either.
