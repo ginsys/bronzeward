@@ -713,21 +713,34 @@ func (b *comparisonBody) compare(m standingMachine, contract string, rows []wait
 	if err := b.settings(read, openAt, reordered, rows, stored, next, decided, would, got, taken, refused); err != nil {
 		return err
 	}
-	// The profile that brings a text is the one that does with the changes at that text's place, also
-	// where its setting stays.
+	// Every side of what the machine would get names the profile that brings its text with the changes
+	// at that text's place, also where the setting stays.
 	brought := placedAnswer{texts: with}
-	for i, s := range b.Settings {
-		if s.Would == nil || s.Would.From == nil {
-			continue
-		}
-		value, from := *s.Would, *s.Would.From
+	name := func(side *configurationSide) {
 		for n := range with {
-			if t := brought.text(n); !t.Own && t.Revision == from.Revision && t.Place == from.Place {
-				from.Profile, value.From = t.Profile, &from
-				b.Settings[i].Would = &value
-				break
+			if t := brought.text(n); !t.Own && t.Revision == side.Revision && t.Place == side.Place {
+				side.Profile = t.Profile
+				return
 			}
 		}
+	}
+	for i, s := range b.Settings {
+		if s.Would == nil {
+			continue
+		}
+		value := *s.Would // a setting that stays shares its sides with the stored value
+		if value.From != nil {
+			from := *value.From
+			name(&from)
+			value.From = &from
+		}
+		value.Beats, value.Same, value.Sides = slices.Clone(value.Beats), slices.Clone(value.Same), slices.Clone(value.Sides)
+		for _, sides := range [][]configurationSide{value.Beats, value.Same, value.Sides} {
+			for n := range sides {
+				name(&sides[n])
+			}
+		}
+		b.Settings[i].Would = &value
 	}
 	b.warn(read.composed, rest)
 	return nil
