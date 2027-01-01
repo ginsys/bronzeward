@@ -46,7 +46,7 @@ func (e *env) versionList(args []string) error {
 }
 
 // versionRevision is the API revision that serves one version of a cluster.
-const versionRevision = 69
+const versionRevision = 72
 
 // versionShow prints one version of a cluster, named by its number or its release: the fragments at
 // each place, then each machine with what it attaches itself. It prints no machine's own text, in
