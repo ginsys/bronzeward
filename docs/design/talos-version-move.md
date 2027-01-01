@@ -17,7 +17,7 @@ when a person says so, after the machines.
 
 | What the person does | What the pages and commands say |
 | --- | --- |
-| **1. Prepares.** Opens the cluster's page, presses **Move to Talos v1.15** and reads the list on top. Nothing has to be upgraded yet. | The machines that leave a Kubernetes image unnamed: name the version for them first. The machines on a Kubernetes that v1.15 does not take. The settings that name a v1.14 installer. |
+| **1. Prepares.** Opens the cluster's page, presses **Move to Talos v1.15** and reads the list on top. Nothing has to be upgraded yet. | The machines that leave a Kubernetes image unnamed: name the version, save, and send it to each before it is upgraded. The machines on a Kubernetes that v1.15 does not take. The settings that name a v1.14 installer. |
 | **2. Upgrades one machine** with `talosctl upgrade`. | The machine: "Runs Talos v1.15.0". The cluster: "Configuration written for v1.14. Machines run v1.15 (1) and v1.14 (4)." A version that Bronzeward does not support, such as v1.16, stays refused. |
 | **3. Goes on working** for hours or days: changes, saves, sends. | Everything works as before, on both kinds of machine. A setting that only v1.15 knows is refused: "not known in Talos v1.14". |
 | **4. Upgrades the rest.** | The counts move. The move page lists the machines that still run v1.14 or cannot be read. |
@@ -31,14 +31,14 @@ refusals with the same machine names.
 
 **A machine takes the cluster's version or a newer one.** Bronzeward saves for, and sends to, a machine
 that runs the cluster's version or a newer version that Bronzeward supports. Today it must be the same
-version, and a publication reads every machine, so from the first upgrade to the last nothing can be
-published or applied to any machine. Not chosen: keeping the exact match and asking people not to change
-anything while they upgrade.
+version: a publication reads every machine, so from the first upgrade to the last nothing can be
+published, and nothing can be applied to an upgraded machine. Not chosen: keeping the exact match and
+asking people not to change anything while they upgrade.
 
 This holds because a v1.15.0 machine takes v1.14 configuration, reads it back the same and shows no
 drift: [measured](#what-this-rests-on) on a worker and a control plane in containers.
 
-**The Kubernetes version is named in the settings first.** A machine whose configuration names no
+**The Kubernetes version is named in the settings, and sent, first.** A machine whose configuration names no
 kubelet image gets a newer kubelet from the Talos upgrade itself. Its Kubernetes changes without
 anybody asking, and the kubelet can then be newer than the API server, which Kubernetes does not
 support. A v1.15 machine without an image runs 1.38.0
@@ -47,8 +47,11 @@ release records 1.37.1 for it. A control plane's API server, controller manager,
 images have the same default: where the field is empty, the Talos library fills in its own Kubernetes
 version (read in `pkg/machinery/config/types/v1alpha1`, not measured on a node). So Bronzeward names
 every machine that leaves one of these unnamed, on the move page before the first upgrade and on the
-cluster's page while versions are mixed. Not chosen: recording the default of the version that each
-machine runs, because a release would then depend on a read that is old after the next upgrade.
+cluster's page afterwards. The person names the version and sends it to each machine before upgrading
+it: a name that waits, or is saved and not sent, has not reached the machine. From the moment a machine
+of a v1.14 cluster runs v1.15, and after the move, every save that leaves one of these images unnamed
+is refused. Not chosen: recording the default of the version that each machine runs, because a release
+would then depend on a read that is old after the next upgrade.
 
 **Moving is its own act, like going back.** It saves a version with the same settings and the new
 cluster's version. It is refused while a change or an import waits. The cluster's version changes
@@ -70,7 +73,7 @@ Each line names the machine, and nothing is changed.
 | a machine runs an older version than the target, or cannot be read | upgrades it, or brings it back |
 | a change or an import waits | saves it, or undoes it |
 | a machine's Kubernetes version is outside the target's: v1.15 does not take 1.32 | upgrades Kubernetes first, outside Bronzeward, and imports the machines again |
-| machines would come to different Kubernetes versions, such as one at 1.37.1 and one with no image | names the version the cluster runs, for all machines |
+| a machine leaves a Kubernetes image unnamed, or machines would come to different Kubernetes versions | names the version the cluster runs, for all machines |
 | the target version refuses a setting | changes or removes the setting |
 
 A setting that names a v1.14 installer image is listed and does not stop the move: a later installation
@@ -84,13 +87,17 @@ shows any other difference.
 
 ### Going back and moving back
 
-- Going back to a version whose Kubernetes version v1.15 does not take is refused, naming the machines.
-  The way is to move back to v1.14 first, then go back.
+- Going back to a version from before the Kubernetes images were named is refused, naming the
+  machines. The person changes the single settings instead.
+- Going back to a version whose Kubernetes version v1.15 does not take is refused while a machine runs
+  v1.15, also after moving back: the running version counts, not only the cluster's. The machines go
+  back to v1.14 with `talosctl` first.
 - Moving back is refused where a setting is one that only v1.15 knows.
-- A machine that was **installed new** with v1.15 configuration cannot be saved for v1.14. While it is
-  in the cluster, there is no way back, and before the move it stops every save. To add a machine
-  before the move, generate its configuration for v1.14
-  (`talosctl gen config --talos-version v1.14`). Where its import already waits, undo it, move, and
+- A machine whose import holds v1.15 documents, such as one **installed new** with v1.15 configuration,
+  cannot be saved for v1.14. While Bronzeward holds that import as the machine's base there is no way
+  back, and before the move it stops every save. A machine that is not imported is outside the save and
+  stops nothing. To add a machine before the move, generate its configuration for v1.14
+  (`talosctl gen config --talos-version v1.14`). Where such an import already waits, undo it, move, and
   import again.
 
 ### If an upgrade changes the configuration
@@ -141,9 +148,10 @@ Each step is one pull request with its own use. Line numbers below are of commit
   [persistence and API §6.1.1](../spec/persistence-api.md#611-publication-observations) and
   [execution and recovery §1](../spec/execution-recovery.md#1-supported-operation-and-state-values)
   say "the same minor version" today.
-- **Also:** the cluster's page names the machines that leave a Kubernetes image unnamed while versions
-  are mixed. The compiler tells this for the kubelet today (`KubeletImageUnset`); the four control
-  plane images need the same test.
+- **Also:** the cluster's page names the machines that leave a Kubernetes image unnamed, and a
+  publication is refused for them as said above. It is also refused where a machine's Kubernetes version
+  is outside what its running Talos takes. The compiler tells an unnamed image for the kubelet today
+  (`KubeletImageUnset`); the four control plane images need the same test.
 - **To settle in the build:** where the names are computed; the refusal's words for a machine that is
   older. A server of the release before, beside this one, still asks for the same version.
 
@@ -156,6 +164,9 @@ Each step is one pull request with its own use. Line numbers below are of commit
   ([persistence and API §3.8](../spec/persistence-api.md#38-versions)). The version list says the move.
 - **Tables:** `cluster.contract`, written only by that save's commit; the save's request holds the
   target; `release.contract` already records each version's.
+- **A change that arrives while the move runs:** the commit locks the cluster's row, as a waiting-change
+  write does, and fails where a change or an import waits at that moment. Nothing written for v1.14 is
+  left waiting under v1.15.
 - **To settle in the build:** the command's name; that a machine whose configuration does not change
   is not asked to be sent again; what a page reads while a move is queued; a test that moves a cluster
   with an imported v1.14 machine and compares the result on a v1.15 node.
