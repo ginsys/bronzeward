@@ -818,13 +818,14 @@ func (w waitingItems) twoVersions(texts []placedText) (out []comparisonBlocked) 
 			}
 			said[t.name] = true
 			message := "fragment " + t.name + ": the machine would have two versions of it"
-			// The other version's profile, else the one that brings this one, by any route.
-			p := texts[i].profile
-			if j := slices.IndexFunc(texts, func(o placedText) bool { return !o.Own && o.revision == t.revision && o.profile != "" }); p == "" && j >= 0 {
-				p = texts[j].profile
+			// The profile of another version, else of this one, at whatever place it stands.
+			named := func(o placedText) bool { return !o.Own && o.name == t.name && o.profile != "" }
+			j := slices.IndexFunc(texts, func(o placedText) bool { return named(o) && o.revision != t.revision })
+			if j < 0 {
+				j = slices.IndexFunc(texts, named)
 			}
-			if p != "" {
-				message += ", one of them from the profile " + p
+			if j >= 0 {
+				message += ", one of them from the profile " + texts[j].profile
 			}
 			settings := row.keys
 			if h.kind == "profile" { // the others of the profile have no part in this
