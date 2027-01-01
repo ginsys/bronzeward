@@ -5398,7 +5398,7 @@ components:
       additionalProperties: false
     ConfigurationBody:
       type: object
-      required: [machine, ownText, ownTextNotRead, readable, reason, at, compared, settings, twoForms, refused, release, hostname, profiles]
+      required: [machine, ownText, ownTextNotRead, readable, reason, at, compared, settings, twoForms, refused, release, hostname, profiles, attached]
       description: What one machine gets (persistence and API §3.1.2). A null in readable, at or twoForms is something that the server did not look at for this caller.
       properties:
         machine: {$ref: '#/components/schemas/ConfigurationMachine'}
@@ -5438,6 +5438,10 @@ components:
           description: Each profile that the machine's assignment selects and the cluster holds a revision of. A selected name with none has no entry. API revision 71.
           type: array
           items: {$ref: '#/components/schemas/ConfigurationProfile'}
+        attached:
+          description: 'Each fragment that the assignment of the machine names by itself and the cluster holds a revision of, whether or not a profile brings it too. API revision @REV@.'
+          type: array
+          items: {$ref: '#/components/schemas/ConfigurationAttached'}
         cards:
           description: 'Each network card that a stored text of the machine names, only with cards=true. Absent where ownText is
             not read, and where the texts do not compose. API revision 67.'
@@ -5481,7 +5485,7 @@ components:
       additionalProperties: false
     ConfigurationPlaceBody:
       type: object
-      required: [place, machines, withoutRole, ownTextNotRead, readable, reason, notRead, compared, settings, refused, profiles]
+      required: [place, machines, withoutRole, ownTextNotRead, readable, reason, notRead, compared, settings, refused, profiles, attached]
       description: What the fragments give at one place of a cluster (persistence and API §3.1.2). Nothing is composed.
       properties:
         place: {type: string, enum: [all, controlplane, worker]}
@@ -5534,6 +5538,10 @@ components:
           description: Each profile that the assignment of one of these machines selects and the cluster holds a revision of. A selected name with none has no entry. API revision 71.
           type: array
           items: {$ref: '#/components/schemas/ConfigurationProfile'}
+        attached:
+          description: 'Each fragment that the assignment of one of these machines names by itself and the cluster holds a revision of, whether or not a profile brings it too. API revision @REV@.'
+          type: array
+          items: {$ref: '#/components/schemas/ConfigurationAttached'}
       additionalProperties: false
     ConfigurationProfile:
       type: object
@@ -5564,6 +5572,18 @@ components:
         revision: {type: string}
         number: {type: integer}
         cluster: {type: [string, 'null'], description: The cluster whose fragment it is; null for one of the library.}
+      additionalProperties: false
+    ConfigurationAttached:
+      type: object
+      required: [fragment, revision, machines]
+      description: 'A fragment that machines of the answer have attached by itself: their assignments name it (persistence and API §3.1.2).'
+      properties:
+        fragment: {type: string, description: The fragment's name.}
+        revision: {type: string, description: The revision that the cluster holds of the name.}
+        machines:
+          description: The machines of the answer whose assignments name it.
+          type: array
+          items: {type: string}
       additionalProperties: false
     ConfigurationPlaceSetting:
       type: object

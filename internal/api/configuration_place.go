@@ -30,6 +30,7 @@ type configurationPlaceBody struct {
 	Settings       []configurationPlaceSetting `json:"settings"`
 	Refused        []configurationPlaceFault   `json:"refused"`
 	Profiles       []configurationProfile      `json:"profiles"`
+	Attached       []configurationAttached     `json:"attached"`
 }
 
 // configurationNotRead is one fragment that cannot be read as settings, or two that cannot be read together.
@@ -85,6 +86,9 @@ func configurationAt(ctx context.Context, tx *sql.Tx, cluster, place string) (co
 		return body, err
 	}
 	if body.Profiles, err = profilesOf(ctx, tx, machines); err != nil {
+		return body, err
+	}
+	if body.Attached, err = attachedOf(ctx, tx, machines); err != nil {
 		return body, err
 	}
 	var faults told[configurationFault]

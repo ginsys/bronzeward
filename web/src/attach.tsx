@@ -13,7 +13,7 @@ import { startsNew, useSend, useWrites } from "./forms.tsx";
 import { useEach, useList, usePending } from "./list.tsx";
 import { Who } from "./principals.tsx";
 import { focusLost, useServerRevision } from "./shell.tsx";
-import { linesAt, type Line, standing, type Stood } from "./standing.ts";
+import { attachedIn, linesAt, type Line, standing, type Stood } from "./standing.ts";
 import { Loading, Refused, Status, when } from "./states.tsx";
 
 type S = components["schemas"];
@@ -29,6 +29,11 @@ const NO_ROLE = ["machine with no role", "machines with no role"] as const;
 export const ownerWords = (cluster: string | null | undefined) => (cluster == null ? "library" : "this cluster's");
 // Whether a change that waits stands at a place that holds the machine.
 export const reaches = (c: Change, machine: string, roles: ReadonlyMap<string, string | null>) => (c.machine !== undefined ? c.machine === machine : c.place === "all" || c.place === roles.get(machine));
+// Whether a profile still holds at the machine what it holds now: no change that waits there takes it away, or puts a
+// version in its place whose fragments the page does not read.
+export const holds = (s: { readonly id: string; readonly name: string }, machine: string, changes: readonly Change[], roles: ReadonlyMap<string, string | null>) =>
+  !changes.some((c) => c.profile !== undefined && (c.act === "detach" ? c.profile === s.id : c.itemName === s.name) && reaches(c, machine, roles));
+export const WAITING_PROFILE = " A profile that waits to be attached can keep more.";
 const isItem = (c: Change) => c.act === "attach" || c.act === "detach";
 const placeTitle = (c: Change, t: Target, names?: ReadonlyMap<string, string | undefined>) => (c.machine !== undefined ? ("name" in t ? t.name : names?.get(c.machine) ?? "one machine") : (TITLES as Record<string, string>)[c.place] ?? shown(c.place));
 export const and = (all: readonly string[]) => (all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`);
@@ -201,6 +206,17 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
   // The profiles of the page's machines; none from a server that does not say them.
   const profiles = (everyone.profiles ?? []).filter((p) => p.machines.some((m) => page.includes(m)));
   const standingProfiles = new Set(profiles.map((p) => p.id));
+  const told = answers.every((a) => attachedIn(a) !== undefined);
+  // What a detach of the fragment leaves to profiles, said by name. A server that does not say what is attached by
+  // itself keeps the sentence that holds for any of them.
+  const left = (name: string) => {
+    if (!told) return " A version that a profile brings stays.";
+    const by = profiles.filter((x) => x.fragments.some((f) => f.fragment === name) && page.some((m) => x.machines.includes(m) && holds(x, m, changes, roles))).map((x) => shown(x.name));
+    const more = changes.some((c) => c.act === "attach" && c.profile !== undefined && page.some((m) => reaches(c, m, roles))) ? WAITING_PROFILE : "";
+    if (by.length === 0) return more;
+    const [noun, verb, they, them] = by.length === 1 ? ["Profile", "brings", by[0], "brings"] : ["Profiles", "bring", "they", "bring"];
+    return ` ${noun} ${and(by)} ${verb} ${shown(name)} too, so it stays where ${they} ${them} it.${more}`;
+  };
   const panel = (p: Opened) => {
     // An attach replaces by name, so the other owner's fragment of the name counts too; a detach takes this one alone.
     // Nothing is said of a version that could not be read: its owner and number are not known.
@@ -212,7 +228,7 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
     const lead = p.act === "attach"
       ? `${name} version ${p.number} (${p.owner}) comes to ${placeWords(target)}. Every other version of ${name} goes from ${machine !== undefined ? "it" : "these machines"}, wherever it stands now.`
       : `${name} (${p.owner}) goes from ${placeWords(target)}, wherever it stands now${"place" in target && target.place === "all" ? ", also from a machine that has it for itself" : ""}.`;
-    return <Press key={`${p.at} ${p.act}`} editing={editing} opened={p} lead={lead} elsewhere={elsewhereWords(p, of, page, roles)} after={p.act === "detach" ? " A version that a profile brings stays." : ""} names={names} profiles={standingProfiles} reached={(c) => page.some((m) => reaches(c, m, roles))} close={() => close(p)} />;
+    return <Press key={`${p.at} ${p.act}`} editing={editing} opened={p} lead={lead} elsewhere={elsewhereWords(p, of, page, roles)} after={p.act === "detach" ? left(p.name) : ""} names={names} profiles={standingProfiles} reached={(c) => page.some((m) => reaches(c, m, roles))} close={() => close(p)} />;
   };
 
   const line = ({ stood: s, here: mine, on }: Line) => {
@@ -235,9 +251,12 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
     const to = refused ? undefined : offered;
     const brings = [...s.profiles].filter(([, at]) => page.some((m) => at.has(m))).map(([p]) => p);
     const takes = direct && head !== undefined && !going;
+    // "Too" where every machine of the page that has it gets it from a profile, and has it by itself somewhere.
+    const everywhere = told && page.every((m) => !s.machines.has(m) || [...s.profiles.values()].some((at) => at.has(m)));
+    const how = !direct ? "" : everywhere ? " too" : " to some of them";
     // A fragment of one machine is on a place's page only where its text cannot be read: it is named by its machines.
     const stands = s.kind === "all" ? TITLES.all
-      : and([...new Set([...s.machines].map((m) => (s.kind === "machine" ? names.get(m) : (TITLES as Record<string, string>)[roles.get(m) ?? ""]) ?? "a machine with no name or role"))].sort());
+      : and([...new Set([...(s.direct.size > 0 ? s.direct : s.machines)].map((m) => (s.kind === "machine" ? names.get(m) : (TITLES as Record<string, string>)[roles.get(m) ?? ""]) ?? "a machine with no name or role"))].sort());
     const label = `${shown(s.name)}${body === undefined ? "" : ` (${ownerWords(body.cluster)})`}`;
     return (
       <li className="fragment" key={s.revision}>
@@ -250,8 +269,8 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
             </span>
           )}
         </div>
-        {brings.length > 0 && <p>{brings.map((p) => `Profile ${shown(p)}`).join(", ")} brings it{direct ? " to some of them" : ""}.</p>}
-        {s.unread && brings.length === 0 && <p>Whether a profile brings it cannot be read. Detach takes away only a copy attached by itself.</p>}
+        {brings.length > 0 && <p>{brings.map((p) => `Profile ${shown(p)}`).join(", ")} brings it{how}.</p>}
+        {s.unread && brings.length === 0 && <p>{told && !direct ? "Only a profile brings it." : "Whether a profile brings it cannot be read. Detach takes away only a copy attached by itself."}</p>}
         {newer && direct && coming?.itemRevision !== head.revision &&<p>Newer: version {head.revisionNumber}</p>}
         {coming !== undefined && <p>A change waits: version {coming.itemRevisionNumber} comes to {placeWords(target)}.</p>}
         {going && <p>A change waits: it goes from {placeWords(target)}.{brings.length > 0 && " A copy that a profile brings stays."}</p>}
