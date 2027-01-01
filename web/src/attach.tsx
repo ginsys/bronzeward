@@ -229,9 +229,9 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
       : newer ? (coming?.itemRevision === head.revision ? undefined : { revision: head.revision, number: head.revisionNumber! })
         : coming === undefined && on < page.length && body !== undefined && (head.cluster == null || head.revision === s.revision) ? { revision: s.revision, number: body.number } : undefined;
     // The server refuses a version where a profile brings another one of the name to a machine of the page, unless a
-    // change that waits there takes that profile away.
+    // change that waits there takes that profile away: its own, or an attach of either owner's profile of the name.
     const refused = offered !== undefined && profiles.some((p) => p.fragments.some((f) => f.fragment === s.name && f.revision !== offered.revision)
-      && page.some((m) => p.machines.includes(m) && !changes.some((c) => c.profile === p.id && reaches(c, m, roles))));
+      && page.some((m) => p.machines.includes(m) && !changes.some((c) => (c.profile === p.id || (c.act === "attach" && c.profile !== undefined && c.itemName === p.name)) && reaches(c, m, roles))));
     const to = refused ? undefined : offered;
     const brings = [...s.profiles].filter(([, at]) => page.some((m) => at.has(m))).map(([p]) => p);
     const takes = direct && head !== undefined && !going;
@@ -336,10 +336,12 @@ export function Press({ editing, opened: p, lead, why, elsewhere, after, names, 
           const profile = shown(named?.name);
           // The way out: the line of the profile, or, where it only waits to be attached, the change that waits.
           const stands = named?.id !== undefined && (profiles?.has(named.id) ?? false);
-          const row = stands ? undefined : changes.find((c) => c.act === "attach" && c.profile === named?.id && (reached?.(c) ?? true));
+          const rows = stands ? [] : changes.filter((c) => c.act === "attach" && c.profile === named?.id && (reached?.(c) ?? true));
+          // The server does not say which of two brings it, so no Undo is offered where two wait.
+          const row = rows.length === 1 ? rows[0] : undefined;
           return (
             <>
-              <Status role="alert">Not changed: profile {profile} brings it. {row === undefined ? `Attach a newer ${profile} or detach it.` : `It waits to be attached at ${placeTitle(row, target, names)}. Undo that change first.`}</Status>
+              <Status role="alert">Not changed: profile {profile} brings it. {row !== undefined ? `It waits to be attached at ${placeTitle(row, target, names)}. Undo that change first.` : rows.length > 1 ? "It waits to be attached in more than one place. Undo it on the page Changes first." : `Attach a newer ${profile} or detach it.`}</Status>
               {stands && <p><button type="button" className="outline" onClick={() => [...document.querySelectorAll<HTMLElement>("[data-profile]")].find((e) => e.dataset["profile"] === named.id)?.focus()}>Show profile {profile}</button></p>}
               {row !== undefined && undoThat(row)}
             </>
@@ -362,10 +364,10 @@ export function Press({ editing, opened: p, lead, why, elsewhere, after, names, 
             : <Status role="alert"><Who id={row.author} /> changed this at {when(row.at)}. Read it again, then press again.</Status>;
         }
         // The server's sentences about a profile speak of pins and revisions, which the page does not.
-        const problemRule = o.problem?.["rule"];
-        if (p.kind === "profile" && problemRule === "revision-not-current") return <Status role="alert">Not attached: {shown(p.name)} or one of its fragments has changed. Read the page again, then press again.</Status>;
-        if (p.kind === "profile" && problemRule === "library-removed") return <Status role="alert">Not attached: the library no longer offers {shown(p.name)}.</Status>;
-        return <Refused problem={o.problem} status={o.status} verb="changed" cut={o.cut === true} />;
+        const problemRule = p.kind === "profile" ? o.problem?.["rule"] : undefined;
+        const words = problemRule === "revision-not-current" ? `Not attached: ${shown(p.name)} or one of its fragments has changed. Read the page again, then press again.`
+          : problemRule === "library-removed" ? `Not attached: the library no longer offers ${shown(p.name)}.` : undefined;
+        return <Refused problem={o.problem} status={o.status} verb="changed" cut={o.cut === true} words={words} />;
       }
       case "not-done": return <Status role="alert">Not changed: {o.why}.</Status>;
       case "set-aside":

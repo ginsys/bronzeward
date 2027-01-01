@@ -150,11 +150,12 @@ export function problemSentences(p: Problem, status: number, next = true): strin
   return `${sentence(p, next)}${refusedAt(p)}${needs(status, p)}${scopeRefusal(codeOf(p), p)}${said}`;
 }
 
-export function Refused({ problem, status, verb, testid, cut = false }: { problem: Problem | null; status: number; verb: "read" | "saved" | "undone" | "changed"; testid?: string; cut?: boolean }) {
+// `words` stand instead of the server's sentences, where those use words that the page does not.
+export function Refused({ problem, status, verb, testid, cut = false, words }: { problem: Problem | null; status: number; verb: "read" | "saved" | "undone" | "changed"; testid?: string; cut?: boolean; words?: string | undefined }) {
   if (problem === null) return <Status testid={testid} role="alert">Not {verb}: the server answered {status}.{cut && ` ${CUT_OFF}`}</Status>;
   return (
     <Status testid={testid} role="alert" reference={<RequestRef problem={problem} status={status} />}>
-      Not {verb}. {problemSentences(problem, status)}
+      {words ?? `Not ${verb}. ${problemSentences(problem, status)}`}
     </Status>
   );
 }

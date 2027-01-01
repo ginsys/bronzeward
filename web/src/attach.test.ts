@@ -672,7 +672,21 @@ describe("a press on a profile", () => {
     await press(button("Attach a profile", profiles()));
     await press(button("base · library · version 3", profiles()));
     await until(() => pressed()!.includes("It waits"), box);
-    expect(pressed()).toContain("comes to every worker. Against this cluster's version 2: logs and web come, ntp goes. Every other version of base goes from these machines");
+    expect(pressed()).toContain("comes to every worker. Against this cluster's version 2: logs and web come, ntp goes. Every other version of base goes from these machines, wherever it stands now. This cluster's version 2 stays");
+  });
+
+  test("says that a fragment that a profile of this cluster brings was removed", async () => {
+    serve();
+    profiled([]);
+    served["/fragments"] = { items: [TIME, head("frg_disks", "disks", CL, null, null)] };
+    served["/profile-revisions/prv_x1"] = { id: "prv_x1", number: 1, cluster: CL, name: "extra", fragments: ["frv_d1"] };
+    await mount("place=worker");
+    await until(() => box.querySelector("section.profiles .none") !== null, box);
+    await press(button("Attach a profile", profiles()));
+    await press(button("extra · this cluster's · version 1", profiles()));
+    await until(() => pressed()!.includes("Not possible"), box);
+    expect(pressed()).toContain("Not possible now: extra brings disks, which this cluster no longer has. In the Library, save extra without disks first.");
+    expect(button("Attach", profiles().querySelector(".press")!)!.disabled).toBe(true);
   });
 
   test("Detach keeps the sentence about what something else brings where an attach waits there", async () => {
@@ -769,8 +783,8 @@ describe("a refusal of a press on a profile", () => {
     await press(button("Attach version 3", profileLine("base")));
     answers = [json(422,{ type: "urn:bronzeward:problem:validation-failed", title: "validation-failed", status: 422, rule, detail }, "application/problem+json")];
     await confirm("Attach");
-    expect(pressed()).toContain(words);
-    expect(pressed()).not.toContain(detail);
+    // The server's sentences stay out of the notice: the reference block follows the page's own words.
+    expect(pressed()).toContain(`${words}Reference for a bug report`);
   });
 });
 
@@ -805,6 +819,18 @@ describe("the way out where a profile brings a fragment", () => {
     answers = [new Response(null, { status: 204, headers: { "Bronzeward-Epoch": "e1" } })];
     await press(button("Undo that change", section().querySelector(".press")!));
     expect(sent.at(-1)).toMatchObject({ method: "DELETE", path: `${LIST}/chg_p?baseRevision=7` });
+  });
+
+  test("offers no Undo where the profile waits at more than one machine of the page", async () => {
+    await open("place=worker", [row({ id: "chg_o", place: "machine", machine: "mch_2" }), row({ place: "machine", machine: "mch_3" })], []);
+    await refuseTime("prf_base");
+    expect(said()).toContain("Not changed: profile base brings it. It waits to be attached in more than one place. Undo it on the page Changes first.");
+    expect(button("Undo that change", section())).toBeUndefined();
+  });
+
+  test("a waiting attach of the other owner's profile of the name frees the fragment", async () => {
+    await open("place=worker", [row({ profile: "prf_own" })], [stands(machines, { fragments: [pin("time", "frv_t3", 3)] })]);
+    expect(buttons(lineOf("time"))).toEqual(["Attach version 4", "Detach"]);
   });
 
   test("offers no Undo of a change that waits at another machine only", async () => {
