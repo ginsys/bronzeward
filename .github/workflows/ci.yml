@@ -220,9 +220,6 @@ jobs:
       # A step of its own, so that a stale generated file does not read as a failure of the tagged runs.
       - run: mise run generate:check
       - run: mise run go:seam
-        env:
-          # As in the go job: go-db runs both tables.
-          GOFLAGS: -skip=^(TestComparisonNested|TestComparisonNestedValue)$
 
   go-experiments:
     needs: scope
