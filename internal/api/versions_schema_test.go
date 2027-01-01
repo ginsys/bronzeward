@@ -75,16 +75,20 @@ func (d *draftEnv) draftOf(key string) string {
 }
 
 // wantState runs q under a savepoint of tx and wants it refused with SQLSTATE state and, where
-// constraint is not empty, by that constraint; with no state it wants the statement taken.
+// constraint is not empty, by that constraint; with no state it wants the statement to write a row.
 func wantState(t *testing.T, tx *sql.Tx, state, constraint, q string, args ...any) {
 	t.Helper()
 	mustExec(t, tx, `SAVEPOINT s`)
-	_, err := tx.Exec(q, args...)
+	res, err := tx.Exec(q, args...)
 	var pe *pgconn.PgError
 	switch {
 	case state == "" && err != nil:
 		t.Errorf("%s: %v", q, err)
-	case state != "" && (!errors.As(err, &pe) || pe.Code != state || constraint != "" && pe.ConstraintName != constraint):
+	case state == "":
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			t.Errorf("%s: wrote %d rows, %v", q, n, err)
+		}
+	case !errors.As(err, &pe) || pe.Code != state || constraint != "" && pe.ConstraintName != constraint:
 		t.Errorf("%s: %v; want %s %s", q, err, state, constraint)
 	}
 	mustExec(t, tx, `ROLLBACK TO SAVEPOINT s`)
@@ -94,6 +98,7 @@ func wantState(t *testing.T, tx *sql.Tx, state, constraint, q string, args ...an
 func TestVersionTablesRefuse(t *testing.T) {
 	t.Parallel()
 	d := newDraftEnv(t)
+	d.reproductions = true
 	frv, frg := d.sharedRows("shared-base", true, 1)
 	const (
 		check, unique, foreign, late = "23514", "23505", "23503", "BW001"
