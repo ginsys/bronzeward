@@ -928,7 +928,8 @@ further means restoring backups. Every restore ends in the full recovery procedu
 4. The server releases each machine that passes its checks, and ends recovery mode once all are released.
 5. Set `recoveryStart: false`. The pods restart normally, also where recovery mode has already ended.
 6. A machine that stays closed is accounted, marked and released by hand
-   ([recovery](../operator/recovery.md#6-by-hand-a-machine-that-stays-closed)).
+   ([recovery](../operator/recovery.md#6-by-hand-a-machine-that-stays-closed)). Where there is no machine, or
+   the person who entered was revoked or denied, [exit by hand](../operator/recovery.md#7-exit-by-hand).
 
 Where an included database and OpenBao both lost their volumes,
 [restoring both included parts](../operator/deployment/kubernetes-database-and-openbao.md#restoring-both-included-parts)
