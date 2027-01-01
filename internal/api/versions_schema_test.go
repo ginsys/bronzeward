@@ -123,10 +123,13 @@ func TestVersionTablesRefuse(t *testing.T) {
 	d := newDraftEnv(t)
 	d.reproductions = true
 	frv, frg := d.sharedRows("shared-base", true, 1)
+	theirCluster := newDraftEnvOn(d.env, "2").cluster
 	const (
 		check, unique, foreign, late = "23514", "23505", "23503", "BW001"
 		machineRow                   = `INSERT INTO version_machine (release, cluster, machine, text_order, result_release,
 			result_text, not_compared) VALUES ($1, $2, $3, ARRAY['x'], $4, $5, false)`
+		itemRow = `INSERT INTO version_item (release, cluster, place, position, fragment_revision, fragment_owner,
+			shown_name) VALUES ($1, $2, 'worker', 0, $3, $4, 'shared-base')`
 	)
 	release := func(draft string, rows func(tx *sql.Tx, rel string)) string {
 		d.releaseRows = rows
@@ -134,10 +137,33 @@ func TestVersionTablesRefuse(t *testing.T) {
 	}
 	// A publication, then a version with a text of its own for d.machine.
 	published := release(d.draft, nil)
-	var saved, own, operation string
+	var saved, own, operation, other, object, copied string
+	var version int
+	// A reproduction row of rel beside its first one, of another name, source and object.
+	const occurrence = `INSERT INTO dependency (release, machine, kind, provider, object, version, created, reference,
+			source_revision, source_digest, path, occurrence)
+		SELECT release, machine, kind, provider, $2, version, created, $3, $4, source_digest, path, $5
+		FROM dependency WHERE release = $1 AND kind = 'reproduction' AND occurrence = 0`
+	// The effective row of that reproduction row.
+	const effective = `INSERT INTO dependency (release, machine, kind, provider, object, version, created, reference)
+		SELECT release, machine, 'effective', provider, object, version, created, reference FROM dependency
+		WHERE release = $1 AND occurrence = $2`
+	const textReference = `INSERT INTO own_text_reference (own_text, cluster, name, kind, version, generation)
+		VALUES ($1, $2, $3, $4, $5, $6)`
+	// A text of rel's, declaring one reference.
+	declaring := func(tx *sql.Tx, rel, name, kind string, version, generation any) string {
+		text := id.New(id.OwnText)
+		mustExec(t, tx, `INSERT INTO own_text (id, cluster, document, embedded) VALUES ($1, $2, 'machine: {}', '[]')`,
+			text, d.cluster)
+		mustExec(t, tx, textReference, text, d.cluster, name, kind, version, generation)
+		mustExec(t, tx, `INSERT INTO release_own_text (release, cluster, own_text) VALUES ($1, $2, $3)`, rel, d.cluster, text)
+		return text
+	}
+	const releaseText = `INSERT INTO release_own_text (release, cluster, own_text) VALUES ($1, $2, $3)`
+	const source = `INSERT INTO release_source (release, cluster, kind, fragment, name, fragment_revision, scope,
+		adoption_revision, from_version) VALUES ($1, $2, 'fragment', $3, 'shared-base', $4, 'library', 1, $5)`
 	saved = release(d.draftOf("k-draft-version-0000001"), func(tx *sql.Tx, rel string) {
 		savedRows(t, tx, d.cluster, d.machine, rel, frv)
-		var other string
 		if err := tx.QueryRow(`SELECT o.own_text, m.machine FROM release_own_text o, release_machine m
 			WHERE o.release = $1 AND m.release = $1 AND m.machine <> $2`, rel, d.machine).Scan(&own, &other); err != nil {
 			t.Fatal(err)
@@ -159,37 +185,137 @@ func TestVersionTablesRefuse(t *testing.T) {
 		wantState(t, tx, unique, "", `INSERT INTO version_author (release, cluster, place, principal)
 			SELECT release, cluster, place, principal FROM version_author WHERE release = $1`, rel)
 		// A result text is a reproduction source, as an import base or a fragment revision is.
-		source := `INSERT INTO dependency (release, machine, kind, provider, object, version, created, reference,
-				source_revision, source_digest, path, occurrence)
-			SELECT release, machine, kind, provider, object, version, created, reference, $2, source_digest, path, occurrence + 10
-			FROM dependency WHERE release = $1 AND kind = 'reproduction' AND occurrence = 0`
-		wantState(t, tx, "", "", source, rel, own)
-		wantState(t, tx, check, "dependency_source_revision_check", source, rel, "x"+own)
+		if err := tx.QueryRow(`SELECT object, version FROM dependency WHERE release = $1 AND kind = 'reproduction'
+			AND occurrence = 0`, rel).Scan(&object, &version); err != nil {
+			t.Fatal(err)
+		}
+		wantState(t, tx, "", "", occurrence, rel, object, "registry/x", own, 10)
+		wantState(t, tx, check, "dependency_source_revision_check", occurrence, rel, object, "registry/x", "x"+own, 10)
+		mustExec(t, tx, `SET CONSTRAINTS own_source IMMEDIATE`)
+		wantState(t, tx, foreign, "dependency_own_text", occurrence, rel, object, "registry/x", id.New(id.OwnText), 10)
+
+		// A version's release declares an effective dependency by a text of its own that names it.
+		mustExec(t, tx, `SET CONSTRAINTS effective IMMEDIATE`)
+		mine := declaring(tx, rel, "registry/own", "string", version, object)
+		mustExec(t, tx, occurrence, rel, object, "registry/own", mine, 20)
+		wantState(t, tx, "", "", effective, rel, 20)
+		mustExec(t, tx, occurrence, rel, object, "registry/other", mine, 21)
+		wantState(t, tx, check, "dependency_effective", effective, rel, 21)
+		// The typed reference to the CA key names the signer's path of the cluster.
+		access := "access/talos-ca/" + d.cluster
+		mustExec(t, tx, `INSERT INTO dependency_status (id, provider, object, version, created, class, reason,
+				first_retained_at, observed_from, recorded_at, answer_date)
+			SELECT $1, provider, $2, version, created, class, reason, first_retained_at, observed_from, recorded_at,
+				answer_date FROM dependency_status WHERE object = $3`, id.New(id.Dependency), access, object)
+		ca := declaring(tx, rel, "talos/ca-key", "talos-ca-key", nil, nil)
+		mustExec(t, tx, occurrence, rel, access, "talos/ca-key", ca, 23)
+		wantState(t, tx, "", "", effective, rel, 23)
+		wantState(t, tx, check, "own_text_reference_ca_key", textReference, mine, d.cluster, "talos/ca-key",
+			"talos-ca-key", version, object)
+		wantState(t, tx, check, "own_text_reference_ca_key", textReference, mine, d.cluster, "registry/none",
+			"string", nil, nil)
+
+		// Or by a fragment revision that a place of the version has.
+		if err := tx.QueryRow(`INSERT INTO fragment_revision (id, name, layer, document, author, created_at, embedded)
+			SELECT $1, name, layer, document, author, now(), embedded FROM fragment_revision WHERE id = $2 RETURNING id`,
+			id.New(id.FragmentRevision), frv).Scan(&copied); err != nil {
+			t.Fatal(err)
+		}
+		mustExec(t, tx, `INSERT INTO fragment_reference (revision, name, kind, version, generation)
+			VALUES ($1, 'registry/frag', 'string', $2, $3)`, copied, version, object)
+		mustExec(t, tx, source, rel, d.cluster, frg, copied, true)
+		mustExec(t, tx, occurrence, rel, object, "registry/frag", copied, 22)
+		wantState(t, tx, check, "dependency_effective", effective, rel, 22)
+		mustExec(t, tx, `SAVEPOINT held`)
+		mustExec(t, tx, itemRow, rel, d.cluster, copied, "library")
+		wantState(t, tx, "", "", effective, rel, 22)
+		mustExec(t, tx, `ROLLBACK TO SAVEPOINT held`)
+
+		// A version's release names stored texts of its cluster; a text's reference is its cluster's.
+		mustExec(t, tx, `SET CONSTRAINTS own_text_written IMMEDIATE`)
+		wantState(t, tx, foreign, "release_own_text_text", releaseText, rel, d.cluster, id.New(id.OwnText))
+		wantState(t, tx, foreign, "own_text_reference_text", textReference, mine, theirCluster, "registry/theirs",
+			"string", version, object)
+		wantState(t, tx, "", "", textReference, id.New(id.OwnText), d.cluster, "registry/none", "string", version, object)
+		// A save's request is a publication job of its own cluster.
+		claim, ingest := id.New(id.Ingestion), id.New(id.Operation)
+		mustExec(t, tx, `INSERT INTO staging_claim (id, mode, state, owner, owner_gen, owner_epoch, lease_until, expires_at,
+				created_at, cluster, machine, kind)
+			SELECT $1, 'transient', 'abandoned', 'run-1', 1, epoch, now(), now(), now(), $2, $3, 'import'
+			FROM installation_state`, claim, d.cluster, d.machine)
+		mustExec(t, tx, `INSERT INTO operation (id, kind, state, epoch, draft, draft_revision, ingestion, created_by,
+				created_by_kind, created_role, created_at, error)
+			SELECT $1, 'ingest', 'failed', o.epoch, o.draft, o.draft_revision, $2, o.created_by, o.created_by_kind,
+				o.created_role, now(), '{}' FROM operation o, release r WHERE r.id = $3 AND o.id = r.operation`,
+			ingest, claim, rel)
+		wantState(t, tx, check, "save_request_operation", `INSERT INTO save_request (operation, cluster) VALUES ($1, $2)`,
+			ingest, d.cluster)
+		// An attached revision is the cluster's or the library's.
+		var theirs string
+		if err := tx.QueryRow(`INSERT INTO fragment_revision (id, cluster, name, layer, document, author, created_at, embedded)
+			SELECT $1, $2, name, layer, document, author, now(), embedded FROM fragment_revision WHERE id = $3 RETURNING id`,
+			id.New(id.FragmentRevision), theirCluster, frv).Scan(&theirs); err != nil {
+			t.Fatal(err)
+		}
+		wantState(t, tx, "", "", itemRow, rel, d.cluster, frv, "library")
+		wantState(t, tx, foreign, "", itemRow, rel, d.cluster, theirs, "library")
+		wantState(t, tx, check, "", itemRow, rel, d.cluster, theirs, theirCluster)
+		// So is the profile revision that brings it.
+		var pinned string
+		if err := tx.QueryRow(`INSERT INTO profile_revision (id, cluster, name, author, created_at)
+			SELECT $1, $2, 'theirs', author, now() FROM fragment_revision WHERE id = $3 RETURNING id`,
+			id.New(id.ProfileRevision), theirCluster, frv).Scan(&pinned); err != nil {
+			t.Fatal(err)
+		}
+		const brought = `INSERT INTO version_item (release, cluster, place, position, fragment_revision, fragment_owner,
+				profile_revision, profile_owner, shown_name, profile_shown_name)
+			VALUES ($1, $2, 'worker', 0, $3, 'library', $4, $5, 'shared-base', 'theirs')`
+		wantState(t, tx, foreign, "", brought, rel, d.cluster, frv, pinned, "library")
+		wantState(t, tx, check, "", brought, rel, d.cluster, frv, pinned, theirCluster)
 	})
 	// Two revisions of one name: only a row a version copied is exempt.
-	release(d.draftOf("k-draft-version-0000002"), func(tx *sql.Tx, rel string) {
+	bare := release(d.draftOf("k-draft-version-0000002"), func(tx *sql.Tx, rel string) {
 		var second string
 		if err := tx.QueryRow(`INSERT INTO fragment_revision (id, name, layer, document, author, created_at, embedded)
 			SELECT $1, name, layer, document, author, now(), embedded FROM fragment_revision WHERE id = $2 RETURNING id`,
 			id.New(id.FragmentRevision), frv).Scan(&second); err != nil {
 			t.Fatal(err)
 		}
-		source := `INSERT INTO release_source (release, cluster, kind, fragment, name, fragment_revision, scope,
-			adoption_revision, from_version) VALUES ($1, $2, 'fragment', $3, 'shared-base', $4, 'library', 1, $5)`
+		// A publication is judged as before, and its own text declares nothing.
+		mustExec(t, tx, `SET CONSTRAINTS effective IMMEDIATE`)
+		mustExec(t, tx, `SET CONSTRAINTS own_text_written IMMEDIATE`)
+		wantState(t, tx, "", "", releaseText, rel, d.cluster, id.New(id.OwnText))
+		mine := declaring(tx, rel, "registry/published", "string", version, object)
+		mustExec(t, tx, occurrence, rel, object, "registry/published", mine, 20)
+		wantState(t, tx, check, "dependency_effective", effective, rel, 20)
 		mustExec(t, tx, source, rel, d.cluster, frg, frv, false)
 		wantState(t, tx, unique, "release_source_fragment", source, rel, d.cluster, frg, second, false)
+		mustExec(t, tx, `SET CONSTRAINTS copied IMMEDIATE`)
+		wantState(t, tx, check, "release_source_from_version", source, rel, d.cluster, frg, second, true)
+		mustExec(t, tx, `INSERT INTO version (release, cluster, made_by) VALUES ($1, $2, 'save')`, rel, d.cluster)
 		wantState(t, tx, "", "", source, rel, d.cluster, frg, second, true)
 	})
 	// A result names the release that holds the texts.
 	pointer := release(d.draftOf("k-draft-version-0000003"), func(tx *sql.Tx, rel string) {
 		mustExec(t, tx, `INSERT INTO version (release, cluster, made_by) VALUES ($1, $2, 'save')`, rel, d.cluster)
 		wantState(t, tx, check, "", `INSERT INTO version (release, cluster, made_by) VALUES ($1, $2, 'back')`, rel, d.cluster)
+		// Or by a fragment revision of the release that holds the machine's result.
+		mustExec(t, tx, source, rel, d.cluster, frg, copied, true)
+		mustExec(t, tx, `SET CONSTRAINTS effective IMMEDIATE`)
+		mustExec(t, tx, occurrence, rel, object, "registry/frag", copied, 22)
+		wantState(t, tx, check, "dependency_effective", effective, rel, 22)
 		mustExec(t, tx, machineRow, rel, d.cluster, d.machine, saved, nil)
+		wantState(t, tx, "", "", effective, rel, 22)
 	})
 	release(d.draftOf("k-draft-version-0000004"), func(tx *sql.Tx, rel string) {
+		wantState(t, tx, check, "", `INSERT INTO version (release, cluster, made_by, from_release)
+			VALUES ($1, $2, 'back', $1)`, rel, d.cluster)
 		mustExec(t, tx, `INSERT INTO version (release, cluster, made_by, from_release) VALUES ($1, $2, 'back', $3)`,
 			rel, d.cluster, saved)
+		mustExec(t, tx, `SET CONSTRAINTS chained IMMEDIATE`)
 		wantState(t, tx, check, "version_machine_chained", machineRow, rel, d.cluster, d.machine, pointer, nil)
+		// A version that holds no row for the machine holds no texts of it either.
+		wantState(t, tx, check, "version_machine_chained", machineRow, rel, d.cluster, d.machine, bare, nil)
 		wantState(t, tx, "", "", machineRow, rel, d.cluster, d.machine, saved, nil)
 	})
 
@@ -206,6 +332,12 @@ func TestVersionTablesRefuse(t *testing.T) {
 		VALUES ($1, $2, 'registry/y', 'string', 1, 'gen/' || $2 || '/' || $3 || '/v1')`, own, d.cluster, id.New(id.Ingestion))
 	wantState(t, tx, late, "", `INSERT INTO save_request_change (operation, cluster, change, revision, author)
 		SELECT $1, $2, $3, 1, published_by FROM release WHERE id = $4`, operation, d.cluster, id.New(id.Change), saved)
+	wantState(t, tx, late, "", machineRow, saved, d.cluster, other, nil, own)
+	wantState(t, tx, late, "", itemRow, saved, d.cluster, frv, "library")
+	wantState(t, tx, late, "", `INSERT INTO version_author (release, cluster, place, principal)
+		SELECT id, cluster, 'worker', published_by FROM release WHERE id = $1`, saved)
+	wantState(t, tx, check, "save_request_operation", `INSERT INTO save_request (operation, cluster)
+		SELECT operation, $1 FROM release WHERE id = $2`, theirCluster, published)
 	for _, table := range []string{"own_text", "save_request", "save_request_change", "save_request_import",
 		"save_request_machine", "version", "version_text", "version_item", "version_author", "version_machine"} {
 		wantState(t, tx, late, "", `UPDATE `+table+` SET cluster = cluster`)

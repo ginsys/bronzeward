@@ -112,8 +112,8 @@ func savedRows(t *testing.T, tx *sql.Tx, cluster, machine, rel, frv string) {
 		SELECT operation, cluster, $2, false FROM release WHERE id = $1`, rel, machine)
 	mustExec(t, tx, `INSERT INTO version (release, cluster, made_by) VALUES ($1, $2, 'save')`, rel, cluster)
 	mustExec(t, tx, `INSERT INTO version_text (release, cluster, place, own_text) VALUES ($1, $2, 'all', $3)`, rel, cluster, own)
-	mustExec(t, tx, `INSERT INTO version_item (release, cluster, place, position, fragment_revision, shown_name)
-		VALUES ($1, $2, 'all', 0, $3, 'shared-base')`, rel, cluster, frv)
+	mustExec(t, tx, `INSERT INTO version_item (release, cluster, place, position, fragment_revision, fragment_owner,
+		shown_name) VALUES ($1, $2, 'all', 0, $3, 'library', 'shared-base')`, rel, cluster, frv)
 	mustExec(t, tx, `INSERT INTO version_author (release, cluster, place, principal)
 		SELECT id, cluster, 'all', published_by FROM release WHERE id = $1`, rel)
 	mustExec(t, tx, `INSERT INTO version_machine (release, cluster, machine, text_order, result_text, not_compared)
