@@ -71,7 +71,7 @@ func TestCheckLibraryNamesTheRefusedInputs(t *testing.T) {
 	n, out := b.checkLibrary()
 	t.Log(out)
 	refused := len(refusedInputs) - 2
-	if n != (LibraryCheck{Checked: len(refusedInputs) + 1, Refused: refused}) {
+	if n != (LibraryCheck{Checked: len(refusedInputs) + 1, Refused: refused, Noted: 1}) {
 		t.Fatalf("%+v, want %d refused:\n%s", n, refused, out)
 	}
 	for name, want := range refusedInputs {

@@ -34,7 +34,8 @@ func (b *buildEnv) checkLibrary() (LibraryCheck, string) {
 	if err != nil {
 		b.t.Fatalf("CheckLibrary: %v", err)
 	}
-	if want := fmt.Sprintf("\n%d checked, %d refused, %d not checked\n", n.Checked, n.Refused, n.NotChecked); !strings.HasSuffix(out.String(), want) {
+	if want := fmt.Sprintf("\n%d checked, %d refused, %d not checked, %d to know before the update\n",
+		n.Checked, n.Refused, n.NotChecked, n.Noted); !strings.HasSuffix(out.String(), want) {
 		b.t.Fatalf("the output does not end with %q:\n%s", want, out.String())
 	}
 	return n, out.String()
@@ -87,7 +88,7 @@ lines:
 func TestCheckLibraryStates(t *testing.T) {
 	b := newBuildEnv(t)
 	n, out := b.checkLibrary()
-	if n != (LibraryCheck{Checked: 1}) {
+	if n != (LibraryCheck{Checked: 1, Noted: 1}) {
 		t.Fatalf("%+v before a release, want the draft's one:\n%s", n, out)
 	}
 	lineWith(t, out, "1 machine(s) have no applied configuration")
@@ -98,7 +99,7 @@ func TestCheckLibraryStates(t *testing.T) {
 	}
 	b.unit = u
 	b.nextDraft()
-	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 2}) {
+	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 2, Noted: 1}) {
 		t.Fatalf("%+v, want the cluster's and the open draft's:\n%s", n, out)
 	}
 	if strings.Contains(out, "no applied configuration") || !strings.Contains(out, "\nnot covered: a machine changed outside Bronzeward") {
@@ -176,12 +177,12 @@ func TestCheckLibraryAdoptedImport(t *testing.T) {
 	lineWith(t, out, "refused: ", b.cluster, "as it stands, machine "+b.machine, ", as imported: ", `"rule":"invalid"`, badLabel)
 
 	b.draft = b.secondDraft("k-draft-adopted-0123456")
-	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 3, Refused: 1}) {
+	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 3, Refused: 1, Noted: 1}) {
 		t.Fatalf("%+v with an open draft:\n%s", n, out)
 	}
 
 	mustExec(t, b.db, `UPDATE machine_state SET applied_source = 'operation' WHERE machine = $1`, b.machine)
-	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 2}) {
+	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 2, Noted: 1}) {
 		t.Fatalf("control: %+v after an apply:\n%s", n, out)
 	}
 }
@@ -301,7 +302,7 @@ func TestCheckLibraryNamesEveryRefusal(t *testing.T) {
 	second := b.secondMachine("1.37.1")
 	b.importBase(second, generatedConfig(t, "1.37.1")+"---\n"+"apiVersion: v1alpha1\nkind: HostnameConfig\nhostname: not a hostname\n")
 	n, out := b.checkLibrary()
-	if n != (LibraryCheck{Checked: 3, Refused: 2}) {
+	if n != (LibraryCheck{Checked: 3, Refused: 2, Noted: 1}) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	lineWith(t, out, "refused: ", b.cluster, "draft "+b.draft, "machine "+b.machine, `"rule":"invalid"`, `"not a domain" is not a valid DNS name`)
@@ -322,7 +323,7 @@ func TestCheckLibraryNamesTwoForms(t *testing.T) {
 	b.importBase(b.machine, generatedConfig(t, "1.37.1")+"---\napiVersion: v1alpha1\nkind: SysctlConfig\nparams: {vm.bwsynth: \"2\"}\n")
 	b.fragment("network", "site", buildFragment("  sysctls:\n    vm.bwsynth: \"1\"\n"))
 	n, out := b.checkLibrary()
-	if n != (LibraryCheck{Checked: 2, Refused: 1}) {
+	if n != (LibraryCheck{Checked: 2, Refused: 1, Noted: 1}) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	lineWith(t, out, "refused: ", "draft "+b.draft, "machine "+b.machine, `"rule":"two-forms"`,
@@ -335,20 +336,20 @@ func TestCheckLibraryNotChecked(t *testing.T) {
 	b := newBuildEnv(t)
 	b.held.readErr = provider.ErrUnavailable
 	n, out := b.checkLibrary()
-	if n != (LibraryCheck{NotChecked: 1}) {
+	if n != (LibraryCheck{NotChecked: 1, Noted: 1}) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	lineWith(t, out, "not checked: ", b.cluster, "draft "+b.draft, "the provider could not be reached", `"reference"`)
 
 	b.held.readErr = nil
 	b.entry("fragment", "network", nil) // the assignment still selects it
-	if n, out = b.checkLibrary(); n != (LibraryCheck{NotChecked: 1}) {
+	if n, out = b.checkLibrary(); n != (LibraryCheck{NotChecked: 1, Noted: 1}) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	lineWith(t, out, "not checked: ", "draft "+b.draft, "an assignment selects a name with no revision")
 
 	mustExec(t, b.db, `DELETE FROM draft_entry WHERE draft = $1`, b.draft)
-	if n, out = b.checkLibrary(); n != (LibraryCheck{NotChecked: 1}) {
+	if n, out = b.checkLibrary(); n != (LibraryCheck{NotChecked: 1, Noted: 1}) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	lineWith(t, out, "not checked: ", "draft "+b.draft, "the assignment of a machine with no import base", b.machine)
@@ -371,7 +372,7 @@ func TestCheckLibraryJudgesEachMachine(t *testing.T) {
 	value := b.held.values[gen]
 	delete(b.held.values, gen)
 	n, out := b.checkLibrary()
-	if n != (LibraryCheck{Checked: 1, Refused: 1, NotChecked: 1}) {
+	if n != (LibraryCheck{Checked: 1, Refused: 1, NotChecked: 1, Noted: 1}) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	lineWith(t, out, "not checked: ", "machine "+unreadable)
@@ -379,7 +380,7 @@ func TestCheckLibraryJudgesEachMachine(t *testing.T) {
 
 	b.held.values[gen] = value
 	mustExec(t, b.db, `UPDATE cluster SET contract = 'v1.12' WHERE id = $1`, b.cluster)
-	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 2, Refused: 2}) {
+	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 2, Refused: 2, Noted: 1}) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	for _, m := range machines {
@@ -411,7 +412,7 @@ func TestCheckLibraryEveryDraftOfEveryCluster(t *testing.T) {
 	b.importBase(other, bad)
 
 	n, out := b.checkLibrary()
-	if n != (LibraryCheck{Checked: 4, Refused: 2}) {
+	if n != (LibraryCheck{Checked: 4, Refused: 2, Noted: 3}) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	lineWith(t, out, "refused: ", first, "draft "+refused, "machine "+second)
@@ -432,7 +433,7 @@ func TestCheckLibraryPlatformMode(t *testing.T) {
 	b.importBase(b.machine, text)
 	b.importBase(metal.ID, text)
 	n, out := b.checkLibrary()
-	if n != (LibraryCheck{Checked: 2, Refused: 1}) {
+	if n != (LibraryCheck{Checked: 2, Refused: 1, Noted: 1}) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	lineWith(t, out, "refused: ", "machine "+b.machine, `"rule":"invalid"`)
@@ -443,8 +444,142 @@ func TestCheckLibraryEmptyCluster(t *testing.T) {
 	b := newBuildEnv(t)
 	mustExec(t, b.db, `DELETE FROM draft_source_entry WHERE draft = $1`, b.draft)
 	mustExec(t, b.db, `DELETE FROM draft_entry WHERE draft = $1`, b.draft)
-	if n, out := b.checkLibrary(); n != (LibraryCheck{}) {
+	if n, out := b.checkLibrary(); n != (LibraryCheck{Noted: 1}) {
 		t.Fatalf("%+v:\n%s", n, out)
+	}
+}
+
+// Every open draft is named with its title, one of a cluster where no machine has an import base too
+// (persistence-api.md §3.8). A draft that is no longer open gives no line.
+func TestCheckLibraryNamesOpenDrafts(t *testing.T) {
+	b := newBuildEnv(t)
+	empty := b.createCluster(b.api, b.human("h-importer"), "k-cluster-no-import-01234")
+	draft := id.New(id.Draft)
+	mustExec(t, b.db, `INSERT INTO draft (id, cluster, title, state, revision, etag_token, created_at)
+		VALUES ($1, $2, 'say "when"', 'open', 1, 'm3oxmlfh6phr7aigshdydcb4ji', now())`, draft, empty)
+	n, out := b.checkLibrary()
+	if n != (LibraryCheck{Checked: 1, Noted: 2}) {
+		t.Fatalf("%+v:\n%s", n, out)
+	}
+	lineWith(t, out, "note: ", empty, "draft "+draft+` ("say \"when\""): `, "can only be read and discarded")
+	lineWith(t, out, "note: ", b.cluster, "draft "+b.draft, "can only be read and discarded")
+
+	mustExec(t, b.db, `UPDATE draft SET state = 'discarded' WHERE id = $1`, draft)
+	if n, out = b.checkLibrary(); n != (LibraryCheck{Checked: 1, Noted: 1}) || strings.Contains(out, draft) {
+		t.Fatalf("control: %+v with the draft discarded:\n%s", n, out)
+	}
+}
+
+// A save starts from the newest release, so a machine is named where that release's own texts now give
+// another configuration than it holds, here after a rename. A saved fragment that no release holds
+// changes nothing there.
+func TestCheckLibraryNamesAChangedConfiguration(t *testing.T) {
+	b := newBuildEnv(t)
+	b.published()
+	inOrder := func(what string) {
+		t.Helper()
+		if n, out := b.checkLibrary(); n != (LibraryCheck{}) || strings.Contains(out, "\nnote: ") {
+			t.Fatalf("%s: %+v:\n%s", what, n, out)
+		}
+	}
+	inOrder("control")
+	b.savedNotPublished("k-draft-unpublished-01234", "network", "machine:\n  sysctls:\n    vm.a: \"2\"\n")
+	inOrder("a saved fragment that is not published")
+
+	mustExec(t, b.db, `UPDATE machine SET name = 'renamed' WHERE id = $1`, b.machine)
+	n, out := b.checkLibrary()
+	if n != (LibraryCheck{Noted: 1}) {
+		t.Fatalf("%+v:\n%s", n, out)
+	}
+	lineWith(t, out, "note: ", b.cluster, "machine "+b.machine+` ("renamed"): `, "another configuration than its newest release")
+
+	b.secondDraft("k-draft-open-01234567890")
+	if n, out = b.checkLibrary(); n != (LibraryCheck{Noted: 2}) || strings.Count(out, "another configuration") != 1 {
+		t.Fatalf("beside an open draft, one line for the release: %+v:\n%s", n, out)
+	}
+}
+
+// savedNotPublished makes text the head of the named fragment, as a saved shared fragment that no
+// release holds yet.
+func (b *buildEnv) savedNotPublished(k, name, text string) {
+	b.t.Helper()
+	b.draft = b.secondDraft(k)
+	frv := b.fragment(name, "site", text)
+	mustExec(b.t, b.db, `DELETE FROM draft_source_entry WHERE draft = $1`, b.draft)
+	mustExec(b.t, b.db, `UPDATE draft SET state = 'discarded' WHERE id = $1`, b.draft)
+	mustExec(b.t, b.db, `UPDATE fragment SET head_revision_id = $3, head_revision = head_revision + 1 WHERE cluster = $1 AND name = $2`,
+		b.cluster, name, frv)
+}
+
+// A newest release that cannot be composed stops a save although the next publication composes: a secret
+// of it that cannot be read, and a text of it that the library refuses.
+func TestCheckLibraryNewestReleaseDoesNotCompose(t *testing.T) {
+	const plain = "machine:\n  sysctls:\n    vm.a: \"1\"\n"
+	b := newBuildEnv(t)
+	old := b.network
+	b.published()
+	var gen string
+	if err := b.db.QueryRow(`SELECT min(generation) FROM fragment_reference WHERE revision = $1`, old).Scan(&gen); err != nil {
+		t.Fatal(err)
+	}
+	b.savedNotPublished("k-draft-unpublished-01234", "network", plain)
+	delete(b.held.values, gen)
+	n, out := b.checkLibrary()
+	if n != (LibraryCheck{NotChecked: 1}) {
+		t.Fatalf("%+v:\n%s", n, out)
+	}
+	lineWith(t, out, "not checked: ", "machine "+b.machine, "as its newest release composes it")
+
+	b = newBuildEnv(t)
+	b.network = b.fragment("network", "site", plain)
+	old = b.network
+	b.published()
+	b.savedNotPublished("k-draft-unpublished-01234", "network", plain)
+	overwrite(t, b, "fragment_revision", old, badDomain)
+	n, out = b.checkLibrary()
+	if n != (LibraryCheck{Refused: 1}) {
+		t.Fatalf("%+v:\n%s", n, out)
+	}
+	lineWith(t, out, "refused: ", "machine "+b.machine, "as its newest release composes it",
+		"publish the cluster once with the previous release's servers, and check again", "not a domain")
+
+	// What stops the state as it stands gets that state's line alone, none for the release beside it.
+	b = newBuildEnv(t)
+	b.adopted(b.published())
+	mustExec(t, b.db, `ALTER TABLE import_base_revision DISABLE TRIGGER USER`)
+	mustExec(t, b.db, `UPDATE import_base_revision SET embedded = '[1]' WHERE id = $1`, b.ibr)
+	mustExec(t, b.db, `ALTER TABLE import_base_revision ENABLE TRIGGER USER`)
+	if n, out = b.checkLibrary(); n != (LibraryCheck{NotChecked: 1}) || strings.Contains(out, "newest release composes") {
+		t.Fatalf("%+v:\n%s", n, out)
+	}
+}
+
+// A machine whose imported text cannot be read as settings, or is over a bound, is named, and the
+// comparison of that machine answers not-settings for the same text.
+func TestCheckLibraryNamesAnUnreadableImport(t *testing.T) {
+	e := newComparisonEnv(t, comparisonImport(t, "a"), comparisonFragment(), "")
+	const line = "its imported text cannot be read as settings"
+	if n, out := e.checkLibrary(); n.Noted != 0 || strings.Contains(out, line) {
+		t.Fatalf("control: %+v:\n%s", n, out)
+	}
+	var document string
+	if err := e.db.QueryRow(`SELECT document FROM import_base_revision WHERE id = $1`, e.ibr).Scan(&document); err != nil {
+		t.Fatal(err)
+	}
+	patched := strings.Replace(document, "\nmachine:\n", "\nmachine:\n  sysctls: {$patch: replace, vm.x: \"1\"}\n", 1)
+	if patched == document {
+		t.Fatal("the stored import has no machine section")
+	}
+	for _, c := range [][2]string{{"not settings", patched}, {"over a bound", oversized()}} {
+		what, text := c[0], c[1]
+		overwrite(t, e.buildEnv, "import_base_revision", e.ibr, text)
+		raw, b := e.compare(e.human("h-author"))
+		if b.Compared == nil || *b.Compared || b.Reason != unreadText || b.Unreadable != unreadableStored {
+			t.Fatalf("%s: the comparison: %.600s", what, raw)
+		}
+		_, out := e.checkLibrary()
+		lineWith(t, out, "note: ", e.cluster, "machine "+e.machine, line)
+		noneOf(t, out, overMarker)
 	}
 }
 

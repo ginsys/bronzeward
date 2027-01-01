@@ -34,7 +34,7 @@ func TestRunCheckLibrary(t *testing.T) {
 		t.Fatalf("no provider: %v", err)
 	}
 	var out bytes.Buffer
-	if err := runCheckLibrary([]string{"-config", cfg}, &out, io.Discard); err != nil || !strings.HasSuffix(out.String(), "\n0 checked, 0 refused, 0 not checked\n") {
+	if err := runCheckLibrary([]string{"-config", cfg}, &out, io.Discard); err != nil || !strings.HasSuffix(out.String(), "\n0 checked, 0 refused, 0 not checked, 0 to know before the update\n") {
 		t.Fatalf("nothing imported: %v\n%s", err, out.String())
 	}
 

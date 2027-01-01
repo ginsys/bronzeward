@@ -80,7 +80,7 @@ func TestStoredMixedMergeKeysAreRefusedAndNamed(t *testing.T) {
 		t.Errorf("message %q", m)
 	}
 	n, out := b.checkLibrary()
-	if n != (LibraryCheck{Checked: 1, Refused: 1}) {
+	if n != (LibraryCheck{Checked: 1, Refused: 1, Noted: 1}) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	line := lineWith(t, out, "refused: ", b.cluster, "machine "+b.machine, `"rule":"merge-key"`, `"fragment":"network"`, mergeWayOut)
@@ -110,7 +110,7 @@ func TestStoredDroppedDocumentsAreRefusedAndNamed(t *testing.T) {
 		t.Errorf("message %q", m)
 	}
 	n, out := b.checkLibrary()
-	if n != (LibraryCheck{Checked: 1, Refused: 1}) {
+	if n != (LibraryCheck{Checked: 1, Refused: 1, Noted: 1}) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	line := lineWith(t, out, "refused: ", b.cluster, "machine "+b.machine, `"rule":"schema-unloadable"`, `"fragment":"network"`, noAPIVersion)
@@ -132,7 +132,7 @@ func TestStoredNullKeysAreRefusedAndNamed(t *testing.T) {
 		t.Errorf("message %q", m)
 	}
 	n, out := b.checkLibrary()
-	if n != (LibraryCheck{Checked: 1, Refused: 1}) {
+	if n != (LibraryCheck{Checked: 1, Refused: 1, Noted: 1}) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	line := lineWith(t, out, "refused: ", b.cluster, "machine "+b.machine, `"rule":"non-string-key"`, `"fragment":"network"`, says)

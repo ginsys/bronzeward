@@ -65,7 +65,7 @@ func TestPublicationOfAKeyTheLibraryCannotCopyEnds(t *testing.T) {
 		}
 	}
 	n, out := b.checkLibrary()
-	if n != (LibraryCheck{Checked: 1, Refused: 1}) {
+	if n != (LibraryCheck{Checked: 1, Refused: 1, Noted: 1}) {
 		t.Fatalf("%+v:\n%s", n, out)
 	}
 	lineWith(t, out, "refused: ", "machine "+b.machine, `"rule":"rejected"`, "write it in quotes")
