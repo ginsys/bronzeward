@@ -185,7 +185,7 @@ no role included (`internal/api/api.go:339`).
 | import base summary | `GET /import-base-revisions/{id}` | no | no | `author`, human; `no-store`; size and counts only, no text, no digest (choice §17.38) |
 | import base text | `GET /import-base-revisions/{id}/document` | no | no | `author`, human; for an import read from a node any `author`, for a file import only its importer who continued the review; a hidden copy only for those of them who hold `warden` (§3.2.1 there); `no-store` also on refusals (choice §17.41) |
 | release list / show | `GET /releases`, `/releases/{id}` | list | no | |
-| version list | `GET /clusters/{id}/versions` | list | no | API revision 68; no text; a machine read carries the two version numbers (persistence and API §3.8) |
+| version list | `GET /clusters/{id}/versions` | list | no | API revision 70; no text; a machine read carries the two version numbers (persistence and API §3.8) |
 | release review, provenance | `GET /releases/{id}/machines/{m}/review` | no | no | redacted; a hidden base withholds both from all but a `warden` (§3.2.1 there) |
 | release compare; the review page's comparison | `POST /releases/{id}/machines/{m}/equivalence-checks` | no | none: a `POST` that only reads, sent once with no body, no `Idempotency-Key` and no epoch header; the console sends it again only after a `401` whose sign-in renewal succeeded, as a read is, and the CLI sends it once | API revision 34, below the clients' minimum ([§7](#7-compatibility-and-versioning) item 3), so neither client checks it for this route; the verdict in words, the differences by document and place, and the sentence that `same` is about the texts and never what the machine receives or runs (persistence and API §3.2.3); the table and the console show no identifier of the applied release; `-o json` and `yaml` print the answer unchanged, which names it |
 | plan list / show | `GET /plans`, `/plans/{id}` | list | no | filters `state`, `machine` (`internal/api/plans.go:429-451`); a hidden base withholds the diff from all but a `warden` (§3.2.1 there) |
@@ -780,7 +780,7 @@ Built in both clients; item 2's rule over every other enumeration was not traced
    it. The web client also asks for the identities a revocation is chosen from
    (`GET /identities`, revision 50) only of a server that serves them; `bronzewardctl fragment uses` lists the profiles holding a
    fragment where the head's answer carries `heldBy` (revision 61), and says that it cannot where it does not;
-   `bronzewardctl version list` is refused below revision 68 before it looks the cluster up, and `machine show` has no
+   `bronzewardctl version list` is refused below revision 70 before it looks the cluster up, and `machine show` has no
    line of versions there). The other fields below were
    each added at or below the minimum. 33 added the number
    of a revision on the heads, release sources and draft entries that name one ([persistence and API §3.1](persistence-api.md#31-sources-drafts-and-heads)). 30 added an adoption

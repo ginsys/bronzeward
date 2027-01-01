@@ -55,7 +55,7 @@ Each needs any one role.
 
 Each release of a cluster is a **version** of it. `version list --cluster <cluster>` lists them,
 newest first: the number, the release, when it was made, who made it and what made it. Version 1 is
-the cluster's oldest release, and a number never changes. It needs a server of API revision 68.
+the cluster's oldest release, and a number never changes. It needs a server of API revision 70.
 `version` alone is something else: the version of your client and of the server.
 
 Before approving an apply, `release compare <release> <machine>` says whether the release composes the same

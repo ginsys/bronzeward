@@ -25,7 +25,7 @@ func TestMachineShowVersions(t *testing.T) {
 		{"nothing published", `,"shouldRunVersion":null,"runsVersion":null,"runsAsImported":false`, "Versions  should run none, runs not known\n"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			setServerFacts(t, 68, nil)
+			setServerFacts(t, 70, nil)
 			recoveryServer(t, machineAnswers(c.members), "")
 			if code, out, errOut := runDrift(t, "machine", "show", "mch_a"); code != 0 || !strings.Contains(out, c.want) {
 				t.Errorf("exit %d, out %q, stderr %q; want %q", code, out, errOut, c.want)
@@ -44,7 +44,7 @@ func TestVersionsNeedTheirRevision(t *testing.T) {
 		t.Errorf("machine show: exit %d, out %q, stderr %q; want no line of versions", code, out, errOut)
 	}
 	code, out, errOut := runDrift(t, "version", "list", "--cluster", "alpha")
-	if code != 2 || out != "" || !strings.Contains(errOut, "needs revision 68 or later") {
+	if code != 2 || out != "" || !strings.Contains(errOut, "needs revision 70 or later") {
 		t.Errorf("version list: exit %d, out %q, stderr %q; want the refusal of the revision", code, out, errOut)
 	}
 	for _, r := range seen() {
@@ -56,7 +56,7 @@ func TestVersionsNeedTheirRevision(t *testing.T) {
 
 // version list prints each version's number, release, time, author and what made it.
 func TestVersionList(t *testing.T) {
-	setServerFacts(t, 68, nil)
+	setServerFacts(t, 70, nil)
 	answers := clusterAnswers()
 	answers["GET /api/v1/clusters/"+clusterA+"/versions"] = `{"items":[{"release":"rel_b","number":2,"publishedBy":{"principal":"prn_a","role":"publisher"},` +
 		`"publishedAt":"2026-01-02T03:04:05Z","madeBy":"publication"}]}`

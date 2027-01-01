@@ -4429,14 +4429,14 @@ type MachineBody struct {
 	// Role The machine's Talos type as the document of the newest import base revision written for it names it, published or not; null when the machine has no import base, that one was imported before the role was stored, or its document names neither type or names two different types (persistence and API §3.2, choice §17.49, API revision 14).
 	Role *MachineBodyRole `json:"role"`
 
-	// RunsAsImported True when the Applied state is an adoption and pendingConvergence is true: the machine runs what it was imported with, and no version (persistence and API §3.8, API revision 68).
+	// RunsAsImported True when the Applied state is an adoption and pendingConvergence is true: the machine runs what it was imported with, and no version (persistence and API §3.8, API revision 70).
 	RunsAsImported bool `json:"runsAsImported"`
 
-	// RunsVersion The number of the version the machine runs: the Desired release's where pendingConvergence is false, else the Applied release's; null with no Applied state, and where runsAsImported is true (persistence and API §3.8, API revision 68).
+	// RunsVersion The number of the version the machine runs: the Desired release's where pendingConvergence is false, else the Applied release's; null with no Applied state, and where runsAsImported is true (persistence and API §3.8, API revision 70).
 	RunsVersion *int   `json:"runsVersion"`
 	ScopeState  string `json:"scopeState"`
 
-	// ShouldRunVersion The number of the version that is the Desired release; null with no Desired release (persistence and API §3.8, API revision 68).
+	// ShouldRunVersion The number of the version that is the Desired release; null with no Desired release (persistence and API §3.8, API revision 70).
 	ShouldRunVersion *int   `json:"shouldRunVersion"`
 	TalosEndpoint    string `json:"talosEndpoint"`
 }
