@@ -14,6 +14,7 @@ import { proposalsPath } from "./proposal-paths.ts";
 import type { Role } from "./shell.tsx";
 import { draftName, draftText, releaseTitle } from "./titles.ts";
 import { when } from "./states.tsx";
+import { safeWord } from "./safe.ts";
 
 type S = components["schemas"];
 
@@ -113,6 +114,28 @@ export function releaseName(id: string, f: Pick<Facts, "releases" | "drafts">): 
   const r = f.releases.find((x) => x.id === id);
   if (r === undefined) return "a release not read";
   return releaseTitle(r, f.drafts.find((d) => d.id === r.draft)) ?? `a release published ${when(r.publishedAt)}`;
+}
+
+// A cluster's line of Talos versions: which one its configuration is written for, then how many of its machines run
+// which minor version, newest first (`run`, the link to them), then what is not known (`rest`). A machine with no such
+// member is from a server below API revision 72: the line then says nothing of the machines.
+export function talosLine(contract: string, machines: readonly S["MachineBody"][]): { written: string; run?: string; rest?: string } {
+  const written = `Configuration written for ${safeWord(contract)}.`;
+  const count = new Map<string, number>();
+  let unread = 0;
+  for (const { runningTalos: r } of machines) {
+    if (r === undefined) return { written };
+    if (r === null) unread++;
+    else {
+      const minor = /^v\d+\.\d+/.exec(r.version)?.[0] ?? safeWord(r.version);
+      count.set(minor, (count.get(minor) ?? 0) + 1);
+    }
+  }
+  if (count.size === 0) return unread === 0 ? { written } : { written, rest: "No Talos version read from its machines yet." };
+  const each = [...count].sort(([a], [b]) => b.localeCompare(a, "en", { numeric: true })).map(([v, n]) => `${v} (${n})`);
+  const last = each.pop()!;
+  const run = `Machines run ${each.length === 0 ? last : `${each.join(", ")} and ${last}`}.`;
+  return unread === 0 ? { written, run } : { written, run, rest: `Not read: ${unread}.` };
 }
 
 export const draftTitle = (d: S["DraftBody"]): string => draftText(d) ?? `${draftName(d)}, revision ${d.revision}`;

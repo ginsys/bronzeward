@@ -69,6 +69,14 @@ export function observed(m: Machine, now: number): string {
   return `${what}, ${age(o.at, now)}`;
 }
 
+// The Talos version the machine ran when a read last got it (API revision 72). A server of an earlier
+// revision leaves the member out, and nothing is then known about it.
+export function talos(m: Machine, now: number): string {
+  const r = m.runningTalos;
+  if (r === undefined) return "-";
+  return r === null ? "not read" : `${safeWord(r.version)}, ${age(r.at, now)}`;
+}
+
 // G8: the node ID when the machine was recorded by it, else its SMBIOS UUID.
 const safeValue = (v: unknown): string => (typeof v === "string" && SAFE.test(v) ? v : "unknown");
 // A machine's page keeps the whole value, labelled with what it is: a person compares it with what Talos itself reports.
@@ -251,13 +259,14 @@ export function Machines({ query, go }: { query: string; go: (to: string) => voi
           <StateChips all={more === undefined ? `All ${matching.length}` : `First ${matching.length}`} counted={counted} on={on} pick={setPicked}
             {...(more !== undefined && { note: "More machines below; counts are of these." })} />
           <Scroll label="Machines">
-            <Head cols={["Machine", "Endpoint", "Node", "Desired", "Applied (source)", "Observed", "State"]} />
+            <Head cols={["Machine", "Endpoint", "Talos", "Node", "Desired", "Applied (source)", "Observed", "State"]} />
             <tbody>
-              {on !== undefined && shown.length === 0 && <tr><td colSpan={7}>Reading state</td></tr>}
+              {on !== undefined && shown.length === 0 && <tr><td colSpan={8}>Reading state</td></tr>}
               {shown.map((m) => (
                 <tr key={m.id}>
                   <th scope="row"><MachineRef machine={m} shared={shared} /></th>
                   <td>{m.talosEndpoint}</td>
+                  <td title={m.runningTalos?.at}>{talos(m, now)}</td>
                   <td>{nodeLabel(m)}</td>
                   <td>{release(m.desired)}</td>
                   <td>{m.applied === null ? "none" : <>{release(m.applied.release)} ({safeWord(m.applied.source)})</>}</td>

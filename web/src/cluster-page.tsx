@@ -6,7 +6,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { components } from "./api/v1";
 import { DeleteCluster } from "./cluster-delete.tsx";
-import { badgeOf, type Chip, chips, clusterBar, draftTitle, failedRead, lacking, listsNotRead, READING_STEP, type Bar, type BarAction, type Facts, releaseName, rowStep, type Seen, showsStrip, STEPS, titleBadge, type Tone } from "./cluster-state.ts";
+import { badgeOf, type Chip, chips, clusterBar, draftTitle, failedRead, lacking, listsNotRead, READING_STEP, type Bar, type BarAction, type Facts, releaseName, rowStep, type Seen, showsStrip, STEPS, talosLine, titleBadge, type Tone } from "./cluster-state.ts";
 import { RecordMachineAction } from "./forms.tsx";
 import { Head, Ref, Scroll, useItem, useList, usePending, useReads, type Load } from "./list.tsx";
 import { firstSentence, Note, PageHead, Panel } from "./layout.tsx";
@@ -29,7 +29,6 @@ import { CLUSTER_NOTE, roleWords, RULES_LINK } from "./words.ts";
 type Draft = components["schemas"]["DraftBody"];
 type Release = components["schemas"]["ReleaseBody"];
 
-export const CONTRACT_MEANS = "The Talos version family this cluster's configuration is written for.";
 export const DRAFT_MEANS = "A draft collects changes to one cluster. Nothing reaches a machine from a draft.";
 
 // A state is always an icon, a word and a colour together (§2.3).
@@ -274,6 +273,7 @@ export function ClusterItem({ id }: { id: string }) {
   const shown = settled.current === d.id;
   const waiting = machinesPending ?? (failedRead(drafts.kind) ? undefined : draftsPending) ?? (failedRead(releases.kind) ? undefined : releasesPending)
     ?? (facts === undefined ? <Status>Loading each machine's state</Status> : undefined);
+  const talos = talosLine(d.contract, items(machines));
   return (
     <>
       <PageHead heading={d.name} where={inSection("/clusters")} actions={<><Ref to={configurationPath(d.id)} button="outline">Configuration</Ref><Ref to={changesPath(d.id)} button="outline">Changes</Ref><Ref to={ruleListPath(d.id)} button="outline">{RULES_LINK}</Ref>{share && <span className="own-row"><ShareLink cluster={d.id} /></span>}</>}>
@@ -286,6 +286,7 @@ export function ClusterItem({ id }: { id: string }) {
       <div hidden={!shown}>
       <Panel title={machines.kind === "ok" ? `Machines (${machines.data.items.length})` : "Machines"} label="Machines" actions={<RecordMachineAction cluster={d.id} variant="secondary" />}>
         {machines.kind === "ok" && <Restarted list={machines.data} />}
+        <p data-testid="talos-line">{talos.written}{talos.run !== undefined && <>{" "}<Ref to={`/machines?cluster=${encodeURIComponent(d.id)}`}>{talos.run}</Ref></>}{talos.rest !== undefined && ` ${talos.rest}`}</p>
         {shown && (waiting ?? (facts!.machines.length === 0 ? <Status>No machines recorded in this cluster.</Status>
           : <>{failedRead(drafts.kind) && draftsPending}{failedRead(releases.kind) && releasesPending}<MachineTable facts={facts!} /></>))}
       </Panel>
@@ -296,7 +297,7 @@ export function ClusterItem({ id }: { id: string }) {
       <Panel title="About this cluster">
         <dl>
           <dt>Kubernetes endpoint</dt><dd>{d.endpoint}</dd>
-          <dt>Talos contract</dt><dd>{d.contract} <small>{CONTRACT_MEANS}</small></dd>
+          <dt>Talos</dt><dd>{d.contract}</dd>
         </dl>
         <TalosAccessSign cluster={d.id} onEnd={setChecked} />
       </Panel>

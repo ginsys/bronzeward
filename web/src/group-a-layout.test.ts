@@ -99,7 +99,7 @@ describe("the cluster page", () => {
   test("About this cluster holds the endpoint and the contract, with the Talos access sentences for a warden after them", async () => {
     await shown(h(ClusterItem, { id: CL }));
     const about = panel("About this cluster");
-    expect([...about.querySelectorAll(":scope > dl > dt")].map(text)).toEqual(["Kubernetes endpoint", "Talos contract"]);
+    expect([...about.querySelectorAll(":scope > dl > dt")].map(text)).toEqual(["Kubernetes endpoint", "Talos"]);
     expect(text(about.querySelector(":scope > dl > dd"))).toBe(cluster.endpoint);
     expect(text(about)).not.toContain(cluster.talosClusterId);
     const sign = about.querySelector('[data-testid="talos-access"]')!;

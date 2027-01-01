@@ -535,6 +535,7 @@ export function MachineShown({ id, m, obs, km, ko, tl, kt, older, busy, changed,
       {/* Each panel's name differs from its table region's or its list's, so a screen reader never meets two regions of one name. */}
       <Panel title="Status" label="Machine status">
         <p><ClusterRef id={d.cluster} />, {d.talosEndpoint}, {node(d)}, {safeWord(d.platform)}{d.role !== null && d.role !== undefined && <>, {safeWord(roleWords(d.role))}</>}.</p>
+        {d.runningTalos !== undefined && <p data-testid="talos">{d.runningTalos === null ? "No read of its Talos version recorded." : `Runs Talos ${safeWord(d.runningTalos.version)}, read at ${at(d.runningTalos.at)}.`}</p>}
         <ul aria-label="Status" data-testid="sentences">{sentences(d, list, name).map((s) => <li key={s}>{s}</li>)}</ul>
         <p data-testid="drift-link"><Ref to={driftPath(d.id)}>{driftLinkText(d)}</Ref></p>
         <HostWaits position={position} />
