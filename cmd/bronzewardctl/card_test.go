@@ -287,31 +287,24 @@ func TestConfigCardPrintedCommands(t *testing.T) {
 	}
 }
 
-// TestConfigCardKeepsWhereNoAddressIsAdded: on a card that takes no other address, no line is printed that adds one;
-// the line that puts the typed address in another's place adds none.
-func TestConfigCardKeepsWhereNoAddressIsAdded(t *testing.T) {
-	noted := strings.Replace(someCards, `"dhcp":false},`, `"dhcp":false,"addressNote":"Another address cannot be added here."},`, 1)
-	changesServer(t, 73, cardAnswers(noted), "")
-	_, _, errOut := runDrift(t, cardArgs("eth0", "--address 192.0.2.11/24 --dhcp off")...)
-	shown := commandsBare(errOut)
-	wantIn(t, shown, "To put 192.0.2.11/24 in place of 192.0.2.10/24 and keep the rest: ", "To take them away: ", "Nothing was sent.")
-	if strings.Contains(shown, "To keep what it has: ") {
-		t.Errorf("a line that the server refuses:\n%s", errOut)
-	}
-}
-
-// TestConfigCardPrintsNoLineWithOneAddressMore: where the list says that the card takes no other address, no printed
-// line writes more addresses than the texts give it; what the list says stands in its place.
-func TestConfigCardPrintsNoLineWithOneAddressMore(t *testing.T) {
-	noted := strings.Replace(someCards, `"dhcp":false},`, `"dhcp":false,"addressNote":"Another address cannot be added here."},`, 1)
-	const three = "--address 192.0.2.10/24 --address 2001:db8::10/64 --address 192.0.2.11/24 "
+// TestConfigCardPrintsNoLineThatChangesNotedAddresses: where the list says that the card's addresses cannot be
+// changed, no printed line writes others than the texts give it, and what the list says stands in place of the line.
+func TestConfigCardPrintsNoLineThatChangesNotedAddresses(t *testing.T) {
+	const note = "The addresses cannot be changed here."
+	noted := strings.Replace(someCards, `"dhcp":false},`, `"dhcp":false,"addressNote":"`+note+`"},`, 1)
+	const both = "--address 192.0.2.10/24 --address 2001:db8::10/64 "
+	const three = both + "--address 192.0.2.11/24 "
 	for _, x := range []struct {
 		name, args string
 		rows       []string
+		lines      []string // those that stand
 	}{
-		{"to take them away", three + "--dhcp off", nil},
-		{"to write it", three + "--gateway 192.0.2.1 --dhcp off --base 3", nil},
-		{"to replace it", "--address 192.0.2.20/24 --address 2001:db8::10/64 --address 192.0.2.11/24 --dhcp on", []string{cardRow("eth0", "3", waitSets)}},
+		{"another in place of one", "--address 192.0.2.11/24 --dhcp off", nil, nil},
+		{"one more", three + "--dhcp off", nil, nil},
+		{"one address left out", "--address 192.0.2.10/24 --gateway 192.0.2.1 --dhcp off", nil, []string{"To keep what it has: "}},
+		{"the gateway left out", both + "--dhcp off", nil, []string{"To keep what it has: ", "To take them away: "}},
+		{"to write it", three + "--gateway 192.0.2.1 --dhcp off --base 3", nil, nil},
+		{"to replace it", "--address 192.0.2.20/24 --address 2001:db8::10/64 --address 192.0.2.11/24 --dhcp on", []string{cardRow("eth0", "3", waitSets)}, nil},
 	} {
 		t.Run(x.name, func(t *testing.T) {
 			changesServer(t, 73, cardAnswers(noted, x.rows...), "")
@@ -320,11 +313,40 @@ func TestConfigCardPrintsNoLineWithOneAddressMore(t *testing.T) {
 				t.Fatalf("exit %d, posted %q, %q", code, posted(), errOut)
 			}
 			shown := commandsBare(errOut)
-			wantIn(t, shown, "eth0: Another address cannot be added here.", "Nothing was sent.")
-			for _, label := range []string{"To take them away: ", "To write it: ", "To replace it: ", "To keep what it has: "} {
-				if strings.Contains(shown, label) {
-					t.Errorf("a line that the server refuses:\n%s", errOut)
+			wantIn(t, shown, "Nothing was sent.")
+			for _, label := range []string{"To put ", "To take them away: ", "To write it: ", "To replace it: ", "To keep what it has: "} {
+				if strings.Contains(shown, label) != slices.Contains(x.lines, label) {
+					t.Errorf("line %q:\n%s", label, errOut)
 				}
+			}
+			if x.lines == nil {
+				wantIn(t, shown, "eth0: "+note)
+			}
+		})
+	}
+}
+
+// TestConfigCardLinesOfAStoppedRepeat: a repeat judges the card by the texts, and the change that waits is probably
+// its first send's. Every line that it prints names that change, and the command that stands there sends.
+func TestConfigCardLinesOfAStoppedRepeat(t *testing.T) {
+	first := cardRow("eth0", "7", `,"addresses":["192.0.2.10/24"],"gateways":[],"dhcp":false`)
+	repeat := []string{"--idempotency-key", "BWSYNTHkey0000000000AA", "--expect-epoch", recoveryEpochHeader, "--expect-principal", "svc_BWSYNTH"}
+	// --remove names a gateway of the texts, which the change that waits does not hold.
+	// A repeat takes the IDs that the outcome-unknown block printed.
+	typed := []string{"config", "card", clusterA, "eth0", "--machine", "mch_w", "--address", "192.0.2.10/24", "--remove", "192.0.2.1", "--dhcp", "off"}
+	for _, label := range []string{"To take them away: ", "To keep what it has: "} {
+		t.Run(label, func(t *testing.T) {
+			changesServer(t, 73, cardAnswers(someCards, first), "")
+			code, _, errOut := runDrift(t, append(slices.Clone(typed), repeat...)...)
+			_, line, ok := strings.Cut(errOut, label+"bronzewardctl ")
+			if code != 2 || len(posted()) != 0 || !ok {
+				t.Fatalf("exit %d, posted %q, %q", code, posted(), errOut)
+			}
+			wantIn(t, errOut, "A change of eth0 waits, at revision 7: ")
+			line, _, _ = strings.Cut(line, "\n")
+			args := strings.Fields(strings.ReplaceAll(line, "'", ""))
+			if code, _, errOut := runDrift(t, args...); code != 0 || len(posted()) != 1 {
+				t.Errorf("%q: exit %d, %q, posted %q", args, code, errOut, posted())
 			}
 		})
 	}
@@ -428,7 +450,8 @@ func TestConfigCardAfterAnother(t *testing.T) {
 		a["POST "+changesPath] = changeRefusal("500", "internal", "")
 		changesServer(t, 67, a, "")
 		code, _, errOut := runDrift(t, cardArgs("eth7", "--address 192.0.2.11/24 --address 2001:db8::11/64 --dhcp off")...)
-		for _, w := range []string{"outcome unknown", "'" + clusterA + "'", "'mch_w'", "'192.0.2.11/24'", "'2001:db8::11/64'"} {
+		for _, w := range []string{"outcome unknown", "'" + clusterA + "'", "'mch_w'", "'192.0.2.11/24'", "'2001:db8::11/64'",
+			"It reads the card again before it sends, and can then stop and send nothing. To run it again:"} {
 			if code != 3 || !strings.Contains(errOut, w) {
 				t.Errorf("exit %d, stderr lacks %q:\n%s", code, w, errOut)
 			}

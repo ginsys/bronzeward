@@ -2,6 +2,7 @@ package client
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -66,6 +67,9 @@ type Write struct {
 	// cannot hold. CarryOn is for a composite's step that is not repeated alone.
 	Command, Again []string
 	CarryOn        *CarryOn
+	// Rerun stands before that line where the command, run again, reads first and builds the request anew, so
+	// that it may send another one or none; "" says that it repeats exactly this request.
+	Rerun string
 	// checked is the client whose CheckRepeat passed for the next Send of this write; that Send
 	// consumes it.
 	checked *Client
@@ -146,6 +150,7 @@ func (n NotSent) Unwrap() error { return n.error }
 type Unknown struct {
 	Why, Key, Route, Where, Principal, Epoch, IfMatch, Shows, Check string
 	Command, Again                                                  []string
+	Rerun                                                           string
 	CarryOn                                                         *CarryOn
 	SetAside, Ambiguous, Entry                                      bool
 	// Reused says the server holds the key for another request: an attempt with it arrived.
@@ -205,7 +210,7 @@ func (u *Unknown) Lines() []string {
 		}
 		return append(append(ls, again...), "and then: "+repeat)
 	}
-	return append(append(ls, again...), "To repeat exactly this request, run:", "  "+CommandLine(u.Command)+" "+repeat)
+	return append(append(ls, again...), cmp.Or(u.Rerun, "To repeat exactly this request, run:"), "  "+CommandLine(u.Command)+" "+repeat)
 }
 
 // Unprintable reports whether a word is written with characters escaped. Such a word, pasted, is another
@@ -383,7 +388,7 @@ func (c *Client) Send(w *Write) (r *Response, err error) {
 				route, printable(w.confirmed), printable(now), c.Context.Command("login")))}
 		}
 	}
-	u := &Unknown{Key: key, Route: route, Where: c.Context.Where(), Principal: who, Epoch: ref, IfMatch: w.IfMatch, Command: w.Command, Again: w.Again, CarryOn: w.CarryOn, Entry: w.Entry,
+	u := &Unknown{Key: key, Route: route, Where: c.Context.Where(), Principal: who, Epoch: ref, IfMatch: w.IfMatch, Command: w.Command, Again: w.Again, Rerun: w.Rerun, CarryOn: w.CarryOn, Entry: w.Entry,
 		Check: c.Context.Command(w.Check)}
 	// A T10 repeat exists because an earlier process's attempt was ambiguous (§8.4 item 4).
 	ambiguous, renewed := w.Repeat != nil, false

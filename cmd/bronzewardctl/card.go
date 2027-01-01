@@ -286,8 +286,9 @@ type cardWas struct {
 // --base names it, else what the texts give. The server takes a write only where --base is the revision of the change
 // that waits, or is left out where none does, and a revision is never given twice. So nothing is sent but what was
 // judged against the state that the write must find. asTyped is the command before names became identifiers; the
-// lines printed from it carry no flag of a repeat.
-func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCard, base given) (cardWas, error) {
+// lines printed from it carry no flag of a repeat. waits is given by a repeat, which judges by the texts alone
+// while a change of the card waits: its lines name that change.
+func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCard, base given, waits *apitypes.ChangeBody) (cardWas, error) {
 	was := cardWas{names: r.names()}
 	nothing := func(lines ...string) error {
 		return withLines(notSent{errors.New(lines[0])}, append(lines[1:], "Nothing was sent."))
@@ -303,6 +304,13 @@ func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCa
 				cmd.set("base", strconv.Itoa(row.Revision))
 			}
 			edit(cmd)
+			if waits != nil { // the run of the line is judged by what waits, so it removes only what that holds
+				cmd.set("base", strconv.Itoa(waits.Revision))
+				held := slices.Concat(listed(waits.Addresses), listed(waits.Gateways))
+				cmd.words = slices.DeleteFunc(cmd.words, func(w word) bool {
+					return w.flag == "remove" && len(without([]string{w.value()}, held)) > 0
+				})
+			}
 		})
 	}
 	unnamed := row != nil && base.v != strconv.Itoa(row.Revision)
@@ -312,18 +320,19 @@ func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCa
 	}
 	var addresses, gateways []string
 	of := ""
-	// Where the list says that the card takes no other address, no line is printed that writes more of them than the
-	// texts give it; what the list says is printed in its place.
-	most, note := 0, ""
+	// Where the list says that the card's addresses cannot be changed here, no line is printed that writes others
+	// than the texts give it; what the list says is printed in its place.
+	var noted []string
+	note := ""
 	if i := slices.IndexFunc(listed(r.body.Cards), func(x apitypes.ConfigurationCard) bool { return x.Name == t.name }); i >= 0 {
 		if x := listed(r.body.Cards)[i]; x.AddressNote != nil && x.Addresses != nil {
-			most, note = len(*x.Addresses), *x.AddressNote
+			noted, note = *x.Addresses, *x.AddressNote
 		}
 	}
-	takes := func(n int) bool { return note == "" || n <= most }
+	takes := func(a []string) bool { return note == "" || len(without(a, noted))+len(without(noted, a)) == 0 }
 	// offer is the line that writes what is typed, with edit made to the command.
 	offer := func(label string, edit func(*command)) string {
-		if !takes(len(t.addresses)) {
+		if !takes(t.addresses) {
 			return sf("%s: %s", t.name, note)
 		}
 		return label + line(edit)
@@ -390,7 +399,7 @@ func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCa
 	both := slices.Concat(t.gateways, goneGateways)
 	keeping := func(label string, stays []string, removed ...string) {
 		all := slices.Concat(t.addresses, stays)
-		if sharedAddress(t.addresses, stays) || !gatewaysFit(all, both, t.dhcp) || !takes(len(all)) {
+		if sharedAddress(t.addresses, stays) || !gatewaysFit(all, both, t.dhcp) || !takes(all) {
 			return
 		}
 		more = append(more, label+line(func(cmd *command) {
@@ -414,6 +423,10 @@ func (e *env) cardGuard(c *client.Client, asTyped command, r cardRead, t typedCa
 		t.name, words(goneAddresses, goneGateways, ""), of)}, more...)
 	if undone != "" {
 		more = append([]string{undone}, more...)
+	}
+	if waits != nil {
+		more = append([]string{sf("A change of %s waits, at revision %d: ", t.name, waits.Revision) +
+			client.Printable(changeWords(*waits, true)) + "."}, more...)
 	}
 	return was, nothing(more...)
 }
@@ -576,10 +589,15 @@ func (e *env) configCard(args []string) (err error) {
 		if at.epoch == "" {
 			at = r.at
 		}
+		var waits *apitypes.ChangeBody
 		if rp != nil {
+			if row := r.row(t.name); row != nil {
+				kept := *row // the deletion below overwrites the row in place
+				waits = &kept
+			}
 			r.rows = slices.DeleteFunc(r.rows, func(b apitypes.ChangeBody) bool { return *b.Card == t.name })
 		}
-		if was, err = e.cardGuard(c, asTyped, r, t, base); err != nil {
+		if was, err = e.cardGuard(c, asTyped, r, t, base, waits); err != nil {
 			return err
 		}
 		if revision >= cardSeenRevision {
@@ -611,6 +629,9 @@ func (e *env) configCard(args []string) (err error) {
 	seeCard := c.Context.Command("config cards " + client.ShellWord(cluster) + " --machine " + client.ShellWord(*in.Machine))
 	// With --base the first send said nothing of the texts, and the repeat is the request as it was.
 	var prep func(*client.Client) error
+	if !base.set && t.decodable() {
+		w.Rerun = "It reads the card again before it sends, and can then stop and send nothing. To run it again:"
+	}
 	if rp != nil && !base.set && t.decodable() {
 		prep = func(c *client.Client) error {
 			_, srv, err := c.Server()

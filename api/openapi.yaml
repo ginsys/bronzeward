@@ -5460,7 +5460,8 @@ components:
         unchangeable: {type: string, description: 'Why the card cannot be changed, in the sentence of the write. The values are
             then for reading only.'}
         addressNote: {type: string, description: 'On a card that can be changed: the write takes what was read and refuses
-            one address more. The sentence names the fragments that give the card an address. API revision 73.'}
+            one address more, and with it another address in the place of one. The sentence names the fragments that give
+            the card an address, where they are known, and says that its addresses are changed there. API revision 73.'}
       additionalProperties: false
     ConfigurationOtherCards:
       type: object

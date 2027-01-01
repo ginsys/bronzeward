@@ -182,7 +182,8 @@ func TestCardsOfAnotherAddress(t *testing.T) {
 	const worker = "version: v1alpha1\nmachine:\n  type: worker\n"
 	const link = "---\napiVersion: v1alpha1\nkind: LinkConfig\nname: eth0\n"
 	const name = "      - interface: eth0\n"
-	const named = "Another address cannot be added here: the fragment links gives this card its address."
+	const named = "This card cannot be given another address here: the fragment links gives its addresses. " +
+		"Change them in that fragment."
 	for x, c := range map[string]struct{ own, library, note string }{
 		"the machine\u0027s own": {worker + link + "addresses: [{address: 192.0.2.10/24}]\n", plain, ""},
 		"a shared document":      {worker, worker + link + "addresses: [{address: 198.51.100.5/24}]\n", named},
@@ -213,6 +214,10 @@ func TestCardsOfAnotherAddress(t *testing.T) {
 		more := cardText{append(slices.Clone(*card.Addresses), "203.0.113.9/24"), *card.Gateways, *card.DHCP}
 		if why := decided(own, library, "eth0", contract, more); (why != "") != (card.AddressNote != "") {
 			t.Errorf("%s: note %q, the write of one address more %q", x, card.AddressNote, why)
+		}
+		other := cardText{list("203.0.113.9/24"), *card.Gateways, *card.DHCP}
+		if why := decided(own, library, "eth0", contract, other); card.AddressNote != "" && why == "" {
+			t.Errorf("%s: note %q, and another address in its place is taken", x, card.AddressNote)
 		}
 	}
 }

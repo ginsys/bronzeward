@@ -245,7 +245,7 @@ describe("the cards of a machine", () => {
   });
 
   test("one that takes no other address says so before anybody types, and again beside the addresses", async () => {
-    const note = "Another address cannot be added here: the fragment links gives this card its address.";
+    const note = "This card cannot be given another address here: the fragment links gives its addresses. Change them in that fragment.";
     serve([card("eth0", { addressNote: note })]);
     await mount();
     await show();

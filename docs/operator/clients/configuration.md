@@ -304,7 +304,9 @@ Undo it: bronzewardctl --context <context> changes undo <cluster ID> <change> --
 - Where `config cards` knows that a card cannot be changed here, it says why. The server can also
   refuse the write itself, with "Writing this card would change something else of this machine's
   network". That can be so for another address at a card that a fragment gives: `config cards` says so
-  below the table, and names the fragment. Change an address in that fragment.
+  below the table, and names the fragment, and `config card` then prints no command that writes
+  another address. Change an address in that fragment. Both need a server at API revision 73 or
+  later.
 - Where no change of the card waits and a publication gave the card something else after the command
   read it, the server refuses the write. The command says what the card has now, where you may see it,
   and prints the command that runs it again. This needs a server at API revision 73 or later.
@@ -410,8 +412,8 @@ machine gets it yet.
 - The form holds what the card had when you opened it. Where the page reads that the card changed
   meanwhile, the form says what it has now and writes nothing until you press **Start again from the
   new values**.
-- Where no change of the card waits, and somebody published one that the page did not read yet, the
-  server refuses your press. The form keeps your text and says what the card has now. Press **Change**, or **Add**,
+- Where no change of the card waits, and somebody published one that the page did not read yet, a
+  server at API revision 73 or later refuses your press. The form keeps your text and says what the card has now. Press **Change**, or **Add**,
   again to write what stands in the form: it takes away each address and gateway that you leave
   out.
 - While the cards are being read again the form writes nothing. Where that read fails, the page says
@@ -422,9 +424,10 @@ machine gets it yet.
   text stays.
 - Where a card cannot be changed here, the page says why before you type. Change it in the
   configuration text that gives it. **Set by** names that text where the page has the line.
-- Where a fragment gives a card its address and this page cannot add another, the page says so
-  beside the card and in the form, and names the fragment. You can still change the card's
-  gateways, or take all addresses away and set DHCPv4 on. Change an address in that fragment.
+- Where a fragment gives a card its address and the card cannot be given another, the page says so
+  beside the card and in the form, and names the fragment. Change an address in that fragment. You
+  can still set DHCPv4, change a gateway where the server takes it, or take all addresses away and
+  set DHCPv4 on. This needs a server at API revision 73 or later.
 - On **Changes**, open the machine under **What each machine would get** to read its warnings, such
   as a second default gateway.
 - The server takes a change of a card for one machine only. A setting of a network card on the page
