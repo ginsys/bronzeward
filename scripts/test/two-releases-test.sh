@@ -56,5 +56,20 @@ expect "a previous release with the hook" 0 "" needs "$work" BW_TEST_PG_TEMPLATE
 expect "a previous release without it" 1 "v0.1.0 has no BW_SERVE_DIR in internal/x.go" needs "$work" BW_SERVE_DIR internal/x.go
 expect "a previous release without the file" 1 "has no BW_SERVE_DIR in web/none.ts" needs "$work" BW_SERVE_DIR web/none.ts
 
+# previous-release.sh runs the one part it is given, so that a leg naming none cannot pass, and
+# ci.yml gives it both parts, in a job that `checks` needs (ginsys/bronzeward#1843).
+script=$here/../ci/previous-release.sh
+expect "no part" 1 "usage: " "$script"
+expect "an unknown part" 1 "usage: " "$script" databases
+for part in database command-line; do
+	expect "the part $part is known" 1 "name a disposable PostgreSQL server" env -u BW_TEST_PG_DSN "$script" "$part"
+done
+workflow=$here/../../.github/workflows/ci.yml
+job=$(sed -n '/^  previous-release:$/,/^  previous-release-web:$/p' "$workflow")
+expect "ci.yml's legs are the two parts" 0 "" grep -qx ' *part: \[database, command-line\]' <<<"$job"
+# shellcheck disable=SC2016 # the workflow's own expression, not the shell's
+expect "each leg runs its part" 0 "" grep -qF 'previous-release.sh ${{ matrix.part }}' <<<"$job"
+expect "checks needs the job" 0 "" grep -qE '^    needs: \[.*[ []previous-release[],].*browser-auth' "$workflow"
+
 echo "two-releases-test: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

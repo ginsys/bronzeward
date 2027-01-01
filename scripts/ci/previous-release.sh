@@ -9,8 +9,18 @@
 # database, and dbtest copies it for every test (BW_TEST_PG_TEMPLATE). internal/migrate's tests are
 # left out: they assert the schema they ship.
 # Needs psql and BW_TEST_PG_DSN (a URL, with CREATE DATABASE), and BW_TEST_BAO_* as `mise run go-db`
-# does. Arguments go to the database tests' `go test`.
+# does.
+# usage: previous-release.sh database|command-line [go test arguments of the database tests]
+# One part per run, the database tests or the command line of both releases, so that CI runs the two
+# side by side (ginsys/bronzeward#1843).
 set -euo pipefail
+case ${1:-} in
+database | command-line) part=$1 && shift ;;
+*)
+	echo "usage: previous-release.sh database|command-line [go test arguments]" >&2
+	exit 2
+	;;
+esac
 cd "$(git rev-parse --show-toplevel)"
 : "${BW_TEST_PG_DSN:?name a disposable PostgreSQL server}"
 
@@ -43,10 +53,13 @@ version=$(psql "$dsn" -tAc "SELECT max(version) FROM schema_migrations")
 	exit 1
 }
 
-cd "$work/previous"
-packages=$(grep -rlE 'dbtest\.|BW_TEST_PG_DSN' --include='*_test.go' . | xargs -n1 dirname | sort -u | grep -vx './internal/migrate')
-# shellcheck disable=SC2086 # one word per package
-BW_TEST_PG_TEMPLATE=$template BW_REQUIRE_PG=1 go test -count=1 -timeout 40m "$@" $packages
+if [ "$part" = database ]; then
+	cd "$work/previous"
+	packages=$(grep -rlE 'dbtest\.|BW_TEST_PG_DSN' --include='*_test.go' . | xargs -n1 dirname | sort -u | grep -vx './internal/migrate')
+	# shellcheck disable=SC2086 # one word per package
+	BW_TEST_PG_TEMPLATE=$template BW_REQUIRE_PG=1 go test -count=1 -timeout 40m "$@" $packages
+	exit
+fi
 
 build "$work/previous" "$previous_version" "$work/bin/previous"
 build "$work/next" "$next_version" "$work/bin/next"
