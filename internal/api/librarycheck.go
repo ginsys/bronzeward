@@ -14,7 +14,7 @@ import (
 
 // LibraryCheck counts what CheckLibrary found: the configurations judged, those of them refused, and the
 // states or machines it could not judge.
-type LibraryCheck struct{ Checked, Refused, NotChecked int }
+type LibraryCheck struct{ Checked, Refused, NotChecked, Noted int }
 
 // checkedState is one state of a cluster a publication could compile: the cluster as it stands
 // (draft "") or one of its open drafts.
@@ -58,7 +58,8 @@ func CheckLibrary(ctx context.Context, db *sql.DB, pub *Publishers, out io.Write
 		fmt.Fprintf(out, "%d machine(s) have no applied configuration: only an open draft's import of one is checked\n", without)
 	}
 	fmt.Fprintln(out, "not covered: a machine changed outside Bronzeward since its import, and what a machine runs from an applied release that is not the newest")
-	_, err = fmt.Fprintf(out, "%d checked, %d refused, %d not checked\n", n.Checked, n.Refused, n.NotChecked)
+	_, err = fmt.Fprintf(out, "%d checked, %d refused, %d not checked, %d to know before the update\n",
+		n.Checked, n.Refused, n.NotChecked, n.Noted)
 	return n, err
 }
 
