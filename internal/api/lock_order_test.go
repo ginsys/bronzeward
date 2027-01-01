@@ -7,9 +7,13 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/ginsys/bronzeward/internal/staging"
 )
@@ -183,6 +187,117 @@ func checkLockOrder(t *testing.T, e *planEnv, first, firstRow string, hold func(
 	}
 	if rec.Code != status {
 		t.Errorf("the writer: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// The publication commit takes its locks in one order, each in one strength (PA §6.2). A holder of
+// one of those rows stops the commit there: what comes before in the order is held, in the strength
+// the commit takes, and what comes after is free. A holder of the release table stops it after the
+// last lock, at the release's insert.
+func TestPublishCommitLockOrder(t *testing.T) {
+	type lock struct{ name, from, row, mode string }
+	// byRow orders the locks that the commit takes in id order.
+	byRow := func(l ...lock) []lock {
+		slices.SortFunc(l, func(x, y lock) int { return strings.Compare(x.row, y.row) })
+		return l
+	}
+	// The release covers p.machine and second, and not uncovered, whose state it locks too.
+	locks := func(p *publishEnv, second, uncovered string) []lock {
+		machine := func(id string) lock { return lock{"machine " + id, `machine WHERE id = $1`, id, "SHARE"} }
+		state := func(id string) lock {
+			return lock{"state of " + id, `machine_state WHERE machine = $1`, id, "UPDATE"}
+		}
+		return slices.Concat(
+			[]lock{{"installation", `installation_state WHERE $1 = ''`, "", "SHARE"}},
+			byRow(machine(p.machine), machine(second)),
+			byRow(state(p.machine), state(second), state(uncovered)),
+			// A profile's id sorts after a fragment's.
+			byRow(lock{"changed head", `fragment WHERE id = $1`, p.network, "UPDATE"},
+				lock{"unchanged head", `fragment WHERE id = $1`, p.base, "SHARE"}),
+			[]lock{{"profile head", `profile WHERE id = $1`, p.prf, "SHARE"},
+				{"draft", `draft WHERE id = $1`, p.draft, "UPDATE"},
+				{"operation", `operation WHERE id = $1`, p.job.op, "UPDATE"}})
+	}
+	// free reports whether mode is granted on l at once. NOWAIT is for the row alone, so the
+	// probe has a deadline for a table lock.
+	free := func(t *testing.T, p *publishEnv, l lock, mode string) bool {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+		defer cancel()
+		tx, err := p.db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		var one int
+		var pe *pgconn.PgError
+		switch err := tx.QueryRowContext(ctx, `SELECT 1 FROM `+l.from+` FOR `+mode+` NOWAIT`, l.row).Scan(&one); {
+		case err == nil:
+			return true
+		case errors.As(err, &pe) && pe.Code == "55P03": // lock_not_available
+			return false
+		default:
+			t.Fatalf("%s: %v", l.name, err)
+			return false
+		}
+	}
+	for at, name := range []string{"installation", "first machine", "second machine", "first state", "second state",
+		"third state", "first head", "second head", "profile head", "draft", "operation", "release insert"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newPublishEnv(t)
+			second := p.secondMachine().machine
+			uncovered := decode[machineBody](t, p.do(p.api, machineCall(p.human("h-importer"), "k-machine-3-0123456789",
+				p.cluster, "2d7c8e30-4b5f-4061-8cbd-2e3f4a5b6c7d")), http.StatusCreated).ID
+			all := locks(p, second, uncovered)
+			holder, err := p.db.Begin()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = holder.Rollback() }()
+			var pid int
+			if err := holder.QueryRow(`SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+				t.Fatal(err)
+			}
+			hold, row := `LOCK TABLE release IN SHARE MODE`, []any(nil)
+			if at < len(all) {
+				hold, row = `SELECT 1 FROM `+all[at].from+` FOR UPDATE`, []any{all[at].row}
+			}
+			if _, err := holder.Exec(hold, row...); err != nil {
+				t.Fatal(err)
+			}
+			type answer struct {
+				ref *refusal
+				err error
+			}
+			done := make(chan answer, 1)
+			go func() {
+				_, ref, err := p.a.publishCommit(t.Context(), p.job, p.unit)
+				done <- answer{ref, err}
+			}()
+			waitBlockedBy(t, p.db, pid)
+
+			for i, l := range all {
+				switch {
+				case i < at && l.mode == "UPDATE": // only FOR UPDATE refuses a key share
+					if free(t, p, l, "KEY SHARE") {
+						t.Errorf("%s is not held FOR UPDATE", l.name)
+					}
+				case i < at:
+					if free(t, p, l, "NO KEY UPDATE") || !free(t, p, l, "SHARE") {
+						t.Errorf("%s is not held FOR SHARE", l.name)
+					}
+				case i > at && !free(t, p, l, "UPDATE"):
+					t.Errorf("%s is held before %s", l.name, all[at].name)
+				}
+			}
+			if err := holder.Rollback(); err != nil {
+				t.Fatal(err)
+			}
+			if got := <-done; got.ref != nil || got.err != nil {
+				t.Fatalf("publication: %v %v", got.ref, got.err)
+			}
+		})
 	}
 }
 
