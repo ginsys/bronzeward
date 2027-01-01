@@ -3,8 +3,9 @@ name: CI caches
 # A new tool set in ci.yml (a runner with a new `install_args` list) also goes in the matrix here:
 # without it, every run downloads those tools again.
 #
-# Saves the caches that ci.yml's jobs restore and only `main` saves. No job of ci.yml runs on a push
-# to `main` (ginsys/bronzeward#1843): the merge queue has run them on that commit. A leg whose cache
+# Saves on `main` the caches that ci.yml's jobs restore: what a pull request or a merge group saves, no
+# other ref can read. No job of ci.yml runs on a push to `main` (ginsys/bronzeward#1843): the merge
+# queue has run them on that commit, all but those that a release-only diff skips. A leg whose cache
 # key exists restores it, finds every tool there and saves nothing, which takes seconds.
 
 on:
@@ -20,8 +21,9 @@ permissions:
 
 jobs:
   mise:
-    # One leg for each runner and tool list of ci.yml: both are in the cache's key, and the
-    # in-cluster runners keep their caches on their own server.
+    # One leg for each runner and tool list of ci.yml on an own branch: both are in the cache's key,
+    # and the in-cluster runners keep their caches on their own server. A merge group's actionlint job
+    # is hosted and has no leg: it installs its two tools each time.
     strategy:
       fail-fast: false
       matrix:
