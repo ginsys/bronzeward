@@ -608,22 +608,26 @@ jobs:
     if: ${{ !cancelled() && needs.scope.outputs.release_only != 'true' }}
     # The AUTH cases (mise run browser-auth) in the browsers of the browser job, against the test
     # identity provider and the fixture issuer, with dev-bao's OpenBao as the provider of the cases'
-    # disposable deployment (the draft cases ingest documents), one browser per runner so that requiring the job
-    # adds little time (the four in one job took 22 to 23 minutes). `checks` needs every leg: the
-    # owner decided on 2026-11-01 to require browser-auth and idp, after this split. The job's
-    # result is success only when all four legs succeed. fail-fast stays off so that one failing
-    # browser does not hide another's result. Not on macOS: its hosted runner has no Docker for the
-    # provider, so Safari runs these cases in safari.yml, with the services run natively. Each leg uploads under its own artifact name, after a failed run too: the run's
-    # files when its scan passed, and only a scanned listing of their names and sizes, or nothing,
-    # when it did not.
+    # disposable deployment (the draft cases ingest documents). Changes merge one at a time, and this job
+    # sets the length of each merge, so each browser's spec files run in two halves on two runners
+    # (web/e2e/auth-shards.ts; ginsys/bronzeward#1843). A pull request runs Chrome and Firefox, which
+    # keeps it at four runners; the merge queue and a manual run add Edge and Firefox ESR, so every
+    # browser passes before main. `checks` needs every leg: the owner decided on 2026-11-01 to require
+    # browser-auth and idp. The job's result is success only when all its legs succeed. fail-fast stays
+    # off so that one failing leg does not hide another's result. Not on macOS: its hosted runner has no
+    # Docker for the provider, so Safari runs these cases in safari.yml, with the services run natively.
+    # Each leg uploads under its own artifact name, after a failed run too: the run's files when its
+    # scan passed, and only a scanned listing of their names and sizes, or nothing, when it did not.
     strategy:
       fail-fast: false
       matrix:
-        browser: [chrome, edge, firefox, firefox-esr]
+        browser: ${{ fromJSON(github.event_name == 'pull_request' && '["chrome","firefox"]' || '["chrome","edge","firefox","firefox-esr"]') }}
+        shard: [1, 2]
     runs-on: ubuntu-latest
     timeout-minutes: 50
     env:
       BW_BROWSERS: ${{ matrix.browser }}
+      BW_SHARD: ${{ matrix.shard }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
@@ -643,7 +647,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: browser-auth-linux-${{ matrix.browser }}
+          name: browser-auth-linux-${{ matrix.browser }}-${{ matrix.shard }}
           path: ${{ steps.publish.outputs.path }}
           include-hidden-files: true
           retention-days: 14

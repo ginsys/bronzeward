@@ -603,7 +603,7 @@ node e2e/scan.ts e2e/out "$canary"
 '''
 
 [tasks.browser-auth]
-description = "The AUTH real-browser cases (BW_BROWSERS) against two disposable servers on mise run dev-db's database, one trusting mise run dev-idp's provider and one the fixture issuer, then the artifact scan; the cases' disposable deployment uses mise run dev-bao's OpenBao; the database, OpenBao and provider of BW_DEV_INSTANCE, when set"
+description = "The AUTH real-browser cases (BW_BROWSERS) against two disposable servers on mise run dev-db's database, one trusting mise run dev-idp's provider and one the fixture issuer, then the artifact scan; the cases' disposable deployment uses mise run dev-bao's OpenBao; the database, OpenBao and provider of BW_DEV_INSTANCE, when set; BW_SHARD=1 or 2 runs one of the two halves of the spec files that CI runs"
 # web/e2e/auth.conf.ts creates and drops the servers' databases, and creates and removes its own
 # OpenBao policies, digest key and tokens (web/e2e/bao.ts). The scan also looks for the provider's
 # synthetic password and login token, and for any JWT.
