@@ -32,7 +32,8 @@ func (d *draftEnv) item(tx *sql.Tx, rel, frv, owner, prv string, mine bool) {
 	d.t.Helper()
 	mustExec(d.t, tx, `INSERT INTO version_item (release, cluster, place, position, fragment_revision, fragment_owner,
 		profile_revision, profile_owner, shown_name, profile_shown_name, machines)
-		SELECT $1, $2, 'all', CASE WHEN $7 THEN 0 ELSE 1 END, $3, $4, nullif($5, ''), CASE WHEN $5 <> '' THEN $2 END, 'attached',
+		SELECT $1, $2, 'all', (SELECT count(*) FROM version_item WHERE release = $1), $3, $4, nullif($5, ''),
+			CASE WHEN $5 <> '' THEN $2 END, 'attached',
 			CASE WHEN $5 <> '' THEN 'brings' END, ARRAY[machine]
 		FROM release_machine WHERE release = $1 AND (machine = $6) = $7`, rel, d.cluster, frv, owner, prv, d.machine, mine)
 }
@@ -161,6 +162,8 @@ func TestSavedReleaseRules(t *testing.T) {
 		{name: "a profile the rule names", saved: attaching("profile", true, cluster, listed), profile: true, ruled: true},
 		{name: "another machine's item", saved: both(same, attaching("", false, library, shared)), ruled: true},
 		{name: "nothing attached", saved: func(*versionMatch, *sql.Tx, string, string) {}},
+		{name: "a detach, where the rule names what stays", applied: both(same, attaching("", true, cluster, unlisted)),
+			saved: same, ruled: true},
 		{name: "an adoption of what the rule names, with an own text", saved: text("all"), adopt: true, ruled: true},
 		{name: "an adoption with a revision outside the rule", saved: attaching("", true, cluster, unlisted), adopt: true},
 		{name: "saved without a comparison", saved: compared(true)},
