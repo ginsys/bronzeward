@@ -196,19 +196,22 @@ var cmdTable = []cmdEntry{
 	{path: "config leave-out", line: "leave a setting out at a place, as a change that waits", roles: "author",
 		synopsis: "config leave-out <cluster> <setting> (--place all|controlplane|worker | --machine <machine>) [--document <Kind[/name]>] [--base <revision>]",
 		notes:    "Nothing is sent to a machine: the change waits. The arguments are those of config set, with no value. It needs API revision 58 or later."},
-	{path: "config attach", line: "attach a fragment at a place, as a change that waits", roles: "author",
-		synopsis: "config attach <cluster> <fragment> (--place all|controlplane|worker | --machine <machine>) [--version <n>] [--from cluster|library] [--base <revision>]",
+	{path: "config attach", line: "attach a fragment or a profile at a place, as a change that waits", roles: "author",
+		synopsis: "config attach <cluster> (<fragment> | --profile <name>) (--place all|controlplane|worker | --machine <machine>) [--version <n>] [--from cluster|library] [--base <revision>]",
 		notes: "Nothing is sent to a machine: the change waits, and changes undo takes it away. It attaches the whole fragment, and every other\n" +
-			"version of that name goes from each machine of the place, wherever it stood. <fragment> is a name. It takes the version that the\n" +
-			"fragment holds now; --version takes an older version of a library fragment, by the number that fragment history lists, while of the\n" +
-			"cluster's own fragment only the version it holds now can be attached. Where the cluster and the library both have the name, --from\n" +
-			"says which one is meant. Where a change waits for this fragment at this place already, --base names that change's revision.\n" +
-			"It needs API revision 65 or later."},
-	{path: "config detach", line: "take a fragment away from a place, as a change that waits", roles: "author",
-		synopsis: "config detach <cluster> <fragment> (--place all|controlplane|worker | --machine <machine>) [--from cluster|library] [--base <revision>]",
+			"version of that name goes from each machine of the place, wherever it stood. <fragment> is a name. With --profile <name> it\n" +
+			"attaches a profile, a set of fragments under one name, in place of a fragment. It takes the version that the fragment or profile\n" +
+			"holds now; --version takes an older version of a library one, by the number that its history lists, while of the cluster's own only\n" +
+			"the version it holds now can be attached. Where the cluster and the library both have the name, --from says which one is meant.\n" +
+			"Where a change waits for this fragment or profile at this place already, --base names that change's revision.\n" +
+			"It needs API revision 65 or later, and for a profile 69 or later."},
+	{path: "config detach", line: "take a fragment or a profile away from a place, as a change that waits", roles: "author",
+		synopsis: "config detach <cluster> (<fragment> | --profile <name>) (--place all|controlplane|worker | --machine <machine>) [--from cluster|library] [--base <revision>]",
 		notes: "Nothing is sent to a machine: the change waits, and changes undo takes it away. It takes the fragment away from each machine of the\n" +
-			"place, wherever it stood there; a version that a profile brings stays. The arguments are those of config attach, without the one for a version. It needs API\n" +
-			"revision 65 or later."},
+			"place, wherever it stood there; a version that a profile brings stays. With --profile <name> it takes a profile away from the\n" +
+			"machines, with the fragments that only it brings; one that is also attached by itself, or that another profile brings, stays.\n" +
+			"changes show with --machine says what one machine would get. The arguments are those of config attach, without the one for a\n" +
+			"version. It needs API revision 65 or later, and for a profile 69 or later."},
 	{path: "config cards", line: "the network cards of one machine, and what waits for them", roles: "any",
 		synopsis: "config cards <cluster> --machine <machine>",
 		notes: "One line for each card that a text of the machine or a waiting change names: addresses, gateways, DHCPv4 and what waits. The values\n" +
@@ -312,7 +315,8 @@ var cmdTable = []cmdEntry{
 		notes: "the draft's cluster takes the shared profile at --revision, the head's revision when none is given, and prints the machines it\n" +
 			"reaches. --remove stops following it.\n" + followingNote + draftWrite},
 	{path: "profile detach", line: "copy an adopted profile into the cluster and stop following it", synopsis: "profile detach <name> --draft <draft> [--following <prv_ ID>]",
-		roles: "author", ifMatch: true, notes: "one step of the draft: the adopted revision becomes the cluster's own profile of that name.\n" + followingNote + draftWrite},
+		roles: "author", ifMatch: true, notes: "one step of the draft: the adopted revision becomes the cluster's own profile of that name.\n" +
+			"It changes no machine's selection: to take a profile away from machines, use config detach (help config detach).\n" + followingNote + draftWrite},
 	{path: "profile uses", line: "where a shared profile is used", synopsis: "profile uses <name> [--behind]", roles: "any",
 		notes: "lists each cluster with the revision it is on, the shared head's revision,\n" +
 			"the release that set it and its machines. --behind lists only what is not on the current revision, everything once it is\n" +

@@ -74,9 +74,12 @@ func TestConfigAttachDetach(t *testing.T) {
 	goes := func(name, from string) string {
 		return "Every other version of " + name + " goes from " + from + ", wherever it stood.\nIt waits; no machine gets it yet.\n"
 	}
-	stays := func(from string) string {
-		return "It goes from " + from + ", wherever it stood.\nA version that a profile brings stays.\nIt waits; no machine gets it yet.\n"
+	gone := func(from string) string {
+		return "It goes from " + from + ", wherever it stood.\nIt waits; no machine gets it yet.\n"
 	}
+	// A detach says what can stay and names the comparison that says it (ginsys/bronzeward#1731).
+	stays := "A version that a profile brings stays.\n" +
+		"What one machine would get: bronzewardctl changes show '" + clusterA + "' --machine "
 	for _, x := range []struct {
 		name, args, row, body, want string
 	}{
@@ -99,11 +102,11 @@ func TestConfigAttachDetach(t *testing.T) {
 		{"detach at a role, with the revision seen", "config detach alpha base --place worker --from cluster --base 6",
 			itemRow("chg_a", "worker", "", "detach", baseOwn, "base", "", "7"),
 			`{"act":"detach","baseRevision":6,"fragment":"` + baseOwn + `","place":"worker"}`,
-			"Detaches this cluster's fragment base at the workers.\n" + stays("each of these machines") + undo + see + "<machine>\n"},
+			"Detaches this cluster's fragment base at the workers.\n" + gone("each of these machines") + undo + stays + "<machine>\n"},
 		{"detach a removed name at a machine", "config detach alpha gone --machine mch_w",
 			itemRow("chg_a", "machine", "mch_w", "detach", goneLib, "gone", "", "7"),
 			`{"act":"detach","fragment":"` + goneLib + `","machine":"mch_w"}`,
-			"Detaches library fragment gone at machine mch_w.\n" + stays("this machine") + undo + see + "'mch_w'\n"},
+			"Detaches library fragment gone at machine mch_w.\n" + gone("this machine") + undo + stays + "'mch_w'\n"},
 	} {
 		t.Run(x.name, func(t *testing.T) {
 			changesServer(t, 65, itemAnswers(), x.row)
@@ -143,7 +146,7 @@ func TestConfigAttachNotSent(t *testing.T) {
 		{"config attach alpha base --place all --from library --version 9", "library fragment base has no version 9; nothing was sent\nIts versions: bronzewardctl fragment history '" + baseLib + "'", 65},
 		{"config attach alpha base --place all --from library --version 0", "--version is the number of a version of the fragment; nothing was sent", 65},
 		{"config attach alpha base --place all --from mine", "--from is cluster or library, not mine; nothing was sent", 65},
-		{"config attach alpha --place all", "config attach takes a cluster and a fragment, got 1 argument(s); nothing was sent", 65},
+		{"config attach alpha --place all", "config attach takes a cluster and a fragment, or a cluster and --profile, got 1 argument(s); nothing was sent", 65},
 		{"config attach alpha base", "config attach takes --place or --machine, one of the two; nothing was sent", 65},
 		{"config detach alpha base --place all --version 2", "flag provided but not defined: -version", 65},
 		{"config attach alpha ntp --place all", "the server serves API revision 64; attaching a fragment needs revision 65 or later; nothing was sent", 64},
@@ -173,7 +176,8 @@ func TestConfigAttachRefused(t *testing.T) {
 		{"the other of the name waits", "config attach alpha base --from cluster --place worker", "409", "conflict", `"rule":"overlaps","change":"chg_a",`,
 			[]string{`Undo the change "Attaches library fragment base, version 2" (Workers) first.`, "To undo it: bronzewardctl changes undo '" + clusterA + "' 'chg_a' --base 7"}, nil},
 		{"a profile brings it", "config attach alpha ntp --place worker", "409", "conflict", `"rule":"comes-with-profile","profile":{"id":"prf_a","name":"web"},`,
-			[]string{"web brings it. Attach a newer web or detach it.\n(attaching a profile is not built yet) See the profile: bronzewardctl profile show 'prf_a'"}, nil},
+			[]string{"web brings it. Attach a newer web or detach it.\nAttach the version it holds now: bronzewardctl config attach '" + clusterA +
+				"' --profile 'web' --place worker\nDetach it: bronzewardctl config detach '" + clusterA + "' --profile 'web' --place worker"}, nil},
 		{"the list is full", "config attach alpha ntp --place worker", "409", "conflict", `"rule":"list-full",`,
 			[]string{"Undo a change first.\nSee what waits: bronzewardctl changes show '" + clusterA + "'"}, nil},
 		{"the own version moved", "config attach alpha base --from cluster --place worker --version 1", "422", "validation-failed", `"rule":"revision-not-current",`,

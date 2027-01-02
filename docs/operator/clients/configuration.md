@@ -349,10 +349,10 @@ bronzewardctl config detach <cluster> ntp --place worker --from library
 ```text
 Detaches library fragment ntp at the workers.
 It goes from each of these machines, wherever it stood.
-A version that a profile brings stays.
 It waits; no machine gets it yet.
 Undo it: bronzewardctl --context <context> changes undo <cluster ID> <change> --base <revision>
-See what one machine would get: bronzewardctl --context <context> changes show <cluster ID> --machine <machine>
+A version that a profile brings stays.
+What one machine would get: bronzewardctl --context <context> changes show <cluster ID> --machine <machine>
 ```
 
 - The place is `--place all`, `--place controlplane`, `--place worker` or `--machine <machine>`.
@@ -497,6 +497,47 @@ machine gets it yet.
 - A machine that is not imported yet is listed with its profiles. It gets their settings with its
   import.
 - You cannot make or change a profile on this page.
+
+## Attach or detach a profile on the command line
+
+You need the role `author`. `config attach` and `config detach` take a profile with `--profile` and
+its name, in place of a fragment. Each writes a change that waits. Here the library profile `web` goes
+to the workers.
+
+```bash
+bronzewardctl config attach <cluster> --profile web --place worker
+```
+
+```text
+Attaches library profile web, version 3, at the workers.
+It brings ntp version 2 and dns version 1.
+Every other version of web goes from each of these machines, wherever it stood.
+It waits; no machine gets it yet.
+Undo it: bronzewardctl --context <context> changes undo <cluster ID> <change> --base <revision>
+A fragment that is also attached by itself, or that another profile brings, stays.
+What one machine would get: bronzewardctl --context <context> changes show <cluster ID> --machine <machine>
+```
+
+`config detach` takes a profile away with the fragments that only it brings.
+
+```bash
+bronzewardctl config detach <cluster> --profile web --place worker
+```
+
+```text
+Detaches library profile web at the workers.
+It goes from each of these machines, wherever it stood, with the fragments that only it brings.
+It waits; no machine gets it yet.
+Undo it: bronzewardctl --context <context> changes undo <cluster ID> <change> --base <revision>
+A fragment that is also attached by itself, or that another profile brings, stays.
+What one machine would get: bronzewardctl --context <context> changes show <cluster ID> --machine <machine>
+```
+
+- `--place`, `--from`, `--version` and `--base` mean what they mean for a fragment.
+- Of a profile of more than ten fragments the answer names ten and gives the `profile show` command
+  for the rest.
+- The command does not say which fragments stay. Run its last line for one machine to see that.
+- `profile detach` is another command: it changes a draft and takes no profile away from a machine.
 
 ## See the changes that wait, and undo one
 

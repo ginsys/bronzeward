@@ -456,7 +456,7 @@ bronzewardctl
   act list                            the audit record
   config show <cluster>               --place all|controlplane|worker or --machine <machine>: each setting, what gives it and what that beats (§5.12)
   config set | unset | leave-out <cluster> <setting>   a change that waits at a place or a machine (§5.13)
-  config attach | detach <cluster> <fragment>          the same for a whole fragment (§5.13)
+  config attach | detach <cluster> <fragment>          the same for a whole fragment, or with --profile <name> a profile (§5.13)
   config cards <cluster> --machine <machine>           the machine's network cards and what waits for them (§5.13)
   config card <cluster> <card> --machine <machine>     one card whole, as a change that waits (§5.13)
   changes show <cluster> | undo <cluster> <change>     what waits, what each machine would get, and undo of one (§5.13)
@@ -2522,13 +2522,17 @@ undoes this change.
 | `stale-base` or `overlaps`, and the list of what waits cannot be read | that the change could not be read, and the command that lists what waits |
 | `nothing-here`, for `unset` | the same command as `leave-out` |
 
-**`config attach` and `config detach` name a fragment by its name,** with `--place` or `--machine`; `attach`
-also takes `--version <n>` for an older version. Where the cluster and the library both have the name, the
-command sends nothing until `--from cluster|library` says which is meant. The answer says what the change
-does, that every other version of the name (`attach`) or the fragment (`detach`) goes from the machines of the
-place wherever it stood, that after a detach a version that a profile brings stays, and the commands that
-undo it and show one machine. A refusal adds, where it can, what stands in the way and the command to type
-next. Of a fragment of the cluster's own, only the version that it holds now can be attached.
+**`config attach` and `config detach` name a fragment by its name, or with `--profile <name>` a profile,**
+with `--place` or `--machine`; `attach` also takes `--version <n>` for an older version. Where the cluster and
+the library both have the name, the command sends nothing until `--from cluster|library` says which is meant.
+The answer says what the change does, that every other version of the name (`attach`) or the fragment or
+profile (`detach`) goes from the machines of the place wherever it stood, of a profile the fragments that it
+brings (`attach`, at most ten by name) or that only it brings (`detach`), and the commands that undo it and
+show one machine. After the detach of a fragment it says that a version that a profile brings stays. After an
+attach or a detach of a profile it says that a fragment that is also attached by itself, or that another
+profile brings, stays. It does not say which: the comparison of one machine does. A refusal adds, where it can, what stands in the way and the command to type next. Of a fragment
+or profile of the cluster's own, only the version that it holds now can be attached. A profile needs API
+revision 69.
 
 **`config cards <cluster> --machine <machine>`** lists the network cards of one machine
 ([persistence and API §3.1.2](persistence-api.md#the-network-cards-of-a-machine)): each card's addresses,
