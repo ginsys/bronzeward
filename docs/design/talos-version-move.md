@@ -157,12 +157,13 @@ Each step is one pull request with its own use. Line numbers below are of commit
 - **Use:** an upgraded machine no longer stops the cluster.
 - **Changes:** the version test of a publication (`internal/api/publication_observation.go:73` and
   `:118`) and of an apply (`internal/api/commit.go:458`, also used when an operation is settled). No
-  table, no route. A release still records the cluster's version.
+  table; the one new route is named below. A release still records the cluster's version.
 - **Specification:** [compilation §10.2](../spec/compilation.md#102-pinning-and-refusals),
   [persistence and API §6.1.1](../spec/persistence-api.md#611-publication-observations) and
   [execution and recovery §1](../spec/execution-recovery.md#1-supported-operation-and-state-values)
   state the rule for a newer machine since ginsys/bronzeward#1858.
-- **Also:** the cluster's page names the machines that leave a Kubernetes image unnamed, and a
+- **Also:** a new route, `GET /clusters/{id}/unnamed-images`, by which the cluster's page and
+  `bronzewardctl cluster show` name the machines that leave a Kubernetes image unnamed, and a
   publication and an apply refuse them as said above. Both also refuse a release whose Kubernetes
   version is outside what the machine's running Talos takes, so a version saved before the upgrade is
   held back.

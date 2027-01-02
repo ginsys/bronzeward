@@ -52,7 +52,8 @@ Results hold for that topology only. A cluster can also have Talos v1.15; the fi
   API server, controller manager, scheduler and proxy that are switched on. Name them and apply before
   you upgrade the machine, because Talos fills an unnamed image with its own newer version. A
   cluster's page and `bronzewardctl cluster show` name the machines that leave one unnamed, judged on
-  what was last applied to each; before any apply, on its import, also after an adoption. It also
+  what each holds: what was last applied, or the import that was last adopted, whichever came later,
+  and before both its newest import. It also
   refuses a Kubernetes version that the machine's Talos does not take. An older machine, or a version
   that Bronzeward does not support, is refused as before. A name that a machine's last published
   configuration has cannot be taken away; you can change its version. Where that published

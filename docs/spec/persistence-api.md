@@ -2055,15 +2055,17 @@ of their Talos ([compilation §10.2](compilation.md#102-pinning-and-refusals),
 list ordered by the machine's id, `images` naming the components left unnamed.
 
 A machine is judged on what it holds, which is what a Talos upgrade outside
-Bronzeward would meet: after an apply on its Applied release, after an adoption
-on the import whose configuration the adoption matched (an adoption sends the
-machine nothing, [execution §6.3](execution-recovery.md#63-adopt)), and before
-either on its newest import. A name that is saved, imported or published and not
+Bronzeward would meet: its Applied release where an apply set it, the import
+base of that release where an adoption did (an adoption sends the machine
+nothing, [execution §6.3](execution-recovery.md#63-adopt)), and before either
+its newest import. A name that is saved, imported or published and not
 applied has not reached the machine. A machine with no release and no import has
 no configuration and is in neither list. One whose configuration cannot be read,
 an Applied release with no redacted configuration among them, is in
 `unreadable`: it is not known to name its images. An unknown cluster, or an
-identifier that is not a cluster's, is `404 not-found`.
+identifier that is not a cluster's, is `404 not-found` to a caller with a role
+everywhere; a caller whose roles are on single clusters gets `403 forbidden` for
+it, as for a cluster that caller has no role on.
 
 The read takes the redacted configuration of the release, or the sanitized text
 of the import, and answers machines and component names only: no image, value or
