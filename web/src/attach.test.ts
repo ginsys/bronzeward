@@ -980,6 +980,21 @@ describe("what stays when a profile goes", () => {
   });
 
   test.each([
+    ["keeps another profile that waits to be attached at the version it has", "prv_x1", /ntp stays: another profile brings it\./],
+    ["keeps nothing of another profile that waits to be attached at another version", "prv_x0", /^(?!.*ntp stays)/],
+  ])("%s", async (_, standing, words) => {
+    serve([extraRow({ place: "all" })]);
+    // The head is the version that waits; the profile stands at it or at an older one.
+    profiled([stands(machines), extra({ revision: standing })]);
+    withNtp();
+    attachedTo([]);
+    await mount("place=all");
+    await until(() => box.querySelector("section.profiles li.profile") !== null, box);
+    await press(button("Attach version 3", profileLine("base")));
+    expect(pressed()).toMatch(words);
+  });
+
+  test.each([
     ["the version that another profile has is queued again at a wider place", "prv_x1"],
     // The server skips a queued version that pins a fragment that moved on, and the page reads no pins of a waiting row.
     ["a queued version of another profile may be skipped by the server", "prv_x0"],
@@ -1043,6 +1058,12 @@ describe("a fragment attached by itself that a profile brings too", () => {
     expect(lineOf("time").textContent).toContain("Profile worker-os brings it too.");
     await press(button("Detach", lineOf("time")));
     expect(said()).toContain("It stays on 1 control plane. Profile worker-os brings time too, so it stays where worker-os brings it. It waits; no machine gets it yet.");
+  });
+
+  test("stays where a profile brings it that waits to be attached at the version it has", async () => {
+    await both(machines, machines, [row({ id: "chg_x", place: "all", profile: "prf_worker-os", itemName: "worker-os", itemRevision: "prv_2" })]);
+    await press(button("Detach", lineOf("time")));
+    expect(said()).toContain("Profile worker-os brings time too, so it stays where worker-os brings it.");
   });
 
   test("names two profiles that bring it", async () => {
