@@ -196,27 +196,51 @@ func checkLockOrder(t *testing.T, e *planEnv, first, firstRow string, hold func(
 // last lock, at the release's insert.
 func TestPublishCommitLockOrder(t *testing.T) {
 	type lock struct{ name, from, row, mode string }
-	// byRow orders the locks that the commit takes in id order.
-	byRow := func(l ...lock) []lock {
-		slices.SortFunc(l, func(x, y lock) int { return strings.Compare(x.row, y.row) })
-		return l
+	// byRow orders the locks that the commit takes in id order, which is the database's order. Locks
+	// of one id keep the order they are given in.
+	byRow := func(t *testing.T, p *publishEnv, l ...lock) []lock {
+		t.Helper()
+		rows := make([]string, len(l))
+		for i := range l {
+			rows[i] = l[i].row
+		}
+		var order string
+		if err := p.db.QueryRow(`SELECT string_agg(DISTINCT x, ',' ORDER BY x) FROM unnest($1::text[]) x`,
+			rows).Scan(&order); err != nil {
+			t.Fatal(err)
+		}
+		var out []lock
+		for row := range strings.SplitSeq(order, ",") {
+			for _, o := range l {
+				if o.row == row {
+					out = append(out, o)
+				}
+			}
+		}
+		return out
 	}
-	// The release covers p.machine and second, and not uncovered, whose state it locks too.
-	locks := func(p *publishEnv, second, uncovered string) []lock {
+	// The release covers p.machine and second, and not uncovered, whose state it locks too. It edits the
+	// shared fragment ntp, which moves the cluster's adoption of it: both rows are written.
+	locks := func(t *testing.T, p *publishEnv, second, uncovered, ntp string, statuses []string) []lock {
+		t.Helper()
 		machine := func(id string) lock { return lock{"machine " + id, `machine WHERE id = $1`, id, "SHARE"} }
 		state := func(id string) lock {
 			return lock{"state of " + id, `machine_state WHERE machine = $1`, id, "UPDATE"}
 		}
 		return slices.Concat(
 			[]lock{{"installation", `installation_state WHERE $1 = ''`, "", "SHARE"}},
-			byRow(machine(p.machine), machine(second)),
-			byRow(state(p.machine), state(second), state(uncovered)),
-			// A profile's id sorts after a fragment's.
-			byRow(lock{"changed head", `fragment WHERE id = $1`, p.network, "UPDATE"},
-				lock{"unchanged head", `fragment WHERE id = $1`, p.base, "SHARE"}),
+			byRow(t, p, machine(p.machine), machine(second)),
+			byRow(t, p, state(p.machine), state(second), state(uncovered)),
+			// A profile's id sorts after a fragment's. An adoption takes its shared head's place, after it.
+			byRow(t, p, lock{"changed head", `fragment WHERE id = $1`, p.network, "UPDATE"},
+				lock{"unchanged head", `fragment WHERE id = $1`, p.base, "SHARE"},
+				lock{"shared head", `fragment WHERE id = $1`, ntp, "UPDATE"},
+				lock{"adoption", `library_adoption WHERE fragment = $1`, ntp, "UPDATE"}),
 			[]lock{{"profile head", `profile WHERE id = $1`, p.prf, "SHARE"},
 				{"draft", `draft WHERE id = $1`, p.draft, "UPDATE"},
-				{"operation", `operation WHERE id = $1`, p.job.op, "UPDATE"}})
+				{"operation", `operation WHERE id = $1`, p.job.op, "UPDATE"},
+				{"first status", `dependency_status WHERE id = $1`, statuses[0], "SHARE"},
+				{"second status", `dependency_status WHERE id = $1`, statuses[1], "SHARE"}})
 	}
 	// free reports whether mode is granted on l at once. NOWAIT is for the row alone, so the
 	// probe has a deadline for a table lock.
@@ -242,14 +266,42 @@ func TestPublishCommitLockOrder(t *testing.T) {
 		}
 	}
 	for at, name := range []string{"installation", "first machine", "second machine", "first state", "second state",
-		"third state", "first head", "second head", "profile head", "draft", "operation", "release insert"} {
+		"third state", "head 1", "head 2", "head 3", "head 4", "profile head", "draft", "operation", "first status",
+		"second status", "release insert"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+			defer cancel()
 			p := newPublishEnv(t)
+			f := p.sharedFragment("ntp")
+			p.adopt("fragment", "ntp", f.head, f.older, 4)
+			p.share("fragment", "ntp", p.sharedRevision("ntp"), 2, 4)
+			p.selectToo(nil, "cluster/ntp")
+			p.compiled()
 			second := p.secondMachine().machine
 			uncovered := decode[machineBody](t, p.do(p.api, machineCall(p.human("h-importer"), "k-machine-3-0123456789",
 				p.cluster, "2d7c8e30-4b5f-4061-8cbd-2e3f4a5b6c7d")), http.StatusCreated).ID
-			all := locks(p, second, uncovered)
+			// The commit finds its statuses there already, so that a holder and a probe reach them.
+			seed, err := p.db.Begin()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = seed.Rollback() }()
+			if err := seedStatuses(ctx, seed, p.unit.statuses); err != nil {
+				t.Fatal(err)
+			}
+			if err := seed.Commit(); err != nil {
+				t.Fatal(err)
+			}
+			var ids string
+			if err := p.db.QueryRow(`SELECT string_agg(id, ',' ORDER BY id) FROM dependency_status`).Scan(&ids); err != nil {
+				t.Fatal(err)
+			}
+			statuses := strings.Split(ids, ",")
+			if len(statuses) != 2 {
+				t.Fatalf("%d statuses; want 2", len(statuses))
+			}
+			all := locks(t, p, second, uncovered, f.head, statuses)
 			holder, err := p.db.Begin()
 			if err != nil {
 				t.Fatal(err)
@@ -272,7 +324,7 @@ func TestPublishCommitLockOrder(t *testing.T) {
 			}
 			done := make(chan answer, 1)
 			go func() {
-				_, ref, err := p.a.publishCommit(t.Context(), p.job, p.unit)
+				_, ref, err := p.a.publishCommit(ctx, p.job, p.unit)
 				done <- answer{ref, err}
 			}()
 			waitBlockedBy(t, p.db, pid)
@@ -291,11 +343,20 @@ func TestPublishCommitLockOrder(t *testing.T) {
 					t.Errorf("%s is held before %s", l.name, all[at].name)
 				}
 			}
+			// The commit locks the state of a machine that it does not cover, and not the machine.
+			if !free(t, p, lock{"uncovered machine", `machine WHERE id = $1`, uncovered, ""}, "NO KEY UPDATE") {
+				t.Error("the uncovered machine is held")
+			}
 			if err := holder.Rollback(); err != nil {
 				t.Fatal(err)
 			}
-			if got := <-done; got.ref != nil || got.err != nil {
-				t.Fatalf("publication: %v %v", got.ref, got.err)
+			select {
+			case got := <-done:
+				if got.ref != nil || got.err != nil {
+					t.Fatalf("publication: %v %v", got.ref, got.err)
+				}
+			case <-ctx.Done():
+				t.Fatal("the publication did not answer")
 			}
 		})
 	}
