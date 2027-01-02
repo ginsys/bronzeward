@@ -65,6 +65,10 @@ func TestUpgradeToVersionTables(t *testing.T) {
 		t.Errorf("rows added in %q", got)
 	}
 	p.release(p.draftOf("k-draft-upgraded-000001"), 1, releaseProvenance)
+	// That one writes its rows itself: this one is the server's own commit, of a further cluster.
+	if rel, ref := (&publishEnv{draftEnv: p.draftEnv}).otherCluster().commit(); ref != nil || rel == "" {
+		t.Fatalf("commit on the upgraded database: %q %v", rel, ref)
+	}
 }
 
 // §11 rule 8: the release before this one deletes a cluster that holds a saved version. Its list
