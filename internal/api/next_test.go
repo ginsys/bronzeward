@@ -362,6 +362,78 @@ func TestNextVersionKeepsOwnRevision(t *testing.T) {
 	}
 }
 
+// §3.8: a wider item that a machine does not take leaves its profile name to the machine's own.
+func TestNextVersionLeftOutProfile(t *testing.T) {
+	t.Parallel()
+	e := newComparisonEnv(t, comparisonImport(t, "imported"), comparisonFragment(), "")
+	mine := id.New(id.FragmentRevision)
+	mustExec(t, e.db, `INSERT INTO fragment_revision (id, cluster, name, layer, document, author, created_at, embedded)
+		SELECT $1, cluster, name, layer, document, author, now(), embedded FROM fragment_revision WHERE id = $2`, mine, e.network)
+	own, wide := id.New(id.ProfileRevision), id.New(id.ProfileRevision)
+	if wide < own {
+		own, wide = wide, own // the reader takes them by identifier
+	}
+	for prv, frv := range map[string]string{own: mine, wide: e.network} {
+		tx, err := e.db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustExec(t, tx, `INSERT INTO profile_revision (id, cluster, name, author, created_at) VALUES ($1, $2, 'bundle', $3, now())`,
+			prv, e.cluster, e.seed)
+		mustExec(t, tx, `INSERT INTO profile_revision_fragment (revision, cluster, position, fragment_revision) VALUES ($1, $2, 0, $3)`,
+			prv, e.cluster, frv)
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tx, err := e.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	m := nextMachine{standingMachine: standingMachine{snapshotMachine: snapshotMachine{machine: e.machine}}}
+	refused, err := m.compose(context.Background(), tx, []placed{
+		{place: "machine", revision: mine, profile: own},
+		{place: "all", revision: e.network, profile: wide},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var brought []string
+	m.sel.walk(m.view, m.assignment, func(frv, profile, _ string) { brought = append(brought, frv+" by "+profile) })
+	if len(refused) != 1 || !slices.Equal(brought, []string{mine + " by bundle"}) {
+		t.Errorf("left out %d, brought %v", len(refused), brought)
+	}
+}
+
+// §3.8: a revision that stands at a wider place and at the machine is read at both.
+func TestNextVersionTextAtEachPlace(t *testing.T) {
+	t.Parallel()
+	e := newComparisonEnv(t, comparisonImport(t, "imported"), comparisonFragment(), "")
+	e.saveVersion(nil, []placed{{place: "all", revision: e.network}, {place: "machine", revision: e.network}}, []string{e.network})
+	tx, err := e.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	v, err := nextVersionOf(context.Background(), tx, e.cluster, func(string, string) ([]places.Key, error) { return nil, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := v.machines[slices.IndexFunc(v.machines, func(m nextMachine) bool { return m.machine == e.machine })]
+	texts, err := m.ownAndLibrary(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var at []places.Kind
+	for _, x := range texts[1:] {
+		at = append(at, x.At.Kind)
+	}
+	if !slices.Equal(at, []places.Kind{places.All, places.One}) {
+		t.Errorf("the fragment stands at %v", at)
+	}
+}
+
 // §3.7: a card change is held against the own texts of the wider places too.
 func TestNextVersionCardWithWiderText(t *testing.T) {
 	t.Parallel()
