@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -30,6 +31,8 @@ type nextVersion struct {
 type nextPlace struct {
 	own    string            // the stored text that stands as its own, "" for none and where edited
 	edited *ingest.Sanitized // the own text that the waiting changes make
+	// typed is the settings that a change wrote in the stored own text and that still stand there.
+	typed []places.Key
 	// items are the fragment revisions that stand at the place, in order, Profile the profile revision
 	// that brings one and null for one that stands by itself: a revision can stand as both.
 	items   []versionPlaceItem
@@ -497,6 +500,7 @@ func (v *nextVersion) newest(ctx context.Context, tx *sql.Tx, r *snapshotReader,
 		}
 		before := m.role
 		m.imported, m.importBase, m.role, m.own = true, imported.importBase, imported.role, imported.importBase
+		m.typed = nil // a new import is what the machine says
 		// A machine new to the version, and one of a saved version that is imported with another role,
 		// takes the items of the wider places as the others of its role have them.
 		if !m.held || saved && m.role != before {
@@ -589,18 +593,23 @@ func (v *nextVersion) savedRecords(r *snapshotReader, out []nextMachine, items m
 	if err != nil {
 		return err
 	}
-	texts := map[string]string{} // by place, a machine by its identifier
-	err = r.query(`SELECT place, coalesce(machine, ''), own_text FROM version_text WHERE release = $1`, func(row *sql.Rows) error {
-		var place, machine, own string
-		err := row.Scan(&place, &machine, &own)
-		texts[placeKey(place, machine)] = own
-		return err
-	}, v.base)
+	texts, typed := map[string]string{}, map[string][]places.Key{} // by place, a machine by its identifier
+	err = r.query(`SELECT place, coalesce(machine, ''), own_text, typed FROM version_text WHERE release = $1`,
+		func(row *sql.Rows) error {
+			var place, machine, own string
+			var doc []byte
+			if err := row.Scan(&place, &machine, &own, &doc); err != nil {
+				return err
+			}
+			keys, err := typedKeys(doc)
+			texts[placeKey(place, machine)], typed[placeKey(place, machine)] = own, keys
+			return err
+		}, v.base)
 	if err != nil {
 		return err
 	}
 	for p, place := range sharedPlaces {
-		v.places[p].own = texts[place]
+		v.places[p].own, v.places[p].typed = texts[place], typed[place]
 	}
 	err = r.query(`SELECT place, coalesce(machine, ''), principal FROM version_author WHERE release = $1`, func(row *sql.Rows) error {
 		var place, machine, principal string
@@ -626,7 +635,7 @@ func (v *nextVersion) savedRecords(r *snapshotReader, out []nextMachine, items m
 		m := &out[i]
 		m.result, m.resultText, m.notCompared = result, text, notCompared
 		if own := texts[machine]; own != "" {
-			m.own = own
+			m.own, m.typed = own, typed[machine]
 		}
 		// The first of the order is the own text; the rest stand where the places hold them.
 		for _, revision := range order[1:] {
@@ -638,6 +647,22 @@ func (v *nextVersion) savedRecords(r *snapshotReader, out []nextMachine, items m
 		}
 		return nil
 	}, v.base)
+}
+
+// typedKeys reads version_text.typed: the places of settings, never a value.
+func typedKeys(doc []byte) ([]places.Key, error) {
+	var stored []struct {
+		Document string `json:"document"`
+		Pointer  string `json:"pointer"`
+	}
+	if err := json.Unmarshal(doc, &stored); err != nil {
+		return nil, fmt.Errorf("typed settings: %w", err)
+	}
+	var out []places.Key
+	for _, k := range stored {
+		out = append(out, places.Key{Document: k.Document, Pointer: k.Pointer})
+	}
+	return out, nil
 }
 
 // compose gives a machine that has no assignment to compose from the selections that say the same as

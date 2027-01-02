@@ -3825,7 +3825,7 @@ number.
 | the mark of a saved cluster (`cluster.saved`) | set when its first save is asked for. From then no draft of it is published, and the release before this step approves none of its plans by a standing rule |
 | a save's request | its operation, the base version, each waiting change it takes with its revision and author, each waiting import, the machines it covers, and those accepted without a comparison |
 | a version | that a save or going back made its release, and for going back the version returned to. A release without this record was made by a publication |
-| the places of a version | for `all`, `controlplane`, `worker` and each machine: the own text, sanitized, with its reference rows; the attached revisions in order, each with the name it was shown under at the save and the profile that brings it; and [who wrote](#who-wrote-a-version) what stands there |
+| the places of a version | for `all`, `controlplane`, `worker` and each machine: the own text, sanitized, with its reference rows and the places of the settings that a change wrote in it and that still stand there (never a value); the attached revisions in order, each with the name it was shown under at the save and the profile that brings it; and [who wrote](#who-wrote-a-version) what stands there |
 | the machines of a version | the order of the machine's texts; its result, which is either "the texts of release X" or one sanitized text with its references, where release X holds texts of its own for the machine, composed from the same import base revision, and is not this one; whether it was saved without a comparison. Its role and the import base revision that its own text comes from are those its release records |
 | the shown name of a library item | empty until the item is renamed |
 | references | `waiting_change_reference` and `own_text_reference`, each with its generation, which the typed CA-key reference has not. The orphan report (§6.4) counts them |
@@ -3838,6 +3838,10 @@ cannot be made again from them, and a comparison opens no secret.
 A saved version holds a fragment revision at a place once for each reason it
 stands there: by itself, and once for every profile that brings it. So a detach
 of one leaves it by the others. Test: two profiles that bring one revision.
+
+The place of a written setting can hold the name of a label or of a file, so it
+follows the readers of the own text that it belongs to. A new import of a
+machine leaves none of its places. Test: a saved version imported again.
 
 A text is stored once: a machine's place with no own text of its own has its
 import base as its text, and a place whose text did not change names the same

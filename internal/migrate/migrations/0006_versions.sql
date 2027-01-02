@@ -177,6 +177,9 @@ CREATE TABLE version_text (
   place    text NOT NULL CHECK (place IN ('all', 'controlplane', 'worker', 'machine')),
   machine  text,
   own_text text NOT NULL,
+  -- The settings that a change wrote in the text and that still stand there, each as
+  -- {"document": ..., "pointer": ...}: places only, never a value.
+  typed    jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(typed) = 'array'),
   CHECK ((place = 'machine') = (machine IS NOT NULL)),
   UNIQUE NULLS NOT DISTINCT (release, place, machine),
   FOREIGN KEY (release, cluster) REFERENCES version (release, cluster) ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE,
