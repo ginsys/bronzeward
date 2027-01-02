@@ -43,6 +43,9 @@ fi
 for name in "${names[@]}"; do
 	grep -q "^func $name(t \*testing\.T)" "$tables" || bad "the skip names $name, and $tables has no test of that name"
 done
+# The skip goes by name in every package, and go-tables-sample runs internal/api only.
+declared=$(git grep --untracked -lE "^func ($(IFS='|'; echo "${names[*]}"))\(" -- '*_test.go')
+[ "$declared" = "$tables" ] || bad "a skipped name is declared outside $tables, where no CI job runs it: $declared"
 
 # The tagged tests. A build line that names the tag in another way would be missed by the selection.
 while IFS= read -r build; do
