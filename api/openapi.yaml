@@ -5439,7 +5439,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/ConfigurationProfile'}
         attached:
-          description: 'Each fragment that the assignment of the machine names by itself and the cluster holds a revision of, whether or not a profile brings it too. API revision @REV@.'
+          description: 'Each fragment that the assignment of the machine names by itself and the cluster holds a revision of, whether or not a profile brings it too. API revision 75.'
           type: array
           items: {$ref: '#/components/schemas/ConfigurationAttached'}
         cards:
@@ -5539,7 +5539,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/ConfigurationProfile'}
         attached:
-          description: 'Each fragment that the assignment of one of these machines names by itself and the cluster holds a revision of, whether or not a profile brings it too. API revision @REV@.'
+          description: 'Each fragment that the assignment of one of these machines names by itself and the cluster holds a revision of, whether or not a profile brings it too. API revision 75.'
           type: array
           items: {$ref: '#/components/schemas/ConfigurationAttached'}
       additionalProperties: false
