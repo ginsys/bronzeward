@@ -381,6 +381,17 @@ func TestConfigCardServerGoneForward(t *testing.T) {
 	}
 }
 
+// TestConfigCardServerGoneBackAtTheCard: the server took was when the command began and no longer does when the card
+// is read: the write still holds what was read, so it is not sent.
+func TestConfigCardServerGoneBackAtTheCard(t *testing.T) {
+	changesServer(t, 73, cardAnswers(someCards), cardRow("eth0", "7", cardWritten))
+	recoveryRevisionByPath = map[string]int{cardsPath: 72}
+	code, _, errOut := runDrift(t, cardArgs("eth0", "--address 192.0.2.10/24 --address 2001:db8::10/64 --gateway 192.0.2.1 --dhcp on")...)
+	if code == 0 || len(posted()) != 0 || !strings.Contains(errOut, "needs revision 73") {
+		t.Errorf("exit %d, %q, posted %q", code, errOut, posted())
+	}
+}
+
 // TestConfigCardKeepsNoAddress: where nothing fixed is left to give, the command that keeps still says so.
 func TestConfigCardKeepsNoAddress(t *testing.T) {
 	changesServer(t, 67, cardAnswers(cardsAnswer(`"ownText":"read","readable":true,"cards":[{"name":"eth0","addresses":[],"gateways":["192.0.2.1"],"dhcp":true}],"otherCards":{"dhcp":true}`)), cardRow("eth0", "7", cardWritten))

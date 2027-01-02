@@ -322,7 +322,9 @@ func planEnvOf(t *testing.T, execution string, assigned bool) *planEnv {
 	// rel0: the seeded draft with the machine's import base only, so it carries no assignment.
 	f.importMachine(t, e.s.machine, e.s.draft)
 	f.want(e.ctl(append(h, "draft", "show", e.s.draft)...), 0)
-	e.rel0 = release.FindString(e.ctl(append(h, "publish", e.s.draft)...).out)
+	published := e.ctl(append(h, "publish", e.s.draft)...)
+	f.want(published, 0)
+	e.rel0 = release.FindString(published.out)
 	if !assigned {
 		return e
 	}

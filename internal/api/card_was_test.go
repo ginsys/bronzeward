@@ -113,6 +113,7 @@ func TestChangeCardWas(t *testing.T) {
 			}
 			taken(t, withWas(t, typed, now))
 			taken(t, typed)
+			taken(t, withWas(t, typed, nil)) // "was": null is read as left out
 		})
 	}
 	c.t = t
