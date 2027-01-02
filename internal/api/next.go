@@ -41,6 +41,15 @@ type nextMachine struct {
 	nextPlace
 	imported bool
 	held     bool // the newest version holds the machine
+	// unread is why not all waiting changes are in what the machine holds, in the comparison's words,
+	// and "" where they are: its result refuses it.
+	unread string
+}
+
+func (m *nextMachine) refuse(reason string) {
+	if m.unread == "" {
+		m.unread = reason
+	}
 }
 
 var sharedPlaces = [3]string{"all", "controlplane", "worker"}
@@ -142,8 +151,12 @@ func nextVersionOf(ctx context.Context, tx *sql.Tx, cluster string,
 			continue
 		}
 		// Where the machine cannot be read with its changes, its result says so: no row is blamed here.
+		if items.overSize {
+			m.refuse(unreadText)
+		}
 		stored, err := m.ownAndLibrary()
 		if isOverBounds(err) {
+			m.refuse(unreadText)
 			continue
 		}
 		if err != nil {
@@ -158,12 +171,14 @@ func nextVersionOf(ctx context.Context, tx *sql.Tx, cluster string,
 		texts, _, applied, ok, err := b.withChanges(places.Machine{Name: m.machine, Role: m.role}, with, contract, mine,
 			func(place string) ([]places.Key, error) { return refs(place, m.machine) })
 		if errors.Is(err, places.ErrTooLong) {
+			m.refuse(unreadLarge)
 			continue
 		}
 		if err != nil {
 			return out, err
 		}
 		if !ok {
+			m.refuse(unreadText)
 			continue
 		}
 		if len(applied) > 0 && !sameText(with[0].Body, texts[0].Body) {
@@ -191,7 +206,7 @@ func nextVersionOf(ctx context.Context, tx *sql.Tx, cluster string,
 	}
 
 	for p := range out.places {
-		if err := out.editPlace(r, b, p, contract, wide, refs, authors); err != nil {
+		if err := out.editPlace(r, b, p, contract, machines, wide, refs, authors); err != nil {
 			return out, err
 		}
 		lists := make([][]versionItem, len(machines))
@@ -216,8 +231,8 @@ func nextVersionOf(ctx context.Context, tx *sql.Tx, cluster string,
 }
 
 // editPlace is the own text of a wider place with its waiting changes.
-func (v *nextVersion) editPlace(r *snapshotReader, b *comparisonBody, p int, contract string, wide []waitingRow,
-	refs func(place, machine string) ([]places.Key, error), authors authorSet) error {
+func (v *nextVersion) editPlace(r *snapshotReader, b *comparisonBody, p int, contract string, machines []nextMachine,
+	wide []waitingRow, refs func(place, machine string) ([]places.Key, error), authors authorSet) error {
 	name := sharedPlaces[p]
 	rows := slices.DeleteFunc(slices.Clone(wide), func(w waitingRow) bool { return w.place != name || w.isItem() })
 	if len(rows) == 0 {
@@ -239,14 +254,28 @@ func (v *nextVersion) editPlace(r *snapshotReader, b *comparisonBody, p int, con
 	}
 	texts, _, applied, ok, err := b.withChanges(places.Machine{}, stored, contract, rows,
 		func(place string) ([]places.Key, error) { return refs(place, "") })
-	unreadable := errors.Is(err, places.ErrTooLong)
-	if err != nil && !unreadable {
+	unread := ""
+	switch {
+	case errors.Is(err, places.ErrTooLong):
+		unread = unreadLarge
+	case err != nil:
 		return err
+	case !ok:
+		unread = unreadText
 	}
-	// A place can have no machine whose result would say this, so its rows are named here.
-	if unreadable || !ok {
-		for _, w := range rows {
-			b.doesNotFit(w, "The text with this change cannot be read.")
+	if unread != "" {
+		// The machines at the place say this. Where there is none, its rows are named here.
+		at := false
+		for i := range machines {
+			if name == "all" || machines[i].role == name {
+				machines[i].refuse(unread)
+				at = true
+			}
+		}
+		if !at {
+			for _, w := range rows {
+				b.doesNotFit(w, "The text with this change cannot be read.")
+			}
 		}
 		return nil
 	}
@@ -268,10 +297,15 @@ func (v *nextVersion) editPlace(r *snapshotReader, b *comparisonBody, p int, con
 }
 
 // sameText says whether edited says what was does, which keeps the stored text (§3.8, "What a version
-// stores"). It is held against was as an edit writes it: an edit drops comments.
+// stores"): the same documents and declarations. It is held against was as an edit writes it: an edit
+// drops comments.
 func sameText(was, edited ingest.Sanitized) bool {
 	plain, _, err := places.Edit(was, nil)
-	return err == nil && bytes.Equal(plain.Documents(), edited.Documents())
+	if err != nil || !bytes.Equal(plain.Documents(), edited.Documents()) {
+		return false
+	}
+	a, b := plain.Declarations(), edited.Declarations()
+	return maps.Equal(a.References, b.References) && slices.Equal(a.Embedded, b.Embedded)
 }
 
 // reachingOver says whether the waiting texts that reach a machine of the role are over the

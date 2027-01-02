@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/ginsys/bronzeward/internal/id"
+	"github.com/ginsys/bronzeward/internal/ingest"
 	"github.com/ginsys/bronzeward/internal/places"
 )
 
@@ -216,6 +217,47 @@ func TestNextVersionWithItemRows(t *testing.T) {
 	}
 	if len(named) != 2 || !slices.Contains(named, own) || !slices.Contains(named, shared) {
 		t.Errorf("unfit names %v; want %v and %v", named, own, shared)
+	}
+
+	// §3.8, "A machine that cannot be compared": an attached text over a bound is not in the machine.
+	mustExec(t, e.db, `ALTER TABLE fragment_revision DISABLE TRIGGER USER`)
+	mustExec(t, e.db, `UPDATE fragment_revision SET document = $2 WHERE id = $1`, ntp.revision, deepText())
+	mustExec(t, e.db, `ALTER TABLE fragment_revision ENABLE TRIGGER USER`)
+	if v := e.next(); v.machines[0].unread != unreadText {
+		t.Errorf("an attached text over a bound: %q", v.machines[0].unread)
+	}
+}
+
+// §3.8: changes that write a place's own text out too long refuse the machines at it. Their rows are
+// named only where no machine is at the place.
+func TestNextVersionGrownPlace(t *testing.T) {
+	t.Parallel()
+	e := newComparisonEnv(t, comparisonImport(t, "imported"), comparisonFragment(), "")
+	for _, name := range []string{"a", "b", "c", "d", "e"} { // each writes out to about 1 MiB
+		e.row("all", "set", "", "/machine/kubelet/extraConfig/"+name+deep(60), strings.Repeat("- a\n", 8<<10))
+	}
+	if v := e.next(); v.machines[0].unread != unreadLarge || len(v.unfit) != 0 {
+		t.Errorf("at a machine's place: %q, %d named", v.machines[0].unread, len(v.unfit))
+	}
+	mustExec(t, e.db, `UPDATE waiting_change SET place = 'worker'`)
+	if v := e.next(); v.machines[0].unread != "" || len(v.unfit) != 5 {
+		t.Errorf("at an empty place: %q, %d named", v.machines[0].unread, len(v.unfit))
+	}
+}
+
+// §3.8, "What a version stores": a text is the same only with the same declarations.
+func TestSameText(t *testing.T) {
+	t.Parallel()
+	text := func(embedded ...ingest.Embedded) ingest.Sanitized {
+		s, err := ingest.Stored("machine:\n  env:\n    DOC: 'a: b'\n", ingest.Declarations{Embedded: embedded})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	declared := text(ingest.Embedded{Path: "doc[0]/machine/env/DOC", Format: "yaml"})
+	if !sameText(declared, declared) || !sameText(text(), text()) || sameText(declared, text()) || sameText(text(), declared) {
+		t.Error("the declarations do not count")
 	}
 }
 
