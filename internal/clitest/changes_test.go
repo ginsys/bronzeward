@@ -8,6 +8,44 @@ import (
 	"testing"
 )
 
+// TestConfigAttachProfile attaches and detaches a published profile by its name against a server, and detaches a
+// fragment that the profile brings.
+func TestConfigAttachProfile(t *testing.T) {
+	e := newWatchEnv(t) // its machine is adopted and has the profile workers, which brings the fragment labels
+	f := e.f
+	author := func(args ...string) result {
+		t.Helper()
+		r := e.ctl(append([]string{"--context", "human"}, args...)...)
+		t.Logf("bronzewardctl %s (exit %d)\n%s%s", strings.Join(args, " "), r.code, r.out, r.err) // -v shows what a person reads
+		return r
+	}
+
+	written := func(r result) []string {
+		t.Helper()
+		undo := regexp.MustCompile(`changes undo '[^']*' '(chg_[^']+)' --base (\d+)`).FindStringSubmatch(r.out)
+		if undo == nil {
+			t.Fatalf("no line that undoes it in\n%s\n%s", r.out, r.err)
+		}
+		return []string{"changes", "undo", "lab-a", undo[1], "--base", undo[2]}
+	}
+
+	// A detach of a fragment that the profile brings is taken, and the machine keeps it.
+	r := author("config", "detach", "lab-a", "labels", "--machine", e.s.machine)
+	f.want(r, 0, "A version that a profile brings stays.", "What one machine would get: ")
+	f.want(author("changes", "show", "lab-a", "--machine", e.s.machine), 0, "Nothing changes")
+	f.want(author(written(r)...), 0, "Undone: ")
+
+	// The flags are those of the commands that a comes-with-profile refusal prints.
+	r = author("config", "attach", "lab-a", "--profile", "workers", "--from", "cluster", "--machine", e.s.machine)
+	f.want(r, 0, "this cluster's profile workers, version 1,", "It brings labels version 1.",
+		"also attached by itself", "What one machine would get: ")
+	f.want(author(written(r)...), 0, "Undone: ")
+
+	f.want(author("config", "detach", "lab-a", "--profile", "workers", "--from", "cluster", "--machine", e.s.machine), 0,
+		"Detaches this cluster's profile workers at ", "with the fragments that only it brings.", "What one machine would get: ")
+	f.scanFiles()
+}
+
 // TestChanges runs the commands of the changes that wait against a server: an author writes, reads and undoes them,
 // the server's refusals reach the person with their words, and a viewer reads no machine's own value.
 func TestChanges(t *testing.T) {

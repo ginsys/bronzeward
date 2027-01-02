@@ -12,23 +12,30 @@ import (
 	"github.com/ginsys/bronzeward/internal/client/apitypes"
 )
 
-// config attach and config detach (ginsys/bronzeward#1731) write a change that waits for a whole fragment
-// (persistence-api.md §3.7). A person types a name; the server takes identifiers. This turns the one into the other,
-// refuses where the name means two fragments, and says what the server answered. The server decides what may be
-// attached and what goes.
+// config attach and config detach (ginsys/bronzeward#1731) write a change that waits for a whole fragment or, with
+// --profile, a whole profile (persistence-api.md §3.7). A person types a name; the server takes identifiers. This turns
+// the one into the other, refuses where the name means two of them, and says what the server answered. The server
+// decides what may be attached and what goes.
 
-// attachRevision is the API revision that attaches and detaches a fragment.
-const attachRevision = 65
+// attachRevision is the API revision that attaches and detaches a fragment, attachProfileRevision a profile.
+const (
+	attachRevision        = 65
+	attachProfileRevision = 69
+)
+
+// namedLimit is how many fragments of a profile a line names.
+const namedLimit = 10
 
 func (e *env) configItem(act string, args []string) (err error) {
 	name := "config " + act
-	var place, machine, base, from, version given
+	var place, machine, base, from, version, profile given
 	var rf repeatFlags
 	pos, err := e.parse(name, args, anyArgs, func(fs *flag.FlagSet) {
 		fs.Var(&place, "place", "")
 		fs.Var(&machine, "machine", "")
 		fs.Var(&from, "from", "")
 		fs.Var(&base, "base", "")
+		fs.Var(&profile, "profile", "")
 		if act == "attach" {
 			fs.Var(&version, "version", "")
 		}
@@ -41,13 +48,20 @@ func (e *env) configItem(act string, args []string) (err error) {
 	if err != nil {
 		return err
 	}
-	if len(pos) != 2 {
-		return refusedArgs("%s takes a cluster and a fragment, got %d argument(s)", name, len(pos))
+	kind, needs, words := fragmentKind, attachRevision, 2
+	if profile.set {
+		kind, needs, words = profileKind, attachProfileRevision, 1
+	}
+	if len(pos) != words {
+		return refusedArgs("%s takes a cluster and a fragment, or a cluster and --profile, got %d argument(s)", name, len(pos))
 	}
 	if err := checkPlace(name, place, machine); err != nil {
 		return err
 	}
-	ref, fragment := pos[0], pos[1]
+	ref, item := pos[0], profile.v
+	if !profile.set {
+		item = pos[1]
+	}
 	in := apitypes.ChangeInput{Act: apitypes.ChangeInputAct(act)}
 	if base.set {
 		n, err := revisionNumber(base.v)
@@ -56,10 +70,10 @@ func (e *env) configItem(act string, args []string) (err error) {
 		}
 		in.BaseRevision = &n
 	}
-	number := 0 // the version that --version names, 0 for the one the fragment holds
+	number := 0 // the version that --version names, 0 for the one the head holds
 	if version.set {
 		if number, err = revisionNumber(version.v); err != nil {
-			return refusedArgs("--version is the number of a version of the fragment")
+			return refusedArgs("--version is the number of a version of the %s", kind.name)
 		}
 	}
 	if from.set && from.v != "cluster" && from.v != "library" {
@@ -73,7 +87,7 @@ func (e *env) configItem(act string, args []string) (err error) {
 			return err
 		}
 	}
-	// A repeat is the request that was sent: the name may mean another fragment now, and the fragment another version.
+	// A repeat is the request that was sent: the name may mean another head now, and the head another version.
 	if rp != nil && (!from.set || act == "attach" && !version.set) {
 		flags, them := "--from", "it"
 		if act == "attach" {
@@ -92,8 +106,8 @@ func (e *env) configItem(act string, args []string) (err error) {
 		if err != nil {
 			return err
 		}
-		if srv.ApiRevision < attachRevision {
-			return refusedArgs("the server serves API revision %d; %sing a fragment needs revision %d or later", srv.ApiRevision, act, attachRevision)
+		if srv.ApiRevision < needs {
+			return refusedArgs("the server serves API revision %d; %sing a %s needs revision %d or later", srv.ApiRevision, act, kind.name, needs)
 		}
 	}
 	var at epochBind
@@ -111,7 +125,7 @@ func (e *env) configItem(act string, args []string) (err error) {
 		return err
 	}
 	w := &client.Write{Method: http.MethodPost, Path: "/clusters/" + url.PathEscape(cluster) + "/changes", Repeat: rp,
-		NeedsRevision: attachRevision, Check: "changes show " + client.ShellWord(cluster)}
+		NeedsRevision: needs, Check: "changes show " + client.ShellWord(cluster)}
 	if at.epoch != "" {
 		w.ReadsAt(at.epoch, at.moves)
 	}
@@ -119,22 +133,26 @@ func (e *env) configItem(act string, args []string) (err error) {
 	prep := func(c *client.Client) (err error) {
 		var heads []sourceHead
 		if at.epoch == "" {
-			heads, err = boundHeads(c, w, fragmentKind)
+			heads, err = boundHeads(c, w, kind)
 		} else {
-			heads, _, err = readHeads(c, fragmentKind)
+			heads, _, err = readHeads(c, kind)
 		}
 		if err != nil {
 			return err
 		}
-		if head, err = fragmentByName(c, heads, act, cluster, fragment, from.v, number > 0); err != nil {
+		if head, err = headByName(c, kind, heads, act, cluster, item, from.v, number > 0); err != nil {
 			return err
 		}
-		in.Fragment = &head.Id
+		if kind == profileKind {
+			in.Profile = &head.Id
+		} else {
+			in.Fragment = &head.Id
+		}
 		e.typed.set("from", map[bool]string{true: "library", false: "cluster"}[head.Cluster == nil])
 		if act == "attach" {
 			revision, n := deref(head.Revision), head.RevisionNumber
 			if number > 0 {
-				if revision, err = versionOf(c, head, number); err != nil {
+				if revision, err = versionOf(c, kind, head, number); err != nil {
 					return err
 				}
 				n = &number
@@ -152,7 +170,7 @@ func (e *env) configItem(act string, args []string) (err error) {
 		if err := json.Unmarshal(r.Body, &b); err != nil {
 			return nil, err
 		}
-		what := fragmentWords(head.Cluster == nil, head.Name)
+		what := kindWords(kind, head.Cluster == nil, head.Name)
 		from := "each of these machines"
 		if machine.set {
 			from = "this machine"
@@ -162,21 +180,72 @@ func (e *env) configItem(act string, args []string) (err error) {
 			if b.ItemRevisionNumber != nil {
 				what += sf(", version %d,", *b.ItemRevisionNumber)
 			}
-			lines = []string{sf("Attaches %s at %s.", what, where), sf("Every other version of %s goes from %s, wherever it stood.", head.Name, from)}
+			lines = []string{sf("Attaches %s at %s.", what, where)}
+			if kind == profileKind {
+				lines = append(lines, brings(c, deref(in.Revision))...)
+			}
+			lines = append(lines, sf("Every other version of %s goes from %s, wherever it stood.", head.Name, from))
 		} else {
-			lines = []string{sf("Detaches %s at %s.", what, where), sf("It goes from %s, wherever it stood.", from),
-				"A version that a profile brings stays."}
+			goes := sf("It goes from %s, wherever it stood.", from)
+			if kind == profileKind {
+				goes = sf("It goes from %s, wherever it stood, with the fragments that only it brings.", from)
+			}
+			lines = []string{sf("Detaches %s at %s.", what, where), goes}
 		}
 		one := "<machine>"
 		if machine.set {
 			one = client.ShellWord(machine.v)
 		}
-		return append(lines, "It waits; no machine gets it yet.",
-			"Undo it: "+undoLine(c, cluster, b.Id, b.Revision),
-			"See what one machine would get: "+c.Context.Command("changes show "+client.ShellWord(cluster)+" --machine "+one)), nil
+		lines = append(lines, "It waits; no machine gets it yet.", "Undo it: "+undoLine(c, cluster, b.Id, b.Revision))
+		compare := c.Context.Command("changes show " + client.ShellWord(cluster) + " --machine " + one)
+		// Where fragments go, the command says in general what can stay: the comparison of one machine says exactly what.
+		stays := "A fragment that is also attached by itself, or that another profile brings, stays."
+		if kind == fragmentKind {
+			if act == "attach" {
+				return append(lines, "See what one machine would get: "+compare), nil
+			}
+			stays = "A version that a profile brings stays."
+		}
+		return append(lines, stays, "What one machine would get: "+compare), nil
 	})
 	err = e.writeRefused(c, err, cluster, act, given{}, machine.set)
-	return e.itemRefused(c, err, cluster, head)
+	return e.itemRefused(c, err, cluster, kind, head, in)
+}
+
+// brings says which fragments a profile version pins, the first ten by name. A read that fails takes the names, never
+// the write.
+func brings(c *client.Client, revision string) []string {
+	show := c.Context.Command("profile show " + client.ShellWord(revision))
+	unread := []string{"What it brings: " + show}
+	var p apitypes.ProfileRevisionBody
+	if getInto(c, "/profile-revisions/"+url.PathEscape(revision), &p) != nil {
+		return unread
+	}
+	var names []string
+	for _, id := range p.Fragments[:min(len(p.Fragments), namedLimit)] {
+		var f apitypes.FragmentRevisionBody
+		if getInto(c, "/fragment-revisions/"+url.PathEscape(id), &f) != nil {
+			return unread
+		}
+		names = append(names, sf("%s version %d", client.Printable(f.Name), f.Number))
+	}
+	more := len(p.Fragments) - len(names)
+	if more > 0 {
+		names = append(names, sf("%d more", more))
+	}
+	lines := []string{sf("It brings %s.", joined(names))}
+	if more > 0 {
+		lines = append(lines, "All of them: "+show)
+	}
+	return lines
+}
+
+func getInto(c *client.Client, path string, into any) error {
+	r, err := c.Get(path)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(r.Body, into)
 }
 
 // refusedArgs is a command refused before it wrote anything: exit 2.
@@ -184,17 +253,21 @@ func refusedArgs(format string, args ...any) error {
 	return usageError{ef(format+"; nothing was sent", args...)}
 }
 
-// fragmentWords names a fragment by which of the two it is.
-func fragmentWords(library bool, name string) string {
+// kindWords names a fragment or profile by which of the two owners' it is.
+func kindWords(k sharedKind, library bool, name string) string {
 	if library {
-		return "library fragment " + name
+		return "library " + k.name + " " + name
 	}
-	return "this cluster's fragment " + name
+	return "this cluster's " + k.name + " " + name
 }
 
-// fragmentByName is the fragment that name and --from mean in the cluster: its own, or the library's. A detach takes a
-// removed one too, whose stored versions can still stand on machines.
-func fragmentByName(c *client.Client, heads []sourceHead, act, cluster, name, from string, versioned bool) (sourceHead, error) {
+func fragmentWords(library bool, name string) string {
+	return kindWords(fragmentKind, library, name)
+}
+
+// headByName is the fragment or profile that name and --from mean in the cluster: its own, or the library's. A detach
+// takes a removed one too, whose stored versions can still stand on machines.
+func headByName(c *client.Client, k sharedKind, heads []sourceHead, act, cluster, name, from string, versioned bool) (sourceHead, error) {
 	var found []sourceHead
 	for _, h := range heads {
 		library := h.Cluster == nil
@@ -205,39 +278,42 @@ func fragmentByName(c *client.Client, heads []sourceHead, act, cluster, name, fr
 	if len(found) == 0 {
 		switch from {
 		case "library":
-			return sourceHead{}, refusedArgs("the library has no fragment named %s", name)
+			return sourceHead{}, refusedArgs("the library has no %s named %s", k.name, name)
 		case "cluster":
-			return sourceHead{}, refusedArgs("this cluster has no fragment of its own named %s", name)
+			return sourceHead{}, refusedArgs("this cluster has no %s of its own named %s", k.name, name)
 		}
-		return sourceHead{}, withLines(refusedArgs("no fragment named %s in this cluster or in the library", name),
-			[]string{"The library's: " + c.Context.Command("fragment list")})
+		return sourceHead{}, withLines(refusedArgs("no %s named %s in this cluster or in the library", k.name, name),
+			[]string{"The library's: " + c.Context.Command(k.name+" list")})
 	}
-	// A removed fragment still holds its name, so it counts here: the other of the two is not taken in silence.
+	// A removed head still holds its name, so it counts here: the other of the two is not taken in silence.
 	if len(found) > 1 {
-		return sourceHead{}, refusedArgs("This cluster and the library both have a fragment named %s. Add --from cluster or --from library", name)
+		return sourceHead{}, refusedArgs("This cluster and the library both have a %s named %s. Add --from cluster or --from library", k.name, name)
 	}
 	// With a version named the server says whether it can be attached: a repeat of a write asks for one that may have
 	// been removed since.
 	h := found[0]
 	if act == "attach" && !versioned && h.Revision == nil {
-		return sourceHead{}, withLines(refusedArgs("%s was removed and holds no version to attach", fragmentWords(h.Cluster == nil, name)),
-			[]string{versionsLine(c, h.Id)})
+		return sourceHead{}, withLines(refusedArgs("%s was removed and holds no version to attach", kindWords(k, h.Cluster == nil, name)),
+			[]string{versionsLine(c, k, h.Id)})
 	}
 	return h, nil
 }
 
-// versionsLine is the command that lists a fragment's versions.
-func versionsLine(c *client.Client, head string) string {
-	return "Its versions: " + c.Context.Command("fragment history "+client.ShellWord(head))
+// versionsLine is the command that lists a head's versions.
+func versionsLine(c *client.Client, k sharedKind, head string) string {
+	return "Its versions: " + c.Context.Command(k.name+" history "+client.ShellWord(head))
 }
 
 // versionOf is the revision of the head that has the number, from every page of its revisions.
-func versionOf(c *client.Client, head sourceHead, number int) (string, error) {
-	items, err := c.List("/fragments/" + url.PathEscape(head.Id) + "/revisions?limit=500")
+func versionOf(c *client.Client, k sharedKind, head sourceHead, number int) (string, error) {
+	items, err := c.List("/" + k.plural + "/" + url.PathEscape(head.Id) + "/revisions?limit=500")
 	if err != nil {
 		return "", err
 	}
-	revisions, err := decode[apitypes.FragmentRevisionBody](c, items...)
+	revisions, err := decode[struct {
+		Id     string
+		Number int
+	}](c, items...)
 	if err != nil {
 		return "", err
 	}
@@ -246,13 +322,13 @@ func versionOf(c *client.Client, head sourceHead, number int) (string, error) {
 			return r.Id, nil
 		}
 	}
-	return "", withLines(refusedArgs("%s has no version %d", fragmentWords(head.Cluster == nil, head.Name), number),
-		[]string{versionsLine(c, head.Id)})
+	return "", withLines(refusedArgs("%s has no version %d", kindWords(k, head.Cluster == nil, head.Name), number),
+		[]string{versionsLine(c, k, head.Id)})
 }
 
 // itemRefused adds to a refusal of an attach or detach what writeRefused does not: the contract's sentence where it
 // has one, and the command that goes on from there.
-func (e *env) itemRefused(c *client.Client, err error, cluster string, head sourceHead) error {
+func (e *env) itemRefused(c *client.Client, err error, cluster string, k sharedKind, head sourceHead, in apitypes.ChangeInput) error {
 	var u *client.Unknown
 	var p *client.Problem
 	if errors.As(err, &u) || !errors.As(err, &p) {
@@ -262,25 +338,51 @@ func (e *env) itemRefused(c *client.Client, err error, cluster string, head sour
 	case "":
 		// A version that no adoption could take, one of another layer than its name, has no rule.
 		if _, ok := p.Doc["revision"].(string); ok {
-			return withLines(err, []string{versionsLine(c, head.Id)})
+			return withLines(err, []string{versionsLine(c, k, head.Id)})
 		}
 	case "comes-with-profile":
-		profile, _ := p.Doc["profile"].(map[string]any)
-		id, _ := profile["id"].(string)
-		name, _ := profile["name"].(string)
-		return withLines(err, []string{
-			sf("%s brings it. Attach a newer %s or detach it.", client.Printable(name), client.Printable(name)),
-			"(attaching a profile is not built yet) See the profile: " + c.Context.Command("profile show "+client.ShellWord(id))})
+		return withLines(err, broughtBy(c, p, cluster, in))
 	case "list-full":
 		return withLines(err, []string{"Undo a change first.", "See what waits: " + c.Context.Command("changes show "+client.ShellWord(cluster))})
 	case "revision-not-current":
-		if head.Revision != nil {
+		// Of the cluster's own profile the server refuses the current version too, where what it pins moved on.
+		if head.Revision != nil && (k == fragmentKind || deref(in.Revision) != *head.Revision) {
 			return withLines(err, []string{"To attach the version it holds now, run it again without --version: " +
 				e.retyped(c, func(cmd *command) { cmd.drop("version") })})
 		}
-		fallthrough // a removed fragment holds none to run it again for
+		fallthrough // a removed head holds none to run it again for
 	case "library-removed", "library-reference":
-		return withLines(err, []string{"See the fragment: " + c.Context.Command("fragment show "+client.ShellWord(head.Id))})
+		return withLines(err, []string{"See the " + k.name + ": " + c.Context.Command(k.name+" show "+client.ShellWord(head.Id))})
 	}
 	return err
+}
+
+// broughtBy is what goes on from a fragment that a profile brings: attach the profile anew, or detach it.
+func broughtBy(c *client.Client, p *client.Problem, cluster string, in apitypes.ChangeInput) []string {
+	profile, _ := p.Doc["profile"].(map[string]any)
+	id, _ := profile["id"].(string)
+	name, _ := profile["name"].(string)
+	at := ""
+	switch {
+	case in.Machine != nil:
+		at = " --machine " + client.ShellWord(*in.Machine)
+	case in.Place != nil:
+		at = " --place " + string(*in.Place)
+	}
+	// Which of the two owners' it is narrows the name; a list that cannot be read leaves it to the command to ask.
+	owner := ""
+	if heads, _, err := readHeads(c, profileKind); err == nil {
+		for _, h := range heads {
+			if h.Id == id {
+				owner = " --from " + map[bool]string{true: "library", false: "cluster"}[h.Cluster == nil]
+			}
+		}
+	}
+	tail := " " + client.ShellWord(cluster) + " --profile " + client.ShellWord(name) + owner + at
+	shown := client.Printable(name)
+	return []string{
+		sf("%s brings it. Attach a newer %s or detach it.", shown, shown),
+		"Attach the version it holds now: " + c.Context.Command("config attach"+tail),
+		"Detach it: " + c.Context.Command("config detach"+tail),
+	}
 }

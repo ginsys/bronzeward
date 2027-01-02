@@ -737,8 +737,8 @@ what each machine gets, and from where
   config set                  set one setting, as a change that waits
   config unset                remove what a place says of a setting, as a change that waits
   config leave-out            leave a setting out at a place, as a change that waits
-  config attach               attach a fragment at a place, as a change that waits
-  config detach               take a fragment away from a place, as a change that waits
+  config attach               attach a fragment or a profile at a place, as a change that waits
+  config detach               take a fragment or a profile away from a place, as a change that waits
   config cards                the network cards of one machine, and what waits for them
   config card                 set the addresses, gateways and DHCPv4 of one network card, as a change that waits
   config show                 each setting of a machine or a place, what gives it and what that beats
@@ -801,20 +801,21 @@ Global flags and exit codes: bronzewardctl help global.
 ### config attach
 
 ```text
-usage: bronzewardctl config attach <cluster> <fragment> (--place all|controlplane|worker | --machine <machine>) [--version <n>] [--from cluster|library] [--base <revision>]
+usage: bronzewardctl config attach <cluster> (<fragment> | --profile <name>) (--place all|controlplane|worker | --machine <machine>) [--version <n>] [--from cluster|library] [--base <revision>]
 
-attach a fragment at a place, as a change that waits.
+attach a fragment or a profile at a place, as a change that waits.
 
 Nothing is sent to a machine: the change waits, and changes undo takes it away. It attaches the whole fragment, and every other
-version of that name goes from each machine of the place, wherever it stood. <fragment> is a name. It takes the version that the
-fragment holds now; --version takes an older version of a library fragment, by the number that fragment history lists, while of the
-cluster's own fragment only the version it holds now can be attached. Where the cluster and the library both have the name, --from
-says which one is meant. Where a change waits for this fragment at this place already, --base names that change's revision.
-It needs API revision 65 or later.
+version of that name goes from each machine of the place, wherever it stood. <fragment> is a name. With --profile <name> it
+attaches a profile, a set of fragments under one name, in place of a fragment. It takes the version that the fragment or profile
+holds now; --version takes an older version of a library one, by the number that its history lists, while of the cluster's own only
+the version it holds now can be attached. Where the cluster and the library both have the name, --from says which one is meant.
+Where a change waits for this fragment or profile at this place already, --base names that change's revision.
+It needs API revision 65 or later, and for a profile 69 or later.
 
 Roles: author.
 
-Flags: --base, --expect-epoch, --expect-principal, --from, --idempotency-key, --machine, --place, --version
+Flags: --base, --expect-epoch, --expect-principal, --from, --idempotency-key, --machine, --place, --profile, --version
 
 Global flags and exit codes: bronzewardctl help global.
 ```
@@ -822,17 +823,19 @@ Global flags and exit codes: bronzewardctl help global.
 ### config detach
 
 ```text
-usage: bronzewardctl config detach <cluster> <fragment> (--place all|controlplane|worker | --machine <machine>) [--from cluster|library] [--base <revision>]
+usage: bronzewardctl config detach <cluster> (<fragment> | --profile <name>) (--place all|controlplane|worker | --machine <machine>) [--from cluster|library] [--base <revision>]
 
-take a fragment away from a place, as a change that waits.
+take a fragment or a profile away from a place, as a change that waits.
 
 Nothing is sent to a machine: the change waits, and changes undo takes it away. It takes the fragment away from each machine of the
-place, wherever it stood there; a version that a profile brings stays. The arguments are those of config attach, without the one for a version. It needs API
-revision 65 or later.
+place, wherever it stood there; a version that a profile brings stays. With --profile <name> it takes a profile away from the
+machines, with the fragments that only it brings; one that is also attached by itself, or that another profile brings, stays.
+changes show with --machine says what one machine would get. The arguments are those of config attach, without the one for a
+version. It needs API revision 65 or later, and for a profile 69 or later.
 
 Roles: author.
 
-Flags: --base, --expect-epoch, --expect-principal, --from, --idempotency-key, --machine, --place
+Flags: --base, --expect-epoch, --expect-principal, --from, --idempotency-key, --machine, --place, --profile
 
 Global flags and exit codes: bronzewardctl help global.
 ```
@@ -1343,6 +1346,7 @@ usage: bronzewardctl profile detach <name> --draft <draft> [--following <prv_ ID
 copy an adopted profile into the cluster and stop following it.
 
 one step of the draft: the adopted revision becomes the cluster's own profile of that name.
+It changes no machine's selection: to take a profile away from machines, use config detach (help config detach).
 --following is the revision ID of the shared name that this cluster follows, as `uses` prints it in the
 cluster's row with - under VIA; leave it out where the whole `uses <name>` list has no such row. It must be the
 revision the cluster holds now: a write that names another one, or none where one is held, is refused, so an
