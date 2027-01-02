@@ -5,7 +5,7 @@
 import { randomBytes } from "node:crypto";
 import { $, browser, expect } from "@wdio/globals";
 import { FIXTURE_ISSUER, FIXTURE_PAGE } from "../auth.conf.ts";
-import { absent, api, disposable, eventually, fixtureSignIn, hex, seen, writes } from "./helpers.ts";
+import { absent, api, disposable, eventually, fixtureSignIn, headerLink, hex, seen, writes } from "./helpers.ts";
 
 const SERVER = /^Server .+, API revision \d+$/;
 const NAV = 'nav[aria-label="Main"]';
@@ -65,7 +65,7 @@ describe("stored grants (#1346)", () => {
     await signIn("h-admin");
     await $(NAV).$("a=Grants").click();
     await expect($("main")).toHaveText(expect.stringContaining("No grant is stored."), { wait: 20_000 });
-    await $("main .page-head").$("a=Grant a role").click();
+    await headerLink("Grant a role");
     await expect($('main input[name="issuer"]')).toHaveValue(FIXTURE_ISSUER, { wait: 20_000 });
     await $('main input[name="subject"]').setValue("h-viewer");
     await $('main select[name="role"]').selectByAttribute("value", "author");

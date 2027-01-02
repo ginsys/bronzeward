@@ -30,6 +30,14 @@ export async function releaseHeading(id: string, wait = 20_000) {
   expect(await $("main h2 [title]").isExisting()).toBe(false); // once: the heading was read whole above, and the page writes no title.
 }
 
+// Presses a link of the page's header once it is there: the header comes with the page's first read, which a loaded
+// runner answers later than the default wait of a press.
+export async function headerLink(name: string) {
+  const link = () => $("main .page-head").$(`a=${name}`);
+  await expect(link()).toExist({ wait: 30_000 });
+  await link().click();
+}
+
 export const where = () => browser.execute(() => location.origin + location.pathname);
 export const param = (name: string) => browser.execute((n: string) => new URLSearchParams(location.search).get(n), name);
 export const status = () => $('[data-testid="status"]').getText();
