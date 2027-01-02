@@ -10,10 +10,13 @@ const onDisk = readdirSync(auth)
   .map((f) => f.slice(0, -".e2e.ts".length))
   .sort();
 
-// A file in neither half would run in no CI job; one in both would run twice.
-test("the two halves hold every AUTH spec file once", () => {
+// A file in neither half would run in no CI job. driver-controls is the one file that both run.
+test("the two halves run every AUTH spec file once, and driver-controls in both", () => {
   expect(Object.keys(halves)).toEqual(["1", "2"]);
-  expect([...(halves["1"] ?? []), ...(halves["2"] ?? [])].sort()).toEqual(onDisk);
+  const controls = "./driver-controls.e2e.ts";
+  expect([...authSpecs(undefined, "1"), ...authSpecs(undefined, "2")].sort()).toEqual(
+    [controls, controls, ...onDisk.map((n) => `./auth/${n}.e2e.ts`)].sort(),
+  );
 });
 
 // A half that the job's matrix leaves out would run nowhere.
