@@ -184,7 +184,8 @@ func (e comparisonEnv) saveVersion(own map[string]string, items []placed, order 
 			texts[key] = id.New(id.OwnText)
 			mustExec(t, tx, `INSERT INTO own_text (id, cluster, document, embedded) VALUES ($1, $2, $3, '[]')`, texts[key], e.cluster, document)
 			at, machine := place(key)
-			mustExec(t, tx, `INSERT INTO version_text (release, cluster, place, machine, own_text) VALUES ($1, $2, $3, nullif($4, ''), $5)`,
+			mustExec(t, tx, `INSERT INTO version_text (release, cluster, place, machine, own_text, typed)
+				VALUES ($1, $2, $3, nullif($4, ''), $5, '[{"document":"","pointer":"/machine/env/BW_ROLE"}]')`,
 				rel, e.cluster, at, machine, texts[key])
 		}
 		for n, item := range items {
@@ -226,6 +227,9 @@ func TestNextVersionFromASavedVersion(t *testing.T) {
 	i := slices.IndexFunc(v.machines, func(m nextMachine) bool { return m.machine == e.machine })
 	if v.base != saved || v.machines[i].resultText == "" || v.machines[i].result != "" {
 		t.Fatalf("base %s, result %q %q; want the saved version %s", v.base, v.machines[i].result, v.machines[i].resultText, saved)
+	}
+	if want := []places.Key{{Pointer: "/machine/env/BW_ROLE"}}; !slices.Equal(v.places[2].typed, want) || v.places[0].typed != nil {
+		t.Errorf("typed at workers %v, at all %v", v.places[2].typed, v.places[0].typed)
 	}
 	e.wantNext(`
 all own=- by=[seed]
@@ -413,7 +417,11 @@ func TestNextVersionWithAWaitingImport(t *testing.T) {
 	t.Parallel()
 	e := newComparisonEnv(t, comparisonImport(t, "imported"), comparisonFragment(), "")
 	e.role("controlplane")
-	saved := e.saveVersion(nil, []placed{{place: "all", revision: e.network}}, []string{e.network})
+	saved := e.saveVersion(map[string]string{"machine": "machine:\n  env:\n    BW_ROLE: kept\n"},
+		[]placed{{place: "all", revision: e.network}}, []string{e.network})
+	if m := e.next().machines; !slices.ContainsFunc(m, func(m nextMachine) bool { return len(m.typed) == 1 }) {
+		t.Errorf("no machine holds its typed setting: %+v", m)
+	}
 
 	// The same machine imported again, and a second one that no version holds.
 	again := e.ibr
@@ -430,7 +438,7 @@ func TestNextVersionWithAWaitingImport(t *testing.T) {
 	of := func(machine string) nextMachine {
 		return v.machines[slices.IndexFunc(v.machines, func(m nextMachine) bool { return m.machine == machine })]
 	}
-	if m := of(e.machine); v.base != saved || !m.imported || !m.held || m.own != again {
+	if m := of(e.machine); v.base != saved || !m.imported || !m.held || m.own != again || m.typed != nil {
 		t.Errorf("imported again: %+v", m.nextPlace)
 	}
 	// d.release's second machine has no role and not network: no machine of the new one's role, none,
