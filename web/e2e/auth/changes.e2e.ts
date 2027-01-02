@@ -4,7 +4,7 @@
 
 import { $, $$, browser, expect } from "@wdio/globals";
 import { CONTROL, FIXTURE_PAGE } from "../auth.conf.ts";
-import { disposable, fixtureSignIn, fromTitle, measure, type Seed, tabTo, writes } from "./helpers.ts";
+import { disposable, fixtureSignIn, fromTitle, headerLink, measure, type Seed, tabTo, writes } from "./helpers.ts";
 
 const SERVER = /^Server .+, API revision \d+$/;
 
@@ -19,7 +19,7 @@ describe("the changes that wait in a cluster (#1731)", () => {
     expect(await browser.getUrl()).toContain(FIXTURE_PAGE);
     await $('nav[aria-label="Main"]').$("a=Clusters").click();
     await $(`main a[href="/clusters/${cluster}"]`).click();
-    await $("main .page-head").$("a=Changes").click();
+    await headerLink("Changes");
     await expect($("main h2")).toHaveText("Changes", { wait: 30_000 });
     await expect($$("main tbody button")).toBeElementsArrayOfSize(5, { wait: 30_000 });
     await expect($("main")).toHaveText(expect.stringContaining("cp-1"), { wait: 30_000 });
@@ -47,7 +47,7 @@ describe("the changes that wait in a cluster (#1731)", () => {
     expect(await fixtureSignIn("h-all", {}, { upstream: at })).toMatch(SERVER);
     await $('nav[aria-label="Main"]').$("a=Clusters").click();
     await $(`main a[href="/clusters/${cluster}"]`).click();
-    await $("main .page-head").$("a=Changes").click();
+    await headerLink("Changes");
     const machine = (name: string) => $(`//main//details[contains(@class,"machine-gets")][summary/b[text()="${name}"]]`);
     await expect($$("main details.machine-gets")).toBeElementsArrayOfSize(5, { wait: 30_000 });
     await browser.waitUntil(async () => !(await $("main .comparisons").getText()).includes("Reading..."), { timeout: 30_000, timeoutMsg: "a machine is still being read" });
@@ -88,7 +88,7 @@ describe("the changes that wait in a cluster (#1731)", () => {
     expect(await fixtureSignIn("h-all", {}, { upstream: at })).toMatch(SERVER);
     await $('nav[aria-label="Main"]').$("a=Clusters").click();
     await $(`main a[href="/clusters/${cluster}"]`).click();
-    await $("main .page-head").$("a=Configuration").click();
+    await headerLink("Configuration");
     const change = "Change machine.sysctls vm.max_map_count";
     await expect($(`main button[aria-label="${change}"]`)).toExist({ wait: 30_000 });
 

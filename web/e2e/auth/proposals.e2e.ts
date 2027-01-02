@@ -5,7 +5,7 @@
 
 import { $, $$, browser, expect } from "@wdio/globals";
 import { CONTROL, FIXTURE_PAGE } from "../auth.conf.ts";
-import { api, disposable, fixtureSignIn, hex, type Seed, writes } from "./helpers.ts";
+import { api, disposable, fixtureSignIn, headerLink, hex, type Seed, writes } from "./helpers.ts";
 
 const SERVER = /^Server .+, API revision \d+$/;
 
@@ -28,7 +28,7 @@ describe("sharing settings between machines (#1385)", () => {
     await $(`main a[href="/clusters/${seed.cluster}"]`).click();
     // The seeded release carries a fragment, so the cluster's next step is not the one after adopting (that step is the component
     // tests' case, ginsys/bronzeward#1541) and the header link opens the page.
-    await $("main .page-head").$("a=Share settings between machines").click();
+    await headerLink("Share settings between machines");
     await expect($("main h2")).toHaveText("Settings your machines share", { wait: 20_000 });
     await expect($('[data-testid="proposals-stays"] h3')).toHaveText("What stays on each machine", { wait: 60_000 });
 

@@ -4,7 +4,7 @@
 
 import { $, browser, expect } from "@wdio/globals";
 import { CONTROL, FIXTURE_PAGE } from "../auth.conf.ts";
-import { api, disposable, faults, fixtureSignIn, fromTitle, measure, type Seed, tabTo, writes } from "./helpers.ts";
+import { api, disposable, faults, fixtureSignIn, fromTitle, headerLink, measure, type Seed, tabTo, writes } from "./helpers.ts";
 
 const SERVER = /^Server .+, API revision \d+$/;
 // The synthetic secret of the seeded fragment (buildHeld in internal/api).
@@ -30,7 +30,7 @@ async function clusters(seed: string, who = "h-all") {
 async function open(seed: string, who = "h-all") {
   const cluster = await clusters(seed, who);
   await $(`main a[href="/clusters/${cluster}"]`).click();
-  await $("main .page-head").$("a=Configuration").click();
+  await headerLink("Configuration");
   await expect($("main h2")).toHaveText("Configuration of All machines", { wait: 30_000 });
   return cluster;
 }
@@ -413,7 +413,7 @@ describe("the configuration of one machine (#1730)", () => {
     await press(cluster, "w-3");
     await expect($("main")).toHaveText(expect.stringContaining("This machine cannot be read setting by setting: a text cannot be read as settings."), { wait: 30_000 });
     await $("main").$("a=Page of this machine").click();
-    await $("main .page-head").$("a=Configuration").click();
+    await headerLink("Configuration");
     await expect($("main h2")).toHaveText("Configuration of w-3", { wait: 30_000 });
   });
 
