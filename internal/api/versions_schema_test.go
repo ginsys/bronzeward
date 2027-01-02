@@ -199,9 +199,12 @@ func TestVersionTablesRefuse(t *testing.T) {
 		wantState(t, tx, check, "", typedText, rel, d.cluster, own, `[{"document":"","pointer":"/x","value":"v"}]`)
 		wantState(t, tx, check, "", typedText, rel, d.cluster, own, `[{"document":"","pointer":1}]`)
 		wantState(t, tx, check, "", typedText, rel, d.cluster, own, `["/machine/env/X"]`)
+		wantState(t, tx, check, "", typedText, rel, d.cluster, own, `[{}]`)
+		wantState(t, tx, check, "", typedText, rel, d.cluster, own, `[{"document":""}]`)
 		// A row names who has it: at a machine's place, that machine and no other.
 		wantState(t, tx, "", "", holders, rel, d.cluster, "machine", d.machine, frv, "{"+d.machine+"}")
 		wantState(t, tx, check, "", holders, rel, d.cluster, "all", nil, frv, "{}")
+		wantState(t, tx, check, "", holders, rel, d.cluster, "all", nil, frv, "{NULL}")
 		wantState(t, tx, check, "", holders, rel, d.cluster, "machine", d.machine, frv, "{"+other+"}")
 		wantState(t, tx, check, "", holders, rel, d.cluster, "machine", d.machine, frv, "{"+d.machine+","+other+"}")
 		// A result text is one that the release was compiled from, whichever of the two is written first.

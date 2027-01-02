@@ -181,7 +181,7 @@ CREATE TABLE version_text (
   -- {"document": ..., "pointer": ...}: places only, never a value.
   typed    jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(typed) = 'array' AND NOT jsonb_path_exists(typed,
     'strict $[*] ? (@.type() != "object" || exists(@.keyvalue() ? (@.key != "document" && @.key != "pointer" || @.value.type() != "string")))',
-    '{}', true)),
+    '{}', true) AND NOT jsonb_path_exists(typed, '$[*] ? (!exists(@.document) || !exists(@.pointer))', '{}', true)),
   CHECK ((place = 'machine') = (machine IS NOT NULL)),
   UNIQUE NULLS NOT DISTINCT (release, place, machine),
   FOREIGN KEY (release, cluster) REFERENCES version (release, cluster) ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE,
@@ -204,7 +204,7 @@ CREATE TABLE version_item (
   profile_owner      text,
   shown_name         source_name NOT NULL,
   profile_shown_name source_name,
-  machines           text[] NOT NULL CHECK (cardinality(machines) >= 1),
+  machines           text[] NOT NULL CHECK (cardinality(machines) >= 1 AND array_position(machines, NULL) IS NULL),
   CHECK ((place = 'machine') = (machine IS NOT NULL)),
   CHECK (machine IS NULL OR machines = ARRAY[machine]),
   CHECK (fragment_owner IN (cluster, 'library')),

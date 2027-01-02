@@ -193,6 +193,18 @@ func nextVersionOf(ctx context.Context, tx *sql.Tx, cluster string,
 		}
 		// The texts with the items, as the comparison edits them and holds a card against them.
 		with, _, _ := items.apply(stored)
+		// A detach of one route leaves a text only at the places where another still brings it.
+		with = slices.DeleteFunc(with, func(t placedText) bool {
+			holds := func(list []versionItem) bool {
+				return slices.ContainsFunc(list, func(i versionItem) bool { return i.Revision == t.revision })
+			}
+			stands := at
+			if p := sharedPlaceAt(t.At); p >= 0 {
+				stands = shared[p]
+			}
+			// A second version of a name stands at no place; it stays, and blocks below.
+			return !t.Own && !holds(stands) && (holds(at) || slices.ContainsFunc(shared[:], holds))
+		})
 		b.Blocked = append(b.Blocked, items.twoVersions(with)...)
 		if len(mine) == 0 {
 			continue
@@ -730,7 +742,6 @@ func (m *nextMachine) compose(ctx context.Context, tx *sql.Tx, items []placed) (
 			sel.named[prv], sel.shared[prv] = name, shared
 			sel.pins[prv] = append(sel.pins[prv], frv)
 			fragments = append(fragments, frv)
-			view.states["profile"][name] = sourceState{revision: prv}
 			return err
 		}, profiles)
 	if err != nil {
@@ -773,6 +784,8 @@ func (m *nextMachine) compose(ctx context.Context, tx *sql.Tx, items []placed) (
 		route := [2]string{frv, sel.named[it.profile]} // "" where no profile brings it
 		m.via[route] = append(m.via[route], at)
 		if it.profile != "" {
+			// Only a kept item says which revision stands for the name.
+			view.states["profile"][sel.named[it.profile]] = sourceState{revision: it.profile}
 			if profile := sel.named[it.profile]; !slices.Contains(sel.profiles[key], profile) {
 				sel.profiles[key] = append(sel.profiles[key], profile)
 			}
@@ -821,8 +834,10 @@ func (m *nextMachine) ownAndLibrary(gone map[string]bool) ([]placedText, error) 
 		if err != nil {
 			return nil, err
 		}
-		t.At = m.standsAt(frv, on)[0]
-		out = append(out, t)
+		for _, at := range m.standsAt(frv, on) {
+			t.At = at
+			out = append(out, t)
+		}
 	}
 	return out, nil
 }
@@ -871,14 +886,7 @@ func (m *nextMachine) routes(items waitingItems) (shared [3][]versionItem, own [
 			prv := revision(profile)
 			list = append(list, versionItem{Fragment: t.name, Revision: t.revision, Profile: &prv})
 		}
-		p := -1
-		switch t.At.Kind {
-		case places.All:
-			p = 0
-		case places.Role:
-			// A machine whose role is not recorded keeps the fragment as its own.
-			p = slices.Index(sharedPlaces[:], t.At.Name)
-		}
+		p := sharedPlaceAt(t.At)
 		for _, item := range list {
 			if p < 0 {
 				own = appendNew(own, item)
@@ -888,6 +896,18 @@ func (m *nextMachine) routes(items waitingItems) (shared [3][]versionItem, own [
 		}
 	}
 	return shared, own
+}
+
+// sharedPlaceAt is the index of at among the wider places, -1 for the machine's own.
+func sharedPlaceAt(at places.Place) int {
+	switch at.Kind {
+	case places.All:
+		return 0
+	case places.Role:
+		// A machine whose role is not recorded keeps the fragment as its own.
+		return slices.Index(sharedPlaces[:], at.Name)
+	}
+	return -1
 }
 
 func appendNew(list []versionItem, item versionItem) []versionItem {
