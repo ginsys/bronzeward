@@ -14,8 +14,9 @@ const unnamedImagesRevision = 76
 
 // unnamedImages says under a cluster which of its machines leave a Kubernetes image to the default of
 // their Talos (persistence-api.md §3.2.6). The cluster is printed already: a read that fails is said,
-// and does not fail the command.
-func (e *env) unnamedImages(c *client.Client, cluster string) error {
+// and does not fail the command. moves is the epoch's count at the cluster read: an answer from another
+// epoch is not about the cluster printed, and is a read that failed.
+func (e *env) unnamedImages(c *client.Client, cluster string, moves int) error {
 	if e.output == "json" || e.output == "yaml" || c.Revision < unnamedImagesRevision {
 		return nil
 	}
@@ -30,6 +31,9 @@ func (e *env) unnamedImages(c *client.Client, cluster string) error {
 	// An answer without its two lists is no answer: it must not read as no such machine.
 	if err == nil && (body.Unnamed == nil || body.Unreadable == nil) {
 		err = errors.New("the answer holds no list")
+	}
+	if err == nil && c.EpochMoves() != moves {
+		err = errors.New("the epoch moved while the cluster was read")
 	}
 	if errors.As(err, new(*client.Interrupted)) {
 		return err

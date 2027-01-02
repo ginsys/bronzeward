@@ -32,6 +32,7 @@ func TestClusterShowUnnamedImages(t *testing.T) {
 		args, says   []string
 		silent       bool // nothing beside the table
 		unasked      bool
+		moves        bool // the epoch moves when the images are read
 	}{
 		{name: "unnamed and unreadable", revision: 76,
 			answer: `{"unnamed":[{"id":"mch_a","name":"web-1","images":["kubelet","proxy"]},{"id":"mch_b","name":null,"images":["scheduler"]}],` +
@@ -53,11 +54,17 @@ func TestClusterShowUnnamedImages(t *testing.T) {
 			says: []string{"Which machines leave a Kubernetes image unnamed could not be read: "}},
 		{name: "an answer with one list", revision: 76, answer: `{"unnamed":[]}`,
 			says: []string{"Which machines leave a Kubernetes image unnamed could not be read: "}},
+		{name: "the epoch moved at this read", revision: 76, answer: `{"unnamed":[],"unreadable":[]}`, moves: true,
+			says: []string{"Which machines leave a Kubernetes image unnamed could not be read: the epoch moved"}},
 		{name: "an earlier server", revision: 75, silent: true, unasked: true},
 		{name: "json", revision: 76, args: []string{"-o", "json"}, silent: true, unasked: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			setServerFacts(t, c.revision, nil)
+			var epochs map[string]string
+			if c.moves {
+				epochs = map[string]string{path: "e-moved"}
+			}
+			setServerFacts(t, c.revision, epochs)
 			answers := clusterAnswers()
 			if c.answer != "" {
 				answers["GET "+path] = c.answer

@@ -232,7 +232,7 @@ func (e *env) clusterCmd(args []string) error {
 		if err != nil || len(pos) != 1 {
 			return err
 		}
-		return e.unnamedImages(c, pos[0])
+		return e.unnamedImages(c, pos[0], moves)
 	})
 }
 
