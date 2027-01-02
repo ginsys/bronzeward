@@ -14,7 +14,7 @@ import (
 // insert of the release row, as it names a publication's draft.
 type releaseOrigin interface {
 	// heads are the source heads the release changes or uses. A save changes only assignment
-	// heads, and those at a cluster's first save.
+	// heads, each at the first save that covers its machine.
 	heads(ctx context.Context, tx *sql.Tx, u releaseUnit) ([]sourceHead, error)
 	// bases are each machine's import base in use (§3.2), read under the machine state locks. For
 	// the machines with a thinned one, thinned lists them, and moved holds the parent and the root
