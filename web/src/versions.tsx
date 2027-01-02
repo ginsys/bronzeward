@@ -10,7 +10,7 @@ import { shown, TITLES } from "./configuration.tsx";
 import { Head, type Load, type Listed, type Dropped, More, Ref, Scroll, useItem, useList, usePending } from "./list.tsx";
 import { PageHead, Panel } from "./layout.tsx";
 import { byName } from "./machine-name.ts";
-import { driftLinkText } from "./machine.tsx";
+import { driftLinkText, NO_KEEP } from "./machine.tsx";
 import { machineName, machineText, sharedAddresses } from "./machines.tsx";
 import { driftPath } from "./plan.tsx";
 import { Who } from "./principals.tsx";
@@ -126,7 +126,8 @@ function countable(machines: Load<Listed<Machine>> | Dropped, reading: boolean):
 
 function VersionList({ cluster }: { cluster: string }) {
   const [list, more, busy] = useList<Version>(`/clusters/${encodeURIComponent(cluster)}/versions`, "", false);
-  const [machines, , reading] = useList<Machine>("/machines", new URLSearchParams({ cluster }).toString(), true);
+  // No old answer is kept where a read again finds none: it does not know a version published since.
+  const [machines, , reading] = useList<Machine>("/machines", new URLSearchParams({ cluster }).toString(), true, NO_KEEP);
   const pending = usePending(list, "the versions");
   const machinesPending = usePending(machines, "the machines");
   const counted = countable(machines, reading);

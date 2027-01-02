@@ -134,6 +134,17 @@ describe("the list of a cluster's versions", () => {
     expect(text()).not.toContain("Running as imported");
   });
 
+  test("says 'not counted', never the old count, where reading the machines again finds no answer", async () => {
+    // The shell keeps a read's old data where a read again finds no answer.
+    const keeps: Reads = { ...reads, settle: (res, set, _live, held) => (res.kind !== "ok" && held() ? true : (set(res as never), false)) };
+    served[MACHINES] = { items: [machine("m", "cp1", 2, 2)] };
+    await mount(view(LIST, "", () => {}) as ReactNode, keeps);
+    served[LIST] = { items: [version(3, id("rel", "e")), version(2, R2), version(1, R1)] };
+    delete served[MACHINES];
+    await mount(view(LIST, "", () => {}) as ReactNode, { ...keeps, again: 1 });
+    expect(ran()[0]).toEqual(["Version 3", "not counted"]);
+  });
+
   test("offers 'Show more' only once the machines are read, so the button does not move as counts arrive", async () => {
     served[LIST] = { items: [version(2, R2)], next: "n" };
     served[MACHINES] = HOLD;
