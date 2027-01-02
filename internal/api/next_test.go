@@ -15,6 +15,12 @@ import (
 
 // next is the next version of e's cluster, read as the save reads it.
 func (e comparisonEnv) next() nextVersion {
+	e.t.Helper()
+	return e.nextWith(func(string, string) ([]places.Key, error) { return nil, nil })
+}
+
+// nextWith is next with refs as what holds a reference at a place.
+func (e comparisonEnv) nextWith(refs func(place, machine string) ([]places.Key, error)) nextVersion {
 	t := e.t
 	t.Helper()
 	tx, err := e.db.BeginTx(context.Background(), &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
@@ -22,8 +28,7 @@ func (e comparisonEnv) next() nextVersion {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	v, err := nextVersionOf(context.Background(), tx, e.cluster,
-		func(string, string) ([]places.Key, error) { return nil, nil })
+	v, err := nextVersionOf(context.Background(), tx, e.cluster, refs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,12 +224,37 @@ func TestNextVersionWithItemRows(t *testing.T) {
 		t.Errorf("unfit names %v; want %v and %v", named, own, shared)
 	}
 
-	// §3.8, "A machine that cannot be compared": an attached text over a bound is not in the machine.
+	// §3.8, "A machine that cannot be compared": an attached text over a bound is not in the machine,
+	// and no change at the machine is judged against what is left.
+	e.stored(set(e.next().machines[0].machine, "", "/machine/env/BW_X", "y"))
 	mustExec(t, e.db, `ALTER TABLE fragment_revision DISABLE TRIGGER USER`)
 	mustExec(t, e.db, `UPDATE fragment_revision SET document = $2 WHERE id = $1`, ntp.revision, deepText())
 	mustExec(t, e.db, `ALTER TABLE fragment_revision ENABLE TRIGGER USER`)
-	if v := e.next(); v.machines[0].unread != unreadText {
+	v := e.nextWith(func(_, machine string) ([]places.Key, error) {
+		if machine != "" {
+			t.Error("a change of a machine that cannot be read is judged")
+		}
+		return nil, nil
+	})
+	if v.machines[0].unread != unreadText {
 		t.Errorf("an attached text over a bound: %q", v.machines[0].unread)
+	}
+}
+
+// §3.8: a stored text over a bound is not in the machine, unless a waiting change takes it away.
+func TestNextVersionStoredOverBound(t *testing.T) {
+	t.Parallel()
+	e := newComparisonEnv(t, comparisonImport(t, "imported"), comparisonFragment(), "")
+	mustExec(t, e.db, `ALTER TABLE fragment_revision DISABLE TRIGGER USER`)
+	mustExec(t, e.db, `UPDATE fragment_revision SET document = $1 WHERE name = 'network'`, deepText())
+	mustExec(t, e.db, `ALTER TABLE fragment_revision ENABLE TRIGGER USER`)
+	e.row("", "set", "", "/machine/env/BW_X", "y")
+	if v := e.next(); v.machines[0].unread != unreadText || len(v.unfit) != 0 {
+		t.Errorf("a stored text over a bound: %q, %+v", v.machines[0].unread, v.unfit)
+	}
+	e.itemRow("all", "detach", "network", "")
+	if v := e.next(); v.machines[0].unread != "" {
+		t.Errorf("that text detached: %q", v.machines[0].unread)
 	}
 }
 
