@@ -50,9 +50,11 @@ export function publishEnd(o: Operation): Ended {
   const why = whyRefused(o.error as Record<string, unknown> | null);
   // The table row's next step (§8.2, Failed operations), where this text can carry it. A stale input that names a shared head
   // (an adoption another publication moved) says which head moved and what to do (persistence and API §3.1.1); one that
-  // names a source head says when the change has to be made again in a new draft.
+  // names a source head says when the change has to be made again in a new draft. A cluster with saved versions says so
+  // before its step, which the rule's name does not.
   const moved = code === "stale-input" && o.error !== null && typeof o.error === "object" ? staleWords(o.error as Record<string, unknown>) : undefined;
-  const next = moved !== undefined ? ` ${moved.what} ${moved.next}` : operationNext(code === undefined ? undefined : wordsOfCode(code, rule));
+  const whole = moved ?? (code === "conflict" && rule === "saved-cluster" ? wordsOfCode(code, rule) : undefined);
+  const next = whole !== undefined ? ` ${whole.what} ${whole.next}` : operationNext(code === undefined ? undefined : wordsOfCode(code, rule));
   const pin = pinOf(o.error as Record<string, unknown> | null);
   return { text: `The publication ${safeWord(o.state)}${code === undefined ? "" : `: ${code}`}. ${why.facts === "" ? "" : `${why.facts} `}${SENT_NOTHING}${next}`, ...(why.machine !== undefined && { machine: why.machine }), ...(pin !== undefined && { pin }) };
 }
