@@ -99,42 +99,41 @@ func TestSavedClusterPublishWorker(t *testing.T) {
 	}
 }
 
-func TestSavedClusterNoRuleApproves(t *testing.T) {
+// A release from before the first save reads as it always did: its places are its records (§3.8).
+func TestSavedClusterRuleApprovesPublished(t *testing.T) {
 	t.Parallel()
 	m := newMatchEnv(t, true)
 	rule := m.applyRule(t)
-	m.wantRuled(t, m.apply(t), rule.ID)
 	markSaved(t, m.db, m.cluster)
-	b := m.apply(t)
-	m.wantProposed(t, b)
-	// A person still can.
-	decode[approvalBody](t, m.approve(m.human("h-approver"), m.key(), b.ID), http.StatusCreated)
+	m.wantRuled(t, m.apply(t), rule.ID)
 }
 
 // The mark set while a plan's creation waits for the machine state is seen by it.
-func TestSavedClusterNoRuleApprovesRace(t *testing.T) {
+func TestSavedClusterPlanMarkRace(t *testing.T) {
 	t.Parallel()
-	m := newMatchEnv(t, true)
-	m.applyRule(t)
-	tx, err := m.db.Begin()
+	p := newPlanEnv(t)
+	publisher := p.human("h-publisher")
+	tx, err := p.db.Begin()
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	mustExec(t, tx, `SELECT 1 FROM machine_state WHERE machine = $1 FOR UPDATE`, m.machine)
-	markSaved(t, tx, m.cluster)
+	mustExec(t, tx, `SELECT 1 FROM machine_state WHERE machine = $1 FOR UPDATE`, p.machine)
+	markSaved(t, tx, p.cluster)
 	var holder int
 	if err := tx.QueryRow(`SELECT pg_backend_pid()`).Scan(&holder); err != nil {
 		t.Fatal(err)
 	}
-	key, body := m.key(), applyBody(m.target.rel, m.machine, "")
+	body := adoptBody(p.applied.rel, p.machine, "")
 	done := make(chan *httptest.ResponseRecorder, 1)
-	go func() { done <- m.plan(m.robot, key, body) }()
-	waitBlockedBy(t, m.db, holder)
+	go func() { done <- p.plan(publisher, "k-plan-mark-race0000", body) }()
+	waitBlockedBy(t, p.db, holder)
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	m.wantProposed(t, decode[planBody](t, <-done, http.StatusCreated))
+	if doc := wantProblem(t, <-done, http.StatusConflict, "conflict"); doc["rule"] != "not-desired" {
+		t.Fatalf("rule %v", doc["rule"])
+	}
 }
 
 // A release reads a secret whose source or whose override is an own text it was compiled from

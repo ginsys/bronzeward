@@ -3795,9 +3795,11 @@ Each with a control that can fail.
 working: a person saves the changes that wait (§3.7) as a version, reads all
 versions and goes back to one. Today's plan and approval send a version.
 **Built:** the list of versions and the two numbers of a machine (API revision
-70), and the read of one version (revision 72). The rest is **decided, not built**: until it is built, drafts and
-publication (§3.1, §6) work as written there, and a release is made by a
-publication only. Places,
+70), the read of one version (revision 72), and the reading of a saved release at
+a plan and its approval: the plan of the `Desired` release only, the
+[standing rules](#plans-and-rules-for-a-version) and the self-approval mark. The
+rest is **decided, not built**: until it is built, drafts and publication (§3.1,
+§6) work as written there, and a release is made by a publication only. Places,
 and which text wins, are
 [compilation §6.4](compilation.md#64-which-text-gives-a-setting).
 
@@ -3941,7 +3943,7 @@ The write takes an `Idempotency-Key` (§7) and `Bronzeward-Expected-Epoch`
 | it removes exactly the changes and imports that the request names, each at its revision | a row written while the save runs stays |
 | it fails `409` where one of them changed or went, or another version was committed since | both cases |
 | a save that fails, is refused or is interrupted keeps every row and import, and can be asked again | a restart between request and commit; OpenBao away |
-| the save sets the mark of a saved cluster while it holds every `MachineState` of the cluster `FOR UPDATE`, after the machines and before the cluster row. So a draft publication, or a plan that a rule would approve, commits wholly before the mark or sees it. A publication that commits first makes the save `stale-base` | both orders, held at the lock, for a publication and for a plan |
+| the save sets the mark of a saved cluster while it holds every `MachineState` of the cluster `FOR UPDATE`, after the machines and before the cluster row. So a draft publication and the creation of a plan commit wholly before the mark or see it; a publication that commits first makes the save `stale-base` | both orders, held at the lock, for a publication and for a plan |
 | the save inserts its publish job already claimed, with its own server's lease, so a server of the release before never takes it. If that server dies and the lease lapses, the release before ends the job as failed with `rule: saved-cluster`, and the person saves again | a server of the release before beside a save, and a lapsed lease |
 | a save that fails leaves the mark | a failed first save: no draft of the cluster is published |
 | this release never runs a draft publication, a queued one included | a queued one at the update |
@@ -3997,7 +3999,7 @@ it.
 | Where the import itself gives `not-composed` (identification, or Talos's joining), the save composes the result with the real values, in memory only | such an import is saved; no value is stored or logged |
 | The comparison names the machine as not compared, with the reason and the changes that reach it | the answer |
 | The request names it in `notCompared` | refused without it |
-| No standing rule approves a plan for it while any version after the one it runs, up to the planned one, saved it without a comparison. So a plan that a person approved must apply those texts first | a fitting rule, a later save, and after a person's apply |
+| No standing rule approves a plan for it while any version after the one it runs, up to the planned one, saved it without a comparison. So a plan that a person approved must apply those texts first. Here a machine runs a release where its `Applied` digest is that release's: after an apply, or after an adoption that left it nothing to converge | a fitting rule, a later save, a pending adoption, and after a person's apply |
 
 #### A typed secret
 
@@ -4053,13 +4055,17 @@ A plan and its approval bind release, machine and import base as today. In a
 saved cluster (§11.1) a plan, `apply-config` or `adopt`, is made only for the
 machine's `Desired` release, one from before the first save included, else
 `409 conflict`, `rule: not-desired`; the problem names it in `desired`. A
-standing rule (§10.3.3) keeps its other conditions and reads places in place of
-assignments:
+standing rule (§10.3.3) keeps its other conditions, reads places in place of
+assignments, and approves no machine that a version
+[saved without a comparison](#a-machine-that-cannot-be-compared):
 
 | Operation | It fits when | Test |
 | --- | --- | --- |
-| `apply-config` | the own texts at every place that reaches the machine (all, its role, the machine, the imported text included) are those of its `Applied` release, references included; every attached revision that reaches it is in the rule's content, and at least one is attached | an own text changed at each place; a changed secret; a newer library version that the rule does not name |
-| `adopt` | every attached revision that reaches the machine is in the rule's content | with and without one outside it |
+| `apply-config` | the own texts at every place that reaches the machine (all, its role, the machine, the imported text included) are those of its `Applied` release, references included; every attached revision that reaches it, and every profile revision that brings one, is in the rule's content, and at least one is attached | an own text changed at each place; a changed secret; a newer library version that the rule does not name |
+| `adopt` | every attached revision that reaches the machine, and every profile revision that brings one, is in the rule's content | with and without one outside it |
+
+A release from before the first save has no own text but its import base and
+attaches what its assignment selects, so a rule fits it as before.
 
 #### Waiting changes and open drafts at the update
 
@@ -7658,8 +7664,8 @@ then identifier, that fits the plan; where one does, the same transaction writes
 the approval and the plan is answered `approved`. Where none does, the plan is
 `proposed` and waits for a person: that is no refusal and has no problem code. A
 rule approves no plan that existed before it was written; the publisher creates
-a new plan. No rule approves a plan of a cluster that a later release saved
-(§11.1): such a plan is created `proposed`.
+a new plan. In a saved cluster the conditions below read the release's places
+(§3.8 [plans and rules for a version](#plans-and-rules-for-a-version)).
 
 **Skipping the rules** (the lead's choice, §17.57). A creation whose body holds
 `skipStandingRules` `true` (API revision 24) creates the plan `proposed`
@@ -9006,16 +9012,18 @@ The next release adds saving in a cluster
 release know a saved cluster before the next one writes one. **Nothing sets the
 mark yet**, and no route writes a row of the three reference tables.
 
-`cluster.saved` marks a cluster that a later release saved. This release knows
-neither the shown names nor the saved items of such a cluster, so for a marked
-cluster it:
+`cluster.saved` marks a cluster that a later release saved. A publication of this
+release knows neither the shown names nor the saved items of such a cluster, so
+for a marked cluster this release:
 
 - publishes no draft. A publication request is refused `409 conflict` with
   `rule: saved-cluster`. A publish operation that a server claims ends `failed`
   with that problem before anything is compiled, and the publication commit
   checks the mark again. A retry of a commit that already made its release is
   still answered with it.
-- approves no plan by a standing rule (§10.3.3). A person can approve one.
+
+A standing rule (§10.3.3) approves a plan of a marked cluster as §3.8
+[plans and rules for a version](#plans-and-rules-for-a-version) says.
 
 For every cluster it also:
 
