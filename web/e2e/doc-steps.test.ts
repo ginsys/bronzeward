@@ -13,6 +13,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { expect, test } from "vitest";
+import { authSpecs } from "./auth-shards.ts";
 
 export const PAGES = ["quick-start-web", "sign-in-and-renewal", "inventory", "editing", "shared-fragments", "protected-import", "plan-and-approval", "publication", "operation-tracking"];
 
@@ -195,7 +196,9 @@ test("every numbered web step of the eight pages has a tagged browser case, and 
 });
 
 test("the specs read are the ones the browser-auth job runs", () => {
-  expect(read(`${e2e}auth.conf.ts`)).toContain('["./driver-controls.e2e.ts", "./auth/*.e2e.ts"]');
+  expect(read(`${e2e}auth.conf.ts`)).toContain('specs: authSpecs(process.env["BW_SPECS"], process.env["BW_SHARD"]),');
+  // CI runs the two halves, which hold the same files (auth-shards.test.ts).
+  expect(authSpecs(undefined, undefined)).toEqual(["./driver-controls.e2e.ts", "./auth/*.e2e.ts"]);
 });
 
 const page = (...lines: string[]) => lines.join("\n");

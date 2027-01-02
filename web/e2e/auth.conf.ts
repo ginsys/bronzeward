@@ -18,6 +18,7 @@ import { createServer, type Server } from "node:http";
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { SevereServiceError } from "webdriverio";
+import { authSpecs } from "./auth-shards.ts";
 import { type Binary, binPath, died, missingBinaries, spawnChild } from "./children.ts";
 import { printFailure } from "./print-failure.ts";
 import { fetchFirefox } from "./firefox-browser.ts";
@@ -594,9 +595,8 @@ async function cleanup() {
 export const config: WebdriverIO.Config = {
   ...base,
   // Every spec file unless BW_SPECS names some (comma-separated, e.g. "inventory,shell"), for a local
-  // rerun; CI sets none. The harness's own commands come first, so that a change to them that did not
-  // take (Safari, ginsys/bronzeward#892) fails the run on its own name before the cases that use it.
-  specs: process.env["BW_SPECS"] ? process.env["BW_SPECS"].split(",").map((s) => `./auth/${s}.e2e.ts`) : ["./driver-controls.e2e.ts", "./auth/*.e2e.ts"],
+  // rerun, or BW_SHARD picks one of the two halves that CI runs (auth-shards.ts).
+  specs: authSpecs(process.env["BW_SPECS"], process.env["BW_SHARD"]),
   // two-releases runs only when BW_SPECS names it: it needs the versions of two builds
   // (scripts/ci/previous-release-web.sh).
   exclude: process.env["BW_SPECS"] ? [] : ["./auth/two-releases.e2e.ts"],
