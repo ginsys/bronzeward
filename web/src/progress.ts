@@ -363,7 +363,7 @@ async function drain(client: Reader, path: string, run: Run, stoppable: boolean)
       return result;
     },
   };
-  const read = await readPages<OpEvent>(pageReads, `${path}/events`, "", { items: [], next: undefined, restarted: false }, true, () => !run.w.signal.aborted);
+  const read = await readPages<OpEvent>(pageReads, `${path}/events`, "", { items: [], next: undefined, restarted: false }, Infinity, () => !run.w.signal.aborted);
   const res = read.kind === "dropped" ? read.failed : read;
   // The page that was pending when the watch ended is not delivered.
   if (run.w.signal.aborted) return "discarded";

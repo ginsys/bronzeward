@@ -17,36 +17,36 @@ const start: Listed<number> = { items: [], next: undefined, restarted: false };
 describe("cursor pages", () => {
   test("PAGE-01: every item once, in order, the filter kept and the cursor added", async () => {
     const c = client([page([1, 2], "c1"), page([3, 4], "c2"), page([5])]);
-    const res = await readPages(c, "/machines", "cluster=cl_a", start, true);
+    const res = await readPages(c, "/machines", "cluster=cl_a", start, Infinity);
     expect(res).toEqual({ kind: "ok", data: { items: [1, 2, 3, 4, 5], next: undefined, restarted: false } });
     expect(c.paths).toEqual(["/machines?cluster=cl_a", "/machines?cluster=cl_a&cursor=c1", "/machines?cluster=cl_a&cursor=c2"]);
   });
 
   test("one page on request, then the next from its cursor", async () => {
     const c = client([page([1], "c1"), page([2])]);
-    const first = await readPages(c, "/clusters", "", start, false);
+    const first = await readPages(c, "/clusters", "", start, 0);
     expect(first).toEqual({ kind: "ok", data: { items: [1], next: "c1", restarted: false } });
-    expect(await readPages(c, "/clusters", "", (first as { data: Listed<number> }).data, false)).toEqual({ kind: "ok", data: { items: [1, 2], next: undefined, restarted: false } });
+    expect(await readPages(c, "/clusters", "", (first as { data: Listed<number> }).data, 0)).toEqual({ kind: "ok", data: { items: [1, 2], next: undefined, restarted: false } });
     expect(c.paths).toEqual(["/clusters", "/clusters?cursor=c1"]);
   });
 
   test("a refused cursor drops what was read and restarts once from the first page", async () => {
     const c = client([restart, page([1, 2], "c9"), page([3])]);
-    expect(await readPages(c, "/machines", "", { items: [7, 8], next: "old", restarted: false }, true)).toEqual({ kind: "ok", data: { items: [1, 2, 3], next: undefined, restarted: true } });
+    expect(await readPages(c, "/machines", "", { items: [7, 8], next: "old", restarted: false }, Infinity)).toEqual({ kind: "ok", data: { items: [1, 2, 3], next: undefined, restarted: true } });
     expect(c.paths).toEqual(["/machines?cursor=old", "/machines", "/machines?cursor=c9"]);
     // A first page refused that way is a refusal; a second restart is one too, after the list was
     // dropped (#420).
-    expect(await readPages(client([restart]), "/machines", "", start, false)).toMatchObject({ kind: "refused", status: 400 });
-    expect(await readPages(client([restart, page([1], "c1"), restart]), "/machines", "", { items: [], next: "old", restarted: false }, true)).toMatchObject({ kind: "dropped", failed: { kind: "refused", status: 400 } });
+    expect(await readPages(client([restart]), "/machines", "", start, 0)).toMatchObject({ kind: "refused", status: 400 });
+    expect(await readPages(client([restart, page([1], "c1"), restart]), "/machines", "", { items: [], next: "old", restarted: false }, Infinity)).toMatchObject({ kind: "dropped", failed: { kind: "refused", status: 400 } });
   });
 
   test("#420: a restart that fails drops the list read before the refused cursor, its rows and that cursor, and shows the restart notice", async () => {
     const c = client([restart, { kind: "transport" }]);
-    const res = await readPages(c, "/machines", "", { items: [7, 8], next: "old", restarted: false }, false);
+    const res = await readPages(c, "/machines", "", { items: [7, 8], next: "old", restarted: false }, 0);
     expect(res).toEqual({ kind: "dropped", failed: { kind: "transport" } });
     expect(c.paths).toEqual(["/machines?cursor=old", "/machines"]);
     // A discarded restart says nothing, so nothing is dropped.
-    expect(await readPages(client([restart, { kind: "discarded" }]), "/machines", "", { items: [7], next: "old", restarted: false }, false)).toEqual({ kind: "discarded" });
+    expect(await readPages(client([restart, { kind: "discarded" }]), "/machines", "", { items: [7], next: "old", restarted: false }, 0)).toEqual({ kind: "discarded" });
     // Settled, it holds no data, so a failure without answer is not kept under the offline banner,
     // and it is shown as dropped: the notice over the failure, no rows, no Show more.
     const put: (Load<Listed<number>> | Dropped)[] = [];
@@ -64,22 +64,22 @@ describe("cursor pages", () => {
   test("#420: a traversal a newer read superseded sends no further page request, and still hands on the answer in flight", async () => {
     let going = true;
     const c = client([page([1], "c1"), page([2], "c2"), page([3])]);
-    const res = readPages(c, "/clusters", "", start, true, () => going);
+    const res = readPages(c, "/clusters", "", start, Infinity, () => going);
     going = false;
     expect(await res).toEqual({ kind: "discarded" });
     expect(c.paths).toEqual(["/clusters"]);
     // Nor does it restart after a refused cursor.
     const r = client([restart, page([1])]);
-    expect(await readPages(r, "/machines", "", { items: [7], next: "old", restarted: false }, false, () => false)).toEqual({ kind: "discarded" });
+    expect(await readPages(r, "/machines", "", { items: [7], next: "old", restarted: false }, 0, () => false)).toEqual({ kind: "discarded" });
     expect(r.paths).toEqual(["/machines?cursor=old"]);
     // A revocation answering the request in flight still reaches the shell.
     const revoked: ReadResult<unknown> = { kind: "revoked", problem: { type: "urn:bronzeward:problem:identity-revoked", title: "Identity revoked", status: 403 } };
-    expect(await readPages(client([revoked]), "/clusters", "", start, true, () => false)).toEqual(revoked);
+    expect(await readPages(client([revoked]), "/clusters", "", start, Infinity, () => false)).toEqual(revoked);
   });
 
   test("any other answer is the list's", async () => {
-    expect(await readPages(client([page([1], "c1"), { kind: "transport" }]), "/machines", "", start, true)).toEqual({ kind: "transport" });
-    expect(await readPages(client([{ kind: "discarded" }]), "/machines", "", start, true)).toEqual({ kind: "discarded" });
+    expect(await readPages(client([page([1], "c1"), { kind: "transport" }]), "/machines", "", start, Infinity)).toEqual({ kind: "transport" });
+    expect(await readPages(client([{ kind: "discarded" }]), "/machines", "", start, Infinity)).toEqual({ kind: "discarded" });
   });
 
   test("the count, the next page on request (disabled while one is read) and the restart notice", () => {
