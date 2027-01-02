@@ -888,7 +888,7 @@ with an import base, and for one without, whose selections are not judged,
 nowhere. The member holds no text, so every role reads it whole. A change that
 waits is not in it.
 
-Both answers have `attached` too (API revision @REV@): by name, each fragment that
+Both answers have `attached` too (API revision 75): by name, each fragment that
 the assignment of one of the answer's machines names by itself, as `fragment`,
 `revision` and `machines`, also where a profile brings it and a setting's line
 names the profile alone. The rules above for a machine without an import base,
@@ -5852,6 +5852,7 @@ API revisions:
 | 72 | The versions of a cluster, one of them (§3.8, [ginsys/bronzeward#1733](https://github.com/ginsys/bronzeward/issues/1733)): `GET /clusters/{id}/versions/{release}`, for any role on the cluster, with each machine's own text only for a person who may read it. An earlier server answers `404`. No client minimum moves |
 | 73 | What a write of a card saw (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `POST /clusters/{id}/changes` takes `was` with `card`, and refuses `409` `rule: stale-base` where no row of the card waits and the card has something else by now; an earlier server answers `400` for the member, so a client reads `apiRevision` before it sends it. A card of the card list (§3.1.2) has `addressNote` where the write refuses one address more. No client minimum moves |
 | 74 | The Talos version a machine runs (§9.3, [ginsys/bronzeward#1212](https://github.com/ginsys/bronzeward/issues/1212)): a machine gains `runningTalos`. A client of an earlier revision is unaffected. A server of an earlier revision answers without the member. No client minimum moves |
+| 75 | What is attached by itself at a machine or a place (§3.1.2, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `GET /clusters/{id}/configuration` answers `attached`. A client of an earlier revision is unaffected. A server of an earlier revision answers without the member. No client minimum moves |
 
 ### 9.2 Resources and routes
 

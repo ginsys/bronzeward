@@ -3335,7 +3335,7 @@ type ConfigurationBody struct {
 	// At The settings that the reason is about.
 	At *[]ConfigurationKey `json:"at"`
 
-	// Attached Each fragment that the assignment of the machine names by itself and the cluster holds a revision of, whether or not a profile brings it too. API revision @REV@.
+	// Attached Each fragment that the assignment of the machine names by itself and the cluster holds a revision of, whether or not a profile brings it too. API revision 75.
 	Attached []ConfigurationAttached `json:"attached"`
 
 	// Cards Each network card that a stored text of the machine names, only with cards=true. Absent where ownText is not read, and where the texts do not compose. API revision 67.
@@ -3471,7 +3471,7 @@ type ConfigurationOverridePlace string
 
 // ConfigurationPlaceBody What the fragments give at one place of a cluster (persistence and API §3.1.2). Nothing is composed.
 type ConfigurationPlaceBody struct {
-	// Attached Each fragment that the assignment of one of these machines names by itself and the cluster holds a revision of, whether or not a profile brings it too. API revision @REV@.
+	// Attached Each fragment that the assignment of one of these machines names by itself and the cluster holds a revision of, whether or not a profile brings it too. API revision 75.
 	Attached []ConfigurationAttached        `json:"attached"`
 	Compared ConfigurationPlaceBodyCompared `json:"compared"`
 
