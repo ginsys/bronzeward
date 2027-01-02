@@ -42,10 +42,10 @@ export function waitingAt(changes: readonly Change[], machine: string, roles: Re
     return h === undefined || (h.revision != null && (h.cluster == null || h.revision === c.itemRevision));
   });
 }
-// Whether a profile still holds at a machine what it holds now, given what waits there: nothing takes it away, or puts a
-// version in its place whose fragments the page does not read.
-export const holds = (s: { readonly id: string; readonly name: string }, waits: readonly Change[]) =>
-  !waits.some((c) => c.profile !== undefined && (c.act === "detach" ? c.profile === s.id : c.itemName === s.name));
+// Whether a profile still holds at a machine what it holds now, given what waits there: nothing takes it away, or puts
+// another version in its place, whose fragments the page does not read.
+export const holds = (s: { readonly id: string; readonly name: string; readonly revision: string }, waits: readonly Change[]) =>
+  !waits.some((c) => c.profile !== undefined && (c.act === "detach" ? c.profile === s.id : c.itemName === s.name && c.itemRevision !== s.revision));
 // Whether a machine has the fragment's revision by itself once what waits there is in, `has` being whether it has it
 // now. An attach leaves no other version of the name, and a detach takes its own owner's.
 export function byItselfAfter(f: { readonly name: string; readonly revision: string; readonly cluster: string | null | undefined }, has: boolean, waits: readonly Change[], heads: Heads): boolean {
