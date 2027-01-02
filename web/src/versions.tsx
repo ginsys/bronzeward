@@ -11,13 +11,14 @@ import { Head, type Load, type Listed, type Dropped, More, Ref, Scroll, useItem,
 import { PageHead, Panel } from "./layout.tsx";
 import { byName } from "./machine-name.ts";
 import { driftLinkText, NO_KEEP } from "./machine.tsx";
-import { machineName, machineText, sharedAddresses } from "./machines.tsx";
+import { machineName, machineText, Restarted, sharedAddresses } from "./machines.tsx";
 import { driftPath } from "./plan.tsx";
 import { Who } from "./principals.tsx";
 import { safeWord } from "./safe.ts";
 import { useServerRevision } from "./shell.tsx";
 import { Status, when } from "./states.tsx";
 import { importedConfiguration } from "./titles.ts";
+import { useReleaseTitle } from "./titles.tsx";
 import { roleWords, UNNAMED_MACHINE } from "./words.ts";
 import { inVersions } from "./where.tsx";
 
@@ -137,6 +138,7 @@ function VersionList({ cluster }: { cluster: string }) {
     body = items.length === 0 ? <Status>{NONE_YET}</Status> : (
       <>
         {machinesPending}
+        {machines.kind === "ok" && <Restarted list={machines.data} />}
         {typeof counted !== "string" && (
           <>
             <Without cluster={cluster} label="Running as imported" all={counted} machines={counted.filter((m) => m.runsAsImported)} />
@@ -183,16 +185,27 @@ function Attached({ item }: { item: S["VersionItem"] }) {
   );
 }
 
-const nameOf = (m: S["VersionMachine"]) => machineName(m.name) ?? UNNAMED_MACHINE;
+type Covered = S["VersionMachine"];
+type NameOf = (m: Covered) => string;
+
+// A machine's words on one version's page: its name, else what the list of machines calls it, so that two machines
+// with no name are told apart. `all` holds the cluster's machines where the version has such a one.
+function namer(all: readonly Machine[]): NameOf {
+  const shared = sharedAddresses(all);
+  return (m) => {
+    const body = all.find((b) => b.id === m.machine);
+    return machineName(m.name) ?? (body === undefined ? UNNAMED_MACHINE : machineText(body, shared));
+  };
+}
 
 // What the reader has of a machine's own text: a link to the page that shows it, or why there is none.
-function OwnText({ m }: { m: S["VersionMachine"] }) {
+function OwnText({ m, nameOf }: { m: Covered; nameOf: NameOf }) {
   if (m.ownText === "hidden") return "A warden hid the stored copy.";
   if (m.ownText !== "read" || m.importBase === null) return "You may not read it.";
   return <Ref to={`/import-base-revisions/${encodeURIComponent(m.importBase)}`}>{importedConfiguration(nameOf(m))}</Ref>;
 }
 
-function Places({ d }: { d: Detail }) {
+function Places({ d, nameOf }: { d: Detail; nameOf: NameOf }) {
   return PLACES.map((place) => {
     const stand = d.machines.filter((m) => place === "all" || m.role === place);
     const items = d.places.find((p) => p.place === place)?.items ?? [];
@@ -210,16 +223,23 @@ function Places({ d }: { d: Detail }) {
 
 function OneVersion({ cluster, release }: { cluster: string; release: string }) {
   const item = useItem<Detail>(`/clusters/${encodeURIComponent(cluster)}/versions/${encodeURIComponent(release)}`);
+  const title = useReleaseTitle(release);
+  const unnamed = item.kind === "ok" && item.data.machines.some((m) => machineName(m.name) === undefined);
+  const [machines] = useList<Machine>(unnamed ? "/machines" : "", new URLSearchParams({ cluster }).toString(), true);
   const pending = usePending(item, "the version");
+  const machinesPending = usePending(machines, "the machines");
   if (item.kind !== "ok") return <><PageHead heading="Version" where={inVersions(cluster)} />{pending}</>;
   const d = item.data;
+  const nameOf = namer(unnamed && machines.kind === "ok" ? machines.data.items : []);
   return (
     <>
       <PageHead heading={`Version ${d.number}`} where={inVersions(cluster)}>
         <p>{made(d.madeBy)}, by <Who id={d.publishedBy.principal} />, {when(d.publishedAt)}</p>
-        <p><small>Release <Ref to={`/releases/${encodeURIComponent(d.release)}`}>{d.release}</Ref></small></p>
+        <p><small>Release: <Ref to={`/releases/${encodeURIComponent(d.release)}`}>{title ?? "this version's release"}</Ref></small></p>
       </PageHead>
-      <Places d={d} />
+      {unnamed && machinesPending}
+      {unnamed && machines.kind === "ok" && <Restarted list={machines.data} />}
+      <Places d={d} nameOf={nameOf} />
       <Panel title="Machines">
         {d.machines.length === 0 ? <Status>This version covers no machine.</Status> : (
           <Scroll label="Machines of this version">
@@ -230,7 +250,7 @@ function OneVersion({ cluster, release }: { cluster: string; release: string }) 
                   <td><Ref to={`/machines/${encodeURIComponent(m.machine)}`}>{nameOf(m)}</Ref></td>
                   <td>{m.role === null ? "no role recorded" : roleWords(m.role)}</td>
                   <td>{m.attached.length === 0 ? "nothing" : m.attached.map((a, i) => <span key={i}>{i > 0 && ", "}<Attached item={a} /></span>)}</td>
-                  <td><OwnText m={m} /></td>
+                  <td><OwnText m={m} nameOf={nameOf} /></td>
                 </tr>
               ))}
             </tbody>

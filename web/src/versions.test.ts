@@ -7,7 +7,7 @@ import { act, createElement as h, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ClusterItem } from "./cluster-page.tsx";
-import { type Reads, ReadsProvider } from "./list.tsx";
+import { type Reads, ReadsProvider, RESTARTED } from "./list.tsx";
 import { view } from "./resources.tsx";
 import { ShellContext } from "./shell.tsx";
 import { VersionRows } from "./versions.tsx";
@@ -237,6 +237,19 @@ describe("the list of a cluster's versions", () => {
     expect(names.indexOf("Versions")).toBe(names.indexOf("Changes") + 1);
   });
 
+  test("says that the machines were read again from their start, where the server refused their cursor", async () => {
+    let refused = false;
+    const restarting: Reads = {
+      ...reads,
+      client: { read: async (path: string) => (path.endsWith("cursor=n") && !refused ? ((refused = true), { kind: "restart" }) : read(path)) } as unknown as Reads["client"],
+    };
+    served[MACHINES] = { items: [machine("m", "cp1", 2, 2)], next: "n" };
+    served[`${MACHINES}&cursor=n`] = { items: [] };
+    await mount(view(LIST, "", () => {}) as ReactNode, restarting);
+    expect(ran()[0]).toEqual(["Version 2", "Runs on 1 machine"]);
+    expect(text()).toContain(RESTARTED);
+  });
+
   test("says how a cluster with no version gets its first", async () => {
     served[LIST] = { items: [] };
     served[MACHINES] = { items: [] };
@@ -326,7 +339,21 @@ describe("one version", () => {
     expect(section("Workers")).toContain("labels, version 3");
     expect(section("Workers")).not.toContain("only");
     expect(link("ntp, version 3")).toBe(`/fragment-revisions/${FRG}`);
-    expect(text()).toContain(`Release ${R2}`);
+    // A release whose title is not read is linked all the same, and no identifier stands on the page.
+    expect(link("this version's release")).toBe(`/releases/${R2}`);
+    expect(text()).not.toContain(R2);
+  });
+
+  test("links the release by its title", async () => {
+    served[`/releases/${R2}`] = { id: R2, draft: id("drf", "h"), publishedAt: "2026-12-07T10:12:00Z" };
+    served[`/drafts/${id("drf", "h")}`] = { title: "Add NTP" };
+    served[`${LIST}/${R2}`] = detail();
+    // A client of its own: titles are kept per client, and an earlier case found no release.
+    await mount(view(`${LIST}/${R2}`, "", () => {}) as ReactNode, { ...reads, client: { read } as unknown as Reads["client"] });
+    const title = box.querySelector("small a");
+    expect(title?.textContent).toContain("Add NTP, published 7 Dec 2026");
+    expect(title?.getAttribute("href")).toBe(`/releases/${R2}`);
+    expect(text()).not.toContain(R2);
   });
 
   test("shows each machine with what stands on it alone and what the reader has of its own text", async () => {
@@ -338,6 +365,16 @@ describe("one version", () => {
     ]);
     expect(link("Imported configuration of cp1")).toBe(`/import-base-revisions/${IBR}`);
     expect(box.innerHTML).not.toContain("synthetic-own-text");
+  });
+
+  test("names two unnamed machines of one address apart, the same way in a place's line and in the table", async () => {
+    const at = (c: string, node: string) => ({ ...machine(c, "", 2, 2), talosEndpoint: "192.0.2.7:50000", hardware: { talosNodeId: node } });
+    served[MACHINES] = { items: [at("n", "aaaa1111"), at("o", "bbbb2222")] };
+    await show({ machines: [covered("n", "", "worker", "read"), covered("o", "", "worker", "not-read")] });
+    const named = rows().map((r) => r[0]);
+    expect(named).toEqual(["192.0.2.7 (node aaaa1111)", "192.0.2.7 (node bbbb2222)"]);
+    expect(section("All machines")).toContain(`logging, version 3 from profile base, only ${named[0]}`);
+    expect(link(`Imported configuration of ${named[0]}`)).toBe(`/import-base-revisions/${IBR}`);
   });
 
   test("says where no machine of the version stands at a place, and where a version covers none", async () => {
