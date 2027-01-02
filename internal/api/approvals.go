@@ -249,12 +249,36 @@ var getApproval = item(id.Approval, func(ctx context.Context, tx *sql.Tx, v stri
 // (choice §17.39). The plan's release contains its sources' revisions and its machines' import
 // base revisions; its draft introduced the revisions of the draft's own entries. An authored
 // revision the draft introduced is a change, any other one is reused, however long ago it was
-// written (execution-recovery.md choice §10.4). The rows read take no lock: each is immutable, a
-// published draft's entries are no longer written, and a service identity's responsible human is
-// set when the token tool creates it.
+// written (execution-recovery.md choice §10.4). A release that a save made is read as its
+// version and its request record it (savedSelfApproval). The rows read take no lock: each is
+// immutable, a published draft's entries are no longer written, and a service identity's
+// responsible human is set when the token tool creates it.
 func selfApprovalReasons(ctx context.Context, tx *sql.Tx, plan, approver string) ([]string, error) {
+	var saved bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM plan p JOIN version v ON v.release = p.release
+		WHERE p.id = $1)`, plan).Scan(&saved); err != nil {
+		return nil, err
+	}
+	query := publishedSelfApproval
+	if saved {
+		query = savedSelfApproval
+	}
 	var holds [5]bool
-	err := tx.QueryRowContext(ctx, `WITH pr AS (SELECT p.created_by, r.id AS release, r.draft, r.published_by
+	err := tx.QueryRowContext(ctx, query, plan, approver).Scan(&holds[0], &holds[1], &holds[2], &holds[3], &holds[4])
+	if err != nil {
+		return nil, err
+	}
+	reasons := []string{}
+	for i, r := range []string{"created-plan", "published", "authored-change", "authored-reused", "owned-automation"} {
+		if holds[i] {
+			reasons = append(reasons, r)
+		}
+	}
+	return reasons, nil
+}
+
+// publishedSelfApproval answers, for plan $1 and approver $2, which of the five reasons hold.
+const publishedSelfApproval = `WITH pr AS (SELECT p.created_by, r.id AS release, r.draft, r.published_by
 			FROM plan p JOIN release r ON r.id = p.release WHERE p.id = $1),
 		contained (revision, author) AS (
 			SELECT f.id, f.author FROM pr JOIN release_source s ON s.release = pr.release JOIN fragment_revision f ON f.id = s.fragment_revision
@@ -274,15 +298,49 @@ func selfApprovalReasons(ctx context.Context, tx *sql.Tx, plan, approver string)
 				AND NOT EXISTS (SELECT FROM introduced i WHERE i.revision = c.revision)),
 			EXISTS (SELECT FROM principal s WHERE s.kind = 'service' AND s.responsible = $2
 				AND (s.id IN (pr.created_by, pr.published_by) OR s.id IN (SELECT author FROM contained)))
-		FROM pr`, plan, approver).Scan(&holds[0], &holds[1], &holds[2], &holds[3], &holds[4])
-	if err != nil {
-		return nil, err
-	}
-	reasons := []string{}
-	for i, r := range []string{"created-plan", "published", "authored-change", "authored-reused", "owned-automation"} {
-		if holds[i] {
-			reasons = append(reasons, r)
-		}
-	}
-	return reasons, nil
-}
+		FROM pr`
+
+// savedSelfApproval is publishedSelfApproval for the release of a version (§3.8, "Who wrote a
+// version"). Its change is what its save took: the request's changes and imports. The records of a
+// release are the revisions and import bases it holds and who the version says wrote its places:
+// of its own release, of those it names for a machine's result, and of the one it was saved on. The
+// save draft stays open, so its entries say nothing about the release.
+const savedSelfApproval = `WITH pr AS (SELECT p.created_by, r.id AS release, r.operation, r.published_by
+			FROM plan p JOIN release r ON r.id = p.release WHERE p.id = $1),
+		imports (revision) AS (
+			SELECT i.import_base_revision FROM pr JOIN save_request_import i ON i.operation = pr.operation),
+		taken (author) AS (
+			SELECT c.author FROM pr JOIN save_request_change c ON c.operation = pr.operation
+			UNION ALL SELECT i.author FROM imports JOIN import_base_revision i ON i.id = imports.revision),
+		held (release, at) AS (
+			SELECT release, 'own' FROM pr
+			UNION SELECT m.result_release, 'named' FROM pr JOIN version_machine m ON m.release = pr.release
+				WHERE m.result_release IS NOT NULL
+			UNION ALL SELECT s.base, 'base' FROM pr JOIN save_request s ON s.operation = pr.operation WHERE s.base IS NOT NULL),
+		record (at, author, revision) AS (
+			SELECT h.at, f.author, true FROM held h JOIN release_source s ON s.release = h.release
+				JOIN fragment_revision f ON f.id = s.fragment_revision
+			UNION ALL SELECT h.at, v.author, true FROM held h JOIN release_source s ON s.release = h.release
+				JOIN profile_revision v ON v.id = s.profile_revision
+			UNION ALL SELECT h.at, a.author, true FROM held h JOIN release_source s ON s.release = h.release
+				JOIN assignment_revision a ON a.id = s.assignment_revision
+			UNION ALL SELECT h.at, i.author, true FROM held h JOIN release_machine m ON m.release = h.release
+				JOIN import_base_revision i ON i.id = m.import_base_revision
+				WHERE h.at <> 'own' OR i.id NOT IN (SELECT revision FROM imports)
+			UNION ALL SELECT h.at, f.author, true FROM held h JOIN version_item t ON t.release = h.release
+				JOIN fragment_revision f ON f.id = t.fragment_revision
+			UNION ALL SELECT h.at, v.author, true FROM held h JOIN version_item t ON t.release = h.release
+				JOIN profile_revision v ON v.id = t.profile_revision
+			UNION ALL SELECT h.at, w.principal, false FROM held h JOIN version_author w ON w.release = h.release)
+		SELECT pr.created_by = $2, pr.published_by = $2,
+			EXISTS (SELECT FROM taken WHERE author = $2),
+			EXISTS (SELECT FROM record WHERE author = $2 AND (at = 'named' OR at = 'own' AND revision))
+				-- The version names who wrote its places, this save's authors too: such an author wrote
+				-- earlier only where the release saved on says so.
+				OR EXISTS (SELECT FROM record WHERE author = $2 AND at = 'own' AND NOT revision)
+					AND (NOT EXISTS (SELECT FROM taken WHERE author = $2)
+						OR EXISTS (SELECT FROM record WHERE author = $2 AND at = 'base')),
+			EXISTS (SELECT FROM principal s WHERE s.kind = 'service' AND s.responsible = $2
+				AND (s.id IN (pr.created_by, pr.published_by) OR s.id IN (SELECT author FROM taken)
+					OR s.id IN (SELECT author FROM record WHERE at <> 'base')))
+		FROM pr`
