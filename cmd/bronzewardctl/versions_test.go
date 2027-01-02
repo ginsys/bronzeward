@@ -131,7 +131,7 @@ func TestVersionShowPrintsNoOwnText(t *testing.T) {
 // A cursor that the server refuses, as after a restore, sends a number's lookup back to the first page,
 // as every paged read does.
 func TestVersionShowReadsTheListAgainAfterARefusedCursor(t *testing.T) {
-	var refused atomic.Bool
+	var firstPages atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Bronzeward-Epoch", "ep_1")
 		w.Header().Set("Content-Type", "application/json")
@@ -140,13 +140,14 @@ func TestVersionShowReadsTheListAgainAfterARefusedCursor(t *testing.T) {
 		case r.URL.Path == "/api/v1/server":
 			fmt.Fprint(w, `{"version":"v","apiRevision":72,"startMode":"normal"}`)
 		case r.URL.Path == versions && cursor == "":
-			fmt.Fprint(w, `{"items":[{"release":"rel_ccccccccccccccccccccccccca","number":3}],"next":"c2"}`)
-		case r.URL.Path == versions && !refused.Swap(true):
+			// Each read of the first page gives a cursor of its own, and the first one never answers.
+			fmt.Fprintf(w, `{"items":[{"release":"rel_ccccccccccccccccccccccccca","number":3}],"next":"c%d"}`, firstPages.Add(1))
+		case r.URL.Path == versions && cursor == "c2":
+			fmt.Fprint(w, `{"items":[{"release":"rel_bbbbbbbbbbbbbbbbbbbbbbbbba","number":2}]}`)
+		case r.URL.Path == versions:
 			w.Header().Set("Content-Type", "application/problem+json")
 			w.WriteHeader(http.StatusBadRequest)
 			fmt.Fprint(w, `{"type":"urn:bronzeward:problem:cursor-invalid","title":"The cursor is not valid here","status":400}`)
-		case r.URL.Path == versions:
-			fmt.Fprint(w, `{"items":[{"release":"rel_bbbbbbbbbbbbbbbbbbbbbbbbba","number":2}]}`)
 		case r.URL.Path == versions+"/rel_bbbbbbbbbbbbbbbbbbbbbbbbba":
 			fmt.Fprint(w, versionDetail)
 		default:
