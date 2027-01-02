@@ -29,26 +29,33 @@ const NO_ROLE = ["machine with no role", "machines with no role"] as const;
 export const ownerWords = (cluster: string | null | undefined) => (cluster == null ? "library" : "this cluster's");
 // Whether a change that waits stands at a place that holds the machine.
 export const reaches = (c: Change, machine: string, roles: ReadonlyMap<string, string | null>) => (c.machine !== undefined ? c.machine === machine : c.place === "all" || c.place === roles.get(machine));
-// Whether a profile still holds at the machine what it holds now: no change that waits there takes it away, or puts a
-// version in its place whose fragments the page does not read.
-export const holds = (s: { readonly id: string; readonly name: string }, machine: string, changes: readonly Change[], roles: ReadonlyMap<string, string | null>) =>
-  !changes.some((c) => c.profile !== undefined && (c.act === "detach" ? c.profile === s.id : c.itemName === s.name) && reaches(c, machine, roles));
 export const WAITING_PROFILE = " A profile that waits to be attached can keep more.";
-// Whether a machine has the fragment's revision by itself once the changes that wait are in, `has` being whether it has
-// it now. As the server takes them: an attach that the name cannot take is skipped, one that it takes leaves no other
-// version of the name, and a detach takes its own owner's, never beside an attach of the name.
-export function byItselfAfter(f: { readonly name: string; readonly revision: string; readonly cluster: string | null | undefined }, has: boolean, machine: string,
-  heads: readonly { readonly id: string; readonly cluster?: string | null | undefined; readonly revision?: string | null | undefined }[], changes: readonly Change[], roles: ReadonlyMap<string, string | null>): boolean {
-  const rows = changes.filter((c) => c.fragment !== undefined && c.itemName === f.name && reaches(c, machine, roles));
-  const headOf = (c: Change) => heads.find((h) => h.id === c.fragment);
-  const attaches = rows.filter((c) => c.act === "attach");
-  const taken = attaches.filter((c) => {
-    const h = headOf(c);
-    return h !== undefined && h.revision != null && (h.cluster == null || h.revision === c.itemRevision);
+type Heads = readonly { readonly id: string; readonly cluster?: string | null | undefined; readonly revision?: string | null | undefined }[];
+// The changes of a fragment or profile that wait at one machine, as the server takes them: an attach that its name can
+// no longer take is skipped, and a detach takes nothing beside an attach of its name, skipped or not. A head that is not
+// read is taken to take its attach.
+export function waitingAt(changes: readonly Change[], machine: string, roles: ReadonlyMap<string, string | null>, heads: Heads): readonly Change[] {
+  const there = changes.filter((c) => (c.fragment !== undefined || c.profile !== undefined) && reaches(c, machine, roles));
+  return there.filter((c) => {
+    if (c.act !== "attach") return !there.some((a) => a.act === "attach" && a.itemName === c.itemName && (a.fragment === undefined) === (c.fragment === undefined));
+    const h = heads.find((h) => h.id === (c.fragment ?? c.profile));
+    return h === undefined || (h.revision != null && (h.cluster == null || h.revision === c.itemRevision));
   });
-  if (taken.length > 0) return taken.some((c) => c.itemRevision === f.revision);
-  const detached = attaches.length === 0 && rows.some((c) => c.act === "detach" && (headOf(c) === undefined || (headOf(c)!.cluster == null) === (f.cluster == null)));
-  return has && !detached;
+}
+// Whether a profile still holds at a machine what it holds now, given what waits there: nothing takes it away, or puts a
+// version in its place whose fragments the page does not read.
+export const holds = (s: { readonly id: string; readonly name: string }, waits: readonly Change[]) =>
+  !waits.some((c) => c.profile !== undefined && (c.act === "detach" ? c.profile === s.id : c.itemName === s.name));
+// Whether a machine has the fragment's revision by itself once what waits there is in, `has` being whether it has it
+// now. An attach leaves no other version of the name, and a detach takes its own owner's.
+export function byItselfAfter(f: { readonly name: string; readonly revision: string; readonly cluster: string | null | undefined }, has: boolean, waits: readonly Change[], heads: Heads): boolean {
+  const mine = waits.filter((c) => c.fragment !== undefined && c.itemName === f.name);
+  const attaches = mine.filter((c) => c.act === "attach");
+  if (attaches.length > 0) return attaches.some((c) => c.itemRevision === f.revision);
+  return has && !mine.some((c) => {
+    const h = heads.find((h) => h.id === c.fragment);
+    return h === undefined || (h.cluster == null) === (f.cluster == null);
+  });
 }
 const isItem = (c: Change) => c.act === "attach" || c.act === "detach";
 const placeTitle = (c: Change, t: Target, names?: ReadonlyMap<string, string | undefined>) => (c.machine !== undefined ? ("name" in t ? t.name : names?.get(c.machine) ?? "one machine") : (TITLES as Record<string, string>)[c.place] ?? shown(c.place));
@@ -190,6 +197,8 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
   const machine = "machine" in target ? target.machine : undefined;
   const got = useAnswers<Answer>(PLACES.filter((p) => !have.some((a) => "place" in a && a.place === p)).map((p) => `${base}?place=${p}`));
   const [list] = useList<Fragment>("/fragments", "", true);
+  // Read only where a profile waits to be attached: whether its name can still take that version.
+  const [profileList] = useList<S["ProfileBody"]>(changes.some((c) => c.act === "attach" && c.profile !== undefined) ? "/profiles" : "", "", true);
   const answers = [...have, ...(got?.flatMap((l) => (l.kind === "ok" ? [l.data] : [])) ?? [])];
   const stood = standing(answers);
   const pathOf = (revision: string) => `/fragment-revisions/${encodeURIComponent(revision)}`;
@@ -223,11 +232,12 @@ function Section({ editing, have }: { editing: Editing; have: readonly (Answer |
   const profiles = (everyone.profiles ?? []).filter((p) => p.machines.some((m) => page.includes(m)));
   const standingProfiles = new Set(profiles.map((p) => p.id));
   const told = answers.every((a) => attachedIn(a) !== undefined);
+  const waitsAt = (m: string) => waitingAt(changes, m, roles, [...heads, ...(profileList.kind === "ok" ? profileList.data.items : [])]);
   // The profiles that still bring the revision to a machine of the page once the changes that wait are in.
-  const bringing = (revision: string) => profiles.filter((x) => x.fragments.some((f) => f.revision === revision) && page.some((m) => x.machines.includes(m) && holds(x, m, changes, roles)));
+  const bringing = (revision: string) => profiles.filter((x) => x.fragments.some((f) => f.revision === revision) && page.some((m) => x.machines.includes(m) && holds(x, waitsAt(m))));
   // Whether the machine keeps the revision, by itself or from a profile, once the changes that wait are in.
-  const keeps = (s: Stood, cluster: string | null | undefined, m: string) => byItselfAfter({ name: s.name, revision: s.revision, cluster }, s.direct.has(m), m, heads, changes, roles)
-    || (everyone.profiles ?? []).some((x) => x.machines.includes(m) && x.fragments.some((f) => f.revision === s.revision) && holds(x, m, changes, roles));
+  const keeps = (s: Stood, cluster: string | null | undefined, m: string) => byItselfAfter({ name: s.name, revision: s.revision, cluster }, s.direct.has(m), waitsAt(m), heads)
+    || (everyone.profiles ?? []).some((x) => x.machines.includes(m) && x.fragments.some((f) => f.revision === s.revision) && holds(x, waitsAt(m)));
   // What a detach of the fragment leaves to profiles, said by name. A server that does not say what is attached by
   // itself keeps the sentence that holds for any of them.
   const left = (name: string, revision: string) => {

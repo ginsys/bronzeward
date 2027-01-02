@@ -966,6 +966,29 @@ describe("what stays when a profile goes", () => {
     expect(said).not.toMatch(/ntp stays/);
   });
 
+  test("keeps a profile that a waiting attach of its name can no longer replace", async () => {
+    // extra was saved again after the change that waits was written, so the server skips that change.
+    serve([extraRow({ place: "all" })]);
+    profiled([stands(machines), extra()], [BASE, profileHead("prf_extra", "extra", CL, "prv_x2", 2)]);
+    withNtp();
+    attachedTo([]);
+    await mount("place=all");
+    await until(() => box.querySelector("section.profiles li.profile") !== null, box);
+    await press(button("Detach", profileLine("base")));
+    expect(pressed()).toContain("ntp stays: another profile brings it.");
+  });
+
+  test("says only that something else can keep a fragment where the fragments cannot be read", async () => {
+    serve([cut({ place: "all", fragment: "frg_own_ntp" })]);
+    profiled([stands(machines)]);
+    delete served["/fragments"];
+    attachedTo([byItself("ntp", "frv_n1", machines)]);
+    await mount("place=all");
+    await until(() => box.querySelector("section.profiles li.profile") !== null, box);
+    await press(button("Detach", profileLine("base")));
+    expect(pressed()).toContain("with the fragments ntp and web. A fragment that something else brings stays.");
+  });
+
   test("says nothing stays where a waiting detach takes the profile too", async () => {
     const said = await detach("place=worker", [], [row({ place: "controlplane", act: "detach", itemRevision: undefined })]);
     expect(said).not.toContain("It stays on");
