@@ -176,8 +176,9 @@ func TestConfigAttachRefused(t *testing.T) {
 		{"the other of the name waits", "config attach alpha base --from cluster --place worker", "409", "conflict", `"rule":"overlaps","change":"chg_a",`,
 			[]string{`Undo the change "Attaches library fragment base, version 2" (Workers) first.`, "To undo it: bronzewardctl changes undo '" + clusterA + "' 'chg_a' --base 7"}, nil},
 		{"a profile brings it", "config attach alpha ntp --place worker", "409", "conflict", `"rule":"comes-with-profile","profile":{"id":"prf_a","name":"web"},`,
-			[]string{"web brings it. Attach a newer web or detach it.\nAttach the version it holds now: bronzewardctl config attach '" + clusterA +
-				"' --profile 'web' --place worker\nDetach it: bronzewardctl config detach '" + clusterA + "' --profile 'web' --place worker"}, nil},
+			// This server, at API revision 65, takes no write of a profile.
+			[]string{"web brings it. Attach a newer web or detach it.\nSee the profile: bronzewardctl profile show 'prf_a'"},
+			[]string{"config attach", "config detach"}},
 		{"the list is full", "config attach alpha ntp --place worker", "409", "conflict", `"rule":"list-full",`,
 			[]string{"Undo a change first.\nSee what waits: bronzewardctl changes show '" + clusterA + "'"}, nil},
 		{"the own version moved", "config attach alpha base --from cluster --place worker --version 1", "422", "validation-failed", `"rule":"revision-not-current",`,
