@@ -35,9 +35,11 @@ func workerFor(ctx context.Context, q querier, kind, release, machine string) (b
 // the profile revisions its assignment revision selects, the fragment revisions those pin, and the
 // fragment revisions the assignment selects itself, each as the release's sources name it
 // (require_release_selection holds each selection to one). A saved release names them in its places
-// instead: the revisions attached for the machine and the profile revisions that bring them (§3.8).
-// The import base and what the compiler fills from the machine's record are no source.
-const composedSQL = `WITH a AS (SELECT assignment_revision AS revision FROM release_machine WHERE release = $1 AND machine = $2),
+// instead: the revisions attached for the machine and the profile revisions that bring them, and
+// nothing its assignment revision selects (§3.8). The import base and what the compiler fills from
+// the machine's record are no source.
+const composedSQL = `WITH a AS (SELECT assignment_revision AS revision FROM release_machine WHERE release = $1 AND machine = $2
+		AND NOT EXISTS (SELECT FROM version WHERE release = $1)),
 	profiles AS (SELECT s.profile_revision AS revision FROM a
 		JOIN assignment_revision_profile ap ON ap.revision = a.revision
 		JOIN release_source s ON s.release = $1 AND s.kind = 'profile' AND s.name = ap.profile AND s.profile_revision IS NOT NULL),
@@ -83,11 +85,15 @@ func (a *API) ruleCandidates(ctx context.Context, tx *sql.Tx, b *planBody) (rule
 		return nil, nil, err
 	}
 	// A machine that a version saved without a comparison waits for a person's apply of that version or
-	// a later one (§3.8 "A machine that cannot be compared").
+	// a later one (§3.8 "A machine that cannot be compared"). The machine runs its Applied release only
+	// where Applied is that release's configuration: an adoption can set it and leave the node as it was.
 	var unseen bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM version_machine m
 			JOIN release saved ON saved.id = m.release JOIN release planned ON planned.id = $1
-			LEFT JOIN machine_state s ON s.machine = m.machine LEFT JOIN release applied ON applied.id = s.applied_release
+			LEFT JOIN (machine_state s
+				JOIN release_machine held ON held.release = s.applied_release AND held.machine = s.machine
+					AND held.configuration_digest = s.applied_digest
+				JOIN release applied ON applied.id = held.release) ON s.machine = m.machine
 		WHERE m.machine = $2 AND m.not_compared AND saved.published_at <= planned.published_at
 			AND (applied.id IS NULL OR saved.published_at > applied.published_at))`,
 		b.Release, b.Machine).Scan(&unseen); err != nil || unseen {

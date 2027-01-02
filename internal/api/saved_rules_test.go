@@ -212,7 +212,33 @@ func TestSavedReleaseRulesNotCompared(t *testing.T) {
 	mustExec(t, v.db, `UPDATE machine_state SET desired = $2 WHERE machine = $1`, v.machine, v.target.rel)
 	rule := v.rule(t, "h-approver", "apply-config", []string{v.listed}, nil)
 	v.wantProposed(t, v.apply(t))
+	// An adoption set Applied to that version and the machine still holds another configuration: it
+	// runs "as imported" (§3.8 "Which version a machine runs").
+	mustExec(t, v.db, `UPDATE machine_state SET applied_release = $2, applied_source = 'adoption',
+		applied_digest = sha256('as imported') WHERE machine = $1`, v.machine, first)
+	v.wantProposed(t, v.apply(t))
 	// A person applied the version that was saved without a comparison.
-	mustExec(t, v.db, `UPDATE machine_state SET applied_release = $2 WHERE machine = $1`, v.machine, first)
+	mustExec(t, v.db, `UPDATE machine_state SET applied_source = 'operation', applied_digest = (SELECT configuration_digest
+		FROM release_machine WHERE release = $2 AND machine = $1) WHERE machine = $1`, v.machine, first)
 	v.wantRuled(t, v.apply(t), rule.ID)
+}
+
+// §3.8: in a saved release only what is attached counts, not what its assignment revision selects.
+func TestSavedReleaseRulesSelectionIsNoAttachment(t *testing.T) {
+	t.Parallel()
+	base := ""
+	m := newMatchEnv(t, true, func(d *draftEnv) {
+		selected := d.releaseRows
+		d.releaseRows = func(tx *sql.Tx, rel string) {
+			selected(tx, rel)
+			if base == "" {
+				base = rel
+				return
+			}
+			asSave(d.t, tx, rel, base)
+		}
+	})
+	markSaved(t, m.db, m.cluster)
+	m.applyRule(t)
+	m.wantProposed(t, m.apply(t))
 }

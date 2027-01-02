@@ -3,6 +3,7 @@ package api
 import (
 	"database/sql"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -105,6 +106,34 @@ func TestSavedClusterRuleApprovesPublished(t *testing.T) {
 	rule := m.applyRule(t)
 	markSaved(t, m.db, m.cluster)
 	m.wantRuled(t, m.apply(t), rule.ID)
+}
+
+// The mark set while a plan's creation waits for the machine state is seen by it.
+func TestSavedClusterPlanMarkRace(t *testing.T) {
+	t.Parallel()
+	p := newPlanEnv(t)
+	publisher := p.human("h-publisher")
+	tx, err := p.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	mustExec(t, tx, `SELECT 1 FROM machine_state WHERE machine = $1 FOR UPDATE`, p.machine)
+	markSaved(t, tx, p.cluster)
+	var holder int
+	if err := tx.QueryRow(`SELECT pg_backend_pid()`).Scan(&holder); err != nil {
+		t.Fatal(err)
+	}
+	body := adoptBody(p.applied.rel, p.machine, "")
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- p.plan(publisher, "k-plan-mark-race0000", body) }()
+	waitBlockedBy(t, p.db, holder)
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if doc := wantProblem(t, <-done, http.StatusConflict, "conflict"); doc["rule"] != "not-desired" {
+		t.Fatalf("rule %v", doc["rule"])
+	}
 }
 
 // A release reads a secret whose source or whose override is an own text it was compiled from
