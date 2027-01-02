@@ -130,7 +130,11 @@ func TestProbe(t *testing.T) {
 		fmt.Printf("probe compile contract=%s sha256=%x kubernetes=%s kubeletImageUnset=%v\n", contract, sha256.Sum256(b), k8s, got.KubeletImageUnset())
 	case "content":
 		a, b := probeFile(t, "PROBE_FILE"), probeFile(t, "PROBE_OTHER")
-		fmt.Printf("probe content bytesEqual=%v sameContent=%v\n", sha256.Sum256(a) == sha256.Sum256(b), SameContent(a, b))
+		bytesEqual, sameContent := sha256.Sum256(a) == sha256.Sum256(b), SameContent(a, b)
+		fmt.Printf("probe content bytesEqual=%v sameContent=%v\n", bytesEqual, sameContent)
+		if !bytesEqual || !sameContent {
+			t.Fatal("the two outputs differ")
+		}
 	case "apply":
 		endpoint, tc := probeEndpoint(t)
 		a, err := talos.DialApplier(ctx, tc, endpoint)
