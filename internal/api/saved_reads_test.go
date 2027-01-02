@@ -58,9 +58,9 @@ func (d *draftEnv) attaches(tx *sql.Tx, rel, author, profileAuthor string) {
 		prv, shown = p, "brings"
 	}
 	mustExec(d.t, tx, `INSERT INTO version_item (release, cluster, place, position, fragment_revision, fragment_owner,
-		profile_revision, profile_owner, shown_name, profile_shown_name)
-		VALUES ($1, $2, 'all', 0, $3, $2, $4, CASE WHEN $4::text IS NOT NULL THEN $2 END, 'attached', $5)`,
-		rel, d.cluster, frv, prv, shown)
+		profile_revision, profile_owner, shown_name, profile_shown_name, machines)
+		VALUES ($1, $2, 'all', 0, $3, $2, $4, CASE WHEN $4::text IS NOT NULL THEN $2 END, 'attached', $5, ARRAY[$6])`,
+		rel, d.cluster, frv, prv, shown, d.machine)
 }
 
 // publishedFrom puts into the sources of the publication rel a fragment revision by author.
@@ -227,6 +227,13 @@ func TestApprovalSelfApprovalOfASave(t *testing.T) {
 			published: func(d *draftEnv, tx *sql.Tx, rel, _ string) {
 				d.publishedFrom(tx, rel, d.principalOf("h-author"))
 				d.shareImportBase(tx, rel)
+				// The release of the save holds its own revision, which selects nothing, so the
+				// approver's selection is in the publication saved on alone.
+				head, empty := d.heads[d.machine][0], id.New(id.AssignmentRevision)
+				mustExec(d.t, tx, `INSERT INTO assignment_revision (id, cluster, machine, author, created_at)
+					VALUES ($1, $2, $3, $4, now())`, empty, d.cluster, d.machine, d.principalOf("h-author"))
+				mustExec(d.t, tx, `UPDATE assignment SET head_revision_id = $2, head_revision = 2 WHERE id = $1`, head, empty)
+				d.heads[d.machine] = [2]string{head, empty}
 			},
 			saved: func(d *draftEnv, tx *sql.Tx, rel, base, _ string) {
 				mustExec(d.t, tx, `INSERT INTO release_source (release, cluster, kind, fragment, name, fragment_revision, head_revision)
