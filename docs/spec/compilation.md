@@ -3117,7 +3117,8 @@ outcomes through both implementations (E3 §4.3); the choice belongs to
 - **A node runs the cluster's contract or a newer listed minor.** Releases are
   compiled for the cluster's contract. At publication and at apply, each node
   runs that minor or a newer one on the list of supported contracts
-  ([ginsys/bronzeward#1212](https://github.com/ginsys/bronzeward/issues/1212)).
+  ([A cluster that moves to a newer Talos version](../design/talos-version-move.md),
+  [ginsys/bronzeward#1212](https://github.com/ginsys/bronzeward/issues/1212)).
   An older minor and an unlisted one are refused. A renderer is no stand-in for the contract: in
   E3, a v1.13 renderer's output was accepted by the v1.13.6 node and a v1.14
   renderer's was refused (E3 §8).

@@ -51,10 +51,15 @@ every machine that leaves one of these unnamed, on the move page before the firs
 cluster's page afterwards. The person names the version and sends it to each machine before upgrading
 it: a name that waits, or is saved and not sent, has not reached the machine.
 
-Two refusals on a save keep the names. While a machine runs a newer version than the cluster's, a save
-that leaves one of these images unnamed is refused. Otherwise, a save that takes away a name which the
-machine's newest saved version has is refused: changing the Kubernetes version stays free, only taking
-it away is refused, also on a cluster that never moves. A send has its own test: a saved version that
+A control plane component that is switched off needs no name
+([compilation §10.2](../spec/compilation.md#102-pinning-and-refusals)).
+
+Two refusals on a save keep the names. A save that leaves one of these images unnamed for a machine
+that runs a newer version than the cluster's is refused. Not chosen: refusing it also for an unnamed
+machine on the cluster's version while another is newer, because that machine runs the image that its
+saved version records. Whatever a machine runs, a save that takes away a name which the machine's
+newest saved version has is refused: changing the Kubernetes version stays free, only taking it away is
+refused, also on a cluster that never moves. A send has its own test: a saved version that
 leaves one unnamed is not sent to a machine that runs a newer version than that saved version was
 written for, also after the cluster has moved. Not chosen: recording the default of the version that each machine runs, because a
 release would then depend on a read that is old after the next upgrade. Not chosen either: a stored
@@ -141,8 +146,9 @@ Each step is one pull request with its own use. Line numbers below are of commit
 
 - **Use:** a person sees which machines are upgraded.
 - **Reads:** `observation.running_version`. No new table or column.
-- **Routes:** `GET /clusters/{id}`, `GET /machines` and `GET /machines/{id}` gain the running version
-  and the time of the read. The cluster's page, the machine pages and the command line show them.
+- **Routes:** `GET /machines` and `GET /machines/{id}` gain the running version and the time of the
+  read. The machine pages and the command line show them. The cluster's page and `bronzewardctl cluster
+  show` count the machines from `GET /machines`; `GET /clusters/{id}` gains nothing.
 - **To settle in the build:** which observation counts; what shows for a machine that was never read;
   the counts on the cluster's page.
 
@@ -200,9 +206,9 @@ plane and one worker on the v1.15.0 node image that
 so their configuration had the v1.14 layout (`cluster.etcd`, no `EtcdCAConfig` document). Each node's
 own configuration was the import base, and a fragment added one node label. Bronzeward's compiler, at
 commit `945755d0a`, made the output for v1.14 and for v1.15; each was sent with Bronzeward's applier in
-`no-reboot` mode after a dry run. Each node took both, read them back byte for byte and showed no drift
-after 60 seconds, and a planted change was reported. The two outputs of the same input were equal byte
-for byte. Not measured: `talosctl upgrade` itself, a machine with disks and an installer, and settings
+`no-reboot` mode after a dry run. Each node took both, and Bronzeward's drift check, which ignores
+trailing newlines, and its content comparison matched at once and after 60 seconds; a planted change was
+reported. The two outputs of the same input were equal byte for byte. Not measured: `talosctl upgrade` itself, a machine with disks and an installer, and settings
 beyond that label.
 
 The behaviour at commit `945755d0a`, before ginsys/bronzeward#1858:

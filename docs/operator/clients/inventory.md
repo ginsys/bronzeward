@@ -105,9 +105,10 @@ both as they were.
 
 These commands and pages start no read of a machine. A machine is read when Bronzeward adopts,
 applies or publishes for it, and on its checks for drift, so the time beside a version can be old. A
-newer read that failed keeps the older version. A version other than the one the configuration is
-written for is shown as it is, with no warning. A server from before this says nothing of versions,
-and `cluster show -o json` answers the cluster alone, without the counts.
+newer read that got no Talos version keeps the older version. A version other than the one the
+configuration is written for is shown as it is, with no warning. With a server from before this, the
+clients leave out the running Talos version and the counts per minor version. `cluster show -o json`
+answers the cluster alone, without the counts.
 
 Read one machine and its history with `machine show`, `machine observations` and `machine
 timeline`. Every command that takes a `<machine>` accepts its name as well as its ID. The
