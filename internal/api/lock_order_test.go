@@ -227,15 +227,18 @@ func TestPublishCommitLockOrder(t *testing.T) {
 		state := func(id string) lock {
 			return lock{"state of " + id, `machine_state WHERE machine = $1`, id, "UPDATE"}
 		}
+		// The commit orders the source heads itself, byte by byte, not by the database. A profile's id
+		// sorts after a fragment's. An adoption takes its shared head's place, after it.
+		heads := []lock{{"changed head", `fragment WHERE id = $1`, p.network, "UPDATE"},
+			{"unchanged head", `fragment WHERE id = $1`, p.base, "SHARE"},
+			{"shared head", `fragment WHERE id = $1`, ntp, "UPDATE"},
+			{"adoption", `library_adoption WHERE fragment = $1`, ntp, "UPDATE"}}
+		slices.SortStableFunc(heads, func(x, y lock) int { return strings.Compare(x.row, y.row) })
 		return slices.Concat(
 			[]lock{{"installation", `installation_state WHERE $1 = ''`, "", "SHARE"}},
 			byRow(t, p, machine(p.machine), machine(second)),
 			byRow(t, p, state(p.machine), state(second), state(uncovered)),
-			// A profile's id sorts after a fragment's. An adoption takes its shared head's place, after it.
-			byRow(t, p, lock{"changed head", `fragment WHERE id = $1`, p.network, "UPDATE"},
-				lock{"unchanged head", `fragment WHERE id = $1`, p.base, "SHARE"},
-				lock{"shared head", `fragment WHERE id = $1`, ntp, "UPDATE"},
-				lock{"adoption", `library_adoption WHERE fragment = $1`, ntp, "UPDATE"}),
+			heads,
 			[]lock{{"profile head", `profile WHERE id = $1`, p.prf, "SHARE"},
 				{"draft", `draft WHERE id = $1`, p.draft, "UPDATE"},
 				{"operation", `operation WHERE id = $1`, p.job.op, "UPDATE"},
@@ -293,6 +296,11 @@ func TestPublishCommitLockOrder(t *testing.T) {
 			if err := seed.Commit(); err != nil {
 				t.Fatal(err)
 			}
+			// Their identifiers run against their providers' names, so no other order passes by chance.
+			if _, err := p.db.Exec(`UPDATE dependency_status
+				SET id = 'dep_' || repeat(CASE provider WHEN 'transit' THEN 'a' ELSE 'z' END, 26)`); err != nil {
+				t.Fatal(err)
+			}
 			var ids string
 			if err := p.db.QueryRow(`SELECT string_agg(id, ',' ORDER BY id) FROM dependency_status`).Scan(&ids); err != nil {
 				t.Fatal(err)
@@ -344,7 +352,7 @@ func TestPublishCommitLockOrder(t *testing.T) {
 				}
 			}
 			// The commit locks the state of a machine that it does not cover, and not the machine.
-			if !free(t, p, lock{"uncovered machine", `machine WHERE id = $1`, uncovered, ""}, "NO KEY UPDATE") {
+			if !free(t, p, lock{"uncovered machine", `machine WHERE id = $1`, uncovered, ""}, "UPDATE") {
 				t.Error("the uncovered machine is held")
 			}
 			if err := holder.Rollback(); err != nil {
