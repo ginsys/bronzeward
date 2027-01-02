@@ -107,7 +107,7 @@ describe("the machines", () => {
     // Each row's state is its machine's position, read after the list.
     await browser.waitUntil(async () => !(await $("main").getText()).includes("Reading state"), { timeout: 20_000, timeoutMsg: "a row was still reading its state" });
     const row = await $(`a[href$="/${ids[0]}"]`).parentElement().parentElement().$$("td").map((td) => td.getText());
-    expect(row).toEqual([expect.stringMatching(/^192\.0\.2\.\d+:50000$/), expect.stringMatching(/^node synthetic-node-\d$/), "none", "none", "none", expect.stringMatching(/^\S Frozen/)]);
+    expect(row).toEqual([expect.stringMatching(/^192\.0\.2\.\d+:50000$/), "not read", expect.stringMatching(/^node synthetic-node-\d$/), "none", "none", "none", expect.stringMatching(/^\S Frozen/)]);
     await $("label*=State").$("select").selectByAttribute("value", "frozen");
     await shows(1);
     expect(await rows()).toEqual([ids[0]]);
