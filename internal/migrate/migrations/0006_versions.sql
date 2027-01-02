@@ -179,7 +179,9 @@ CREATE TABLE version_text (
   own_text text NOT NULL,
   -- The settings that a change wrote in the text and that still stand there, each as
   -- {"document": ..., "pointer": ...}: places only, never a value.
-  typed    jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(typed) = 'array'),
+  typed    jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(typed) = 'array' AND NOT jsonb_path_exists(typed,
+    'strict $[*] ? (@.type() != "object" || exists(@.keyvalue() ? (@.key != "document" && @.key != "pointer" || @.value.type() != "string")))',
+    '{}', true)),
   CHECK ((place = 'machine') = (machine IS NOT NULL)),
   UNIQUE NULLS NOT DISTINCT (release, place, machine),
   FOREIGN KEY (release, cluster) REFERENCES version (release, cluster) ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE,
@@ -188,7 +190,8 @@ CREATE TABLE version_text (
 );
 
 -- The fragment revisions attached at a place, in order, each under the name shown at the save. A
--- row that a profile brought names the profile revision.
+-- row that a profile brought names the profile revision, and each row the machines that have it so:
+-- at a place that several machines reach, not all of them need to.
 CREATE TABLE version_item (
   release            text NOT NULL,
   cluster            text NOT NULL,
@@ -201,7 +204,9 @@ CREATE TABLE version_item (
   profile_owner      text,
   shown_name         source_name NOT NULL,
   profile_shown_name source_name,
+  machines           text[] NOT NULL CHECK (cardinality(machines) >= 1),
   CHECK ((place = 'machine') = (machine IS NOT NULL)),
+  CHECK (machine IS NULL OR machines = ARRAY[machine]),
   CHECK (fragment_owner IN (cluster, 'library')),
   CHECK (profile_owner IN (cluster, 'library')),
   CHECK ((profile_revision IS NULL) = (profile_shown_name IS NULL)),
