@@ -150,11 +150,13 @@ func nextVersionOf(ctx context.Context, tx *sql.Tx, cluster string,
 		if len(items.rows) == 0 && len(mine) == 0 {
 			continue
 		}
-		// Where the machine cannot be read with its changes, its result says so: no row is blamed here.
+		// Where the machine cannot be read with its changes, its result says so: no change of it is judged
+		// against what is left of its texts.
 		if items.overSize {
 			m.refuse(unreadText)
+			continue
 		}
-		stored, err := m.ownAndLibrary()
+		stored, err := m.ownAndLibrary(items.gone)
 		if isOverBounds(err) {
 			m.refuse(unreadText)
 			continue
@@ -467,8 +469,9 @@ func (m *nextMachine) read(ctx context.Context, tx *sql.Tx, cluster string) erro
 	return err
 }
 
-// ownAndLibrary is the machine's own text and, after it, the library texts that can be read.
-func (m *nextMachine) ownAndLibrary() ([]placedText, error) {
+// ownAndLibrary is the machine's own text and, after it, the library texts. One that cannot be read
+// for a bound is passed over only where gone holds it: the waiting changes take it away.
+func (m *nextMachine) ownAndLibrary(gone map[string]bool) ([]placedText, error) {
 	r := &snapshotReader{ctx: m.view.ctx, tx: m.view.tx}
 	sources, err := r.readRevisions([]string{m.own})
 	if err != nil {
@@ -483,7 +486,7 @@ func (m *nextMachine) ownAndLibrary() ([]placedText, error) {
 	out := []placedText{first}
 	for _, frv := range m.fragments {
 		t, err := revisionText(frv, m.sources[frv])
-		if isOverBounds(err) {
+		if isOverBounds(err) && gone[frv] {
 			continue
 		}
 		if err != nil {
