@@ -549,6 +549,34 @@ describe("the form of a card", () => {
     expect(saidAt(form())).toContainEqual("This card is listed above. Change it there.");
   });
 
+  test.each([false, true])("sends a corrected card again after the server refused a field of the second press; a change made to wait: %s", async (waiting) => {
+    serve([card("eth0")]);
+    await mount("machine=mch_2", ["author"], 73);
+    await show();
+    await press(button("Add a card"));
+    await type(input("Name"), "eth7");
+    await type(addresses(), "192.0.2.30/24");
+    const now = { addresses: ["192.0.2.40/24"], gateways: [], dhcp: false };
+    serve([card("eth0"), card("eth7", now)]);
+    answers = [changedSince("eth7", now), refusal("This is the broadcast address of the network.", { rule: "broadcast-address", path: "/addresses/0" }), made()];
+    await submit("Add");
+    await submit("Add");
+    if (waiting) {
+      serve([card("eth0"), card("eth7", now)], [], [change("chg_1", { card: "eth7" })]);
+      await newer({ again: ++regained }, 73);
+    }
+    await type(addresses(), "192.0.2.31/24");
+    await submit("Add");
+    if (waiting) {
+      expect(sent).toHaveLength(2);
+      expect(saidAt(form())).toContainEqual("This card is listed above. Change it there.");
+    } else {
+      expect(sent).toHaveLength(3);
+      expect(body()).toMatchObject({ card: "eth7", addresses: ["192.0.2.31/24"], was: now });
+      expect(section().querySelector("form")).toBeNull();
+    }
+  });
+
   test("says nothing of the refused card once another name is typed, and sends that name as a card that no text names", async () => {
     serve([card("eth0")]);
     await mount("machine=mch_2", ["author"], 73);

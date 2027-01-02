@@ -564,7 +564,6 @@ func (e *env) configCard(args []string) (err error) {
 	asTyped := *e.typed
 	asTyped.words = slices.Clone(asTyped.words)
 	// A repeat reads only after its own checks, below (§8.4 item 4).
-	revision := 0
 	if rp == nil {
 		_, srv, err := c.Server()
 		if err != nil {
@@ -573,7 +572,6 @@ func (e *env) configCard(args []string) (err error) {
 		if srv.ApiRevision < cardReadRevision {
 			return refusedArgs("the server serves API revision %d; config card reads the card before it writes it, which needs revision %d or later", srv.ApiRevision, cardReadRevision)
 		}
-		revision = srv.ApiRevision
 	}
 	var at epochBind
 	cluster := ref
@@ -611,7 +609,12 @@ func (e *env) configCard(args []string) (err error) {
 		if was, err = e.cardGuard(c, asTyped, r, t, base, waits); err != nil {
 			return err
 		}
-		if revision >= cardSeenRevision {
+		// The revision is read here, just before the write: a server upgraded since the command began takes was.
+		_, srv, err := c.Server()
+		if err != nil {
+			return err
+		}
+		if srv.ApiRevision >= cardSeenRevision {
 			in.Was = was.seen
 		}
 		return nil
@@ -645,11 +648,6 @@ func (e *env) configCard(args []string) (err error) {
 	}
 	if rp != nil && !base.set && t.decodable() {
 		prep = func(c *client.Client) error {
-			_, srv, err := c.Server()
-			if err != nil {
-				return err
-			}
-			revision = srv.ApiRevision
 			if err := judge(); err != nil {
 				return withLines(err, []string{"Whether the first send arrived is not known. See the card and what waits: " + seeCard})
 			}

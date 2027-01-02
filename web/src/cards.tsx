@@ -370,8 +370,8 @@ function Form({ editing, name, from, stored, current, mine, listed, waits, note,
     e.preventDefault();
     if (held) return;
     if (name === undefined && card === "") return setRefused({ words: "Type the card's name." });
-    // A listed card is added only on the press after its refusal, and never over a change of it that waits.
-    if (name === undefined && listed.includes(card) && (seen === undefined || waits?.has(card))) return setRefused({ words: "This card is listed above. Change it there." });
+    // A listed card is added only once a refusal gave its values, and never over a change of it that waits.
+    if (name === undefined && listed.includes(card) && ((seen === undefined && opened.wasOf !== card) || waits?.has(card))) return setRefused({ words: "This card is listed above. Change it there." });
     const other = (["v4", "v6"] as const).find((f) => typed[f].trim() !== "" && typed[f].includes(":") !== (f === "v6"));
     if (other !== undefined) return setRefused({ field: other, words: OTHER_FAMILY[other] });
     setRefused(undefined);

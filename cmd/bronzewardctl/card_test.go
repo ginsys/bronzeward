@@ -362,9 +362,21 @@ func TestConfigCardLinesOfAStoppedRepeat(t *testing.T) {
 // time of the send, which refuses the member.
 func TestConfigCardServerGoneBack(t *testing.T) {
 	changesServer(t, 73, cardAnswers(someCards), cardRow("eth0", "7", cardWritten))
-	recoveryRevisionByPath = map[string]int{cardsPath: 72}
+	// The identity is read between the command's read of the revision and the send's own.
+	recoveryRevisionByPath = map[string]int{"/api/v1/identity": 72}
 	code, _, errOut := runDrift(t, cardArgs("eth0", "--address 192.0.2.10/24 --address 2001:db8::10/64 --gateway 192.0.2.1 --dhcp on")...)
 	if code == 0 || len(posted()) != 0 || !strings.Contains(errOut, "needs revision 73") {
+		t.Errorf("exit %d, %q, posted %q", code, errOut, posted())
+	}
+}
+
+// TestConfigCardServerGoneForward: a server that takes was by the time the card is read is sent what was read,
+// although it served an earlier revision when the command began.
+func TestConfigCardServerGoneForward(t *testing.T) {
+	changesServer(t, 72, cardAnswers(someCards), cardRow("eth0", "7", strings.Replace(cardWritten, `"dhcp":false`, `"dhcp":true`, 1)))
+	recoveryRevisionByPath = map[string]int{cardsPath: 73}
+	code, _, errOut := runDrift(t, cardArgs("eth0", "--address 192.0.2.10/24 --address 2001:db8::10/64 --gateway 192.0.2.1 --dhcp on")...)
+	if code != 0 || len(posted()) != 1 || !strings.Contains(posted()[0], `"was":{`) {
 		t.Errorf("exit %d, %q, posted %q", code, errOut, posted())
 	}
 }
