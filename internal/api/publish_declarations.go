@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/ginsys/bronzeward/internal/provider"
@@ -28,50 +29,27 @@ type declaredSource struct {
 
 // checkDeclarations holds each covered machine's reproduction dependencies and provenance records
 // to the declarations and stored text of the sources its composition names (compilation §5.2,
-// §8.2, §9): its import base, the fragments its assignment's profiles pin and those its assignment
-// selects, read from the rows this transaction wrote (ruling R20). A record agrees when its source
-// is one of these, with that source's digest, and its reference is declared there at the same
-// version, generation, encoding and kind; every declaration then has a reproduction dependency and
-// a provenance record, and both name the same occurrences. It returns the first disagreement as
-// "machine <id>: <clause> (...)", or "" when all agree. The compiler alone enumerates the
-// occurrences and a mapping's members; nothing here parses a document (ruling R17).
-func checkDeclarations(ctx context.Context, tx *sql.Tx, rel string, u releaseUnit) (string, error) {
-	compositions := map[string]map[string]bool{} // machine -> source revision -> is the import base
+// §8.2, §9), as the release's origin gives it: compositions is, for each machine, source revision
+// -> is the base. A record agrees when its source is one of these, with that source's digest, and
+// its reference is declared there at the same version, generation, encoding and kind; every
+// declaration then has a reproduction dependency and a provenance record, and both name the same
+// occurrences. It returns the first disagreement as "machine <id>: <clause> (...)", or "" when all
+// agree. The compiler alone enumerates the occurrences and a mapping's members; nothing here parses
+// a document (ruling R17).
+func checkDeclarations(ctx context.Context, tx *sql.Tx, rel string, compositions map[string]map[string]bool,
+	u releaseUnit) (string, error) {
 	var revisions []string
-	queried := map[string]bool{}
-	if err := eachQueried(ctx, tx, `SELECT m.machine, m.import_base_revision, true FROM release_machine m WHERE m.release = $1
-		UNION SELECT m.machine, p.fragment_revision, false FROM release_machine m
-			JOIN assignment_revision_profile a ON a.revision = m.assignment_revision
-			JOIN release_source s ON s.release = m.release AND s.kind = 'profile' AND s.name = a.profile
-			JOIN profile_revision_fragment p ON p.revision = s.profile_revision
-			WHERE m.release = $1
-		UNION SELECT m.machine, s.fragment_revision, false FROM release_machine m
-			JOIN assignment_revision_fragment a ON a.revision = m.assignment_revision
-			JOIN release_source s ON s.release = m.release AND s.kind = 'fragment' AND s.name = a.fragment
-			WHERE m.release = $1 AND s.fragment_revision IS NOT NULL
-				AND (s.scope = 'cluster' OR s.adoption_revision IS NOT NULL)`, rel, func(row *sql.Rows) error {
-		var machine, revision string
-		var base bool
-		if err := row.Scan(&machine, &revision, &base); err != nil {
-			return err
-		}
-		if compositions[machine] == nil {
-			compositions[machine] = map[string]bool{}
-		}
-		compositions[machine][revision] = base
-		if !queried[revision] {
-			queried[revision] = true
-			revisions = append(revisions, revision)
-		}
-		return nil
-	}); err != nil {
-		return "", err
+	for _, composition := range compositions {
+		revisions = slices.AppendSeq(revisions, maps.Keys(composition))
 	}
+	slices.Sort(revisions)
+	revisions = slices.Compact(revisions)
 
 	// Each stored text is read once, its declarations without it.
 	sources := map[string]*declaredSource{}
 	if err := eachQueried(ctx, tx, `SELECT id, document FROM import_base_revision WHERE id = ANY ($1)
-		UNION ALL SELECT id, document FROM fragment_revision WHERE id = ANY ($1)`, revisions, func(row *sql.Rows) error {
+		UNION ALL SELECT id, document FROM fragment_revision WHERE id = ANY ($1)
+		UNION ALL SELECT id, document FROM own_text WHERE id = ANY ($1)`, revisions, func(row *sql.Rows) error {
 		var revision, document string
 		if err := row.Scan(&revision, &document); err != nil {
 			return err
@@ -92,6 +70,8 @@ func checkDeclarations(ctx context.Context, tx *sql.Tx, rel string, u releaseUni
 			WHERE c.revision = ANY ($1)
 		UNION ALL SELECT revision, name, kind, version, coalesce(encoding, ''), generation
 			FROM fragment_reference WHERE revision = ANY ($1)
+		UNION ALL SELECT own_text, name, kind, coalesce(version, 0), coalesce(encoding, ''),
+				coalesce(generation, 'access/talos-ca/' || cluster) FROM own_text_reference WHERE own_text = ANY ($1)
 		ORDER BY 1, 2`, revisions, func(row *sql.Rows) error {
 		var revision, name string
 		var d declaration
@@ -123,7 +103,7 @@ type occurrence struct {
 }
 
 // disagreement is the first clause on which m's records disagree with the sources its composition
-// names (composition: source revision -> is the import base), or "".
+// names (composition: source revision -> is the base), or "".
 func (m unitMachine) disagreement(composition map[string]bool, sources map[string]*declaredSource) string {
 	at := func(clause, source, reference string) string {
 		return fmt.Sprintf("%s (source %s, reference %s)", clause, source, reference)

@@ -199,14 +199,14 @@ func isOverBounds(err error) bool {
 }
 
 // sourceRefusal is a publication's refusal of the stored source rev, naming the machine whose import
-// base it is or was, or else the fragment. Its line is one of the document that a read of the source
+// base it is or was, or whose own text it is, or else the fragment. Its line is one of the document that a read of the source
 // shows. The fragment's name is redacted against every pinned value, as namingFragment's is.
 func sourceRefusal(s snapshot, rev string, over *ingest.Refusal, pins pinned) *refusal {
 	ref := refuse(http.StatusUnprocessableEntity, "validation-failed",
 		fmt.Sprintf("Publication refused: a stored source was refused (%s).", over.Rule)).
 		with("rule", string(over.Rule)).with("source", rev).with("paths", over.Paths)
 	for _, m := range s.machines {
-		if m.importBase == rev || m.root == rev {
+		if m.importBase == rev || m.root == rev || m.text == rev {
 			return ref.with("machine", m.machine)
 		}
 	}
@@ -225,7 +225,7 @@ func (a *API) compileMachine(m snapshotMachine, s snapshot, sources map[string]c
 	if err != nil {
 		return compile.Compiled{}, "", nil, fmt.Errorf("machine %s: %w", m.machine, err)
 	}
-	in := compile.Input{Base: sources[m.importBase], Mode: mode, Name: m.name, Imported: s.sources[m.importBase].filled, Contract: s.contract}
+	in := compile.Input{Base: sources[m.base()], Mode: mode, Name: m.name, Imported: s.sources[m.base()].filled, Contract: s.contract}
 	for _, frv := range m.fragments {
 		in.Fragments = append(in.Fragments, sources[frv])
 	}

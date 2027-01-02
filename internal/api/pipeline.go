@@ -47,7 +47,13 @@ type snapshotMachine struct {
 	// role is the one recorded with the import base, "" for none: a thinned text need not say it.
 	role      string
 	fragments []string
+	// text is the own text the machine is compiled on, "" for its import base (§3.8): the finished
+	// text of a saved version. The release still records the import base.
+	text string
 }
+
+// base is the source m is compiled on.
+func (m snapshotMachine) base() string { return cmp.Or(m.text, m.importBase) }
 
 // storedSource is one source revision as stored: its sanitized text, its declarations, and the
 // provider generation each reference resolves to.
@@ -788,14 +794,40 @@ func (r *snapshotReader) unchanged(machines []snapshotMachine, sel selections) [
 }
 
 // readSources reads every composed source revision's stored text, embedded identifications and
-// reference rows.
+// reference rows. An own text holds no hostname record: it has the one of its machine's import base.
 func (r *snapshotReader) readSources(machines []snapshotMachine) (map[string]storedSource, error) {
 	var revisions []string
+	own := map[string]string{} // own text -> the import base of its machine
 	for _, m := range machines {
-		revisions = append(revisions, m.importBase)
+		revisions = append(revisions, m.base())
 		revisions = append(revisions, m.fragments...)
+		if m.text != "" {
+			own[m.text] = m.importBase
+		}
 	}
-	return r.readRevisions(revisions)
+	out, err := r.readRevisions(revisions)
+	if err != nil || len(own) == 0 {
+		return out, err
+	}
+	recorded := map[string]compile.ImportedHostname{} // import base -> its record
+	if err := r.query(`SELECT id, coalesce(filled_hostname, ''), coalesce(filled_hostname_equal, false)
+		FROM import_base_revision WHERE id = ANY ($1)`, func(row *sql.Rows) error {
+		var base string
+		var h compile.ImportedHostname
+		if err := row.Scan(&base, &h.Name, &h.Equal); err != nil {
+			return err
+		}
+		recorded[base] = h
+		return nil
+	}, slices.Collect(maps.Values(own))); err != nil {
+		return nil, err
+	}
+	for text, base := range own {
+		s := out[text]
+		s.filled = recorded[base]
+		out[text] = s
+	}
+	return out, nil
 }
 
 // readRevisions is readSources for the revisions.
@@ -805,7 +837,8 @@ func (r *snapshotReader) readRevisions(revisions []string) (map[string]storedSou
 	revisions = slices.DeleteFunc(slices.Compact(revisions), func(s string) bool { return s == "" })
 	out := map[string]storedSource{}
 	err := r.query(`SELECT id, document, embedded, '', '', filled_hostname, filled_hostname_equal FROM import_base_revision WHERE id = ANY ($1)
-		UNION ALL SELECT id, document, embedded, name, layer, NULL, NULL FROM fragment_revision WHERE id = ANY ($1)`, func(row *sql.Rows) error {
+		UNION ALL SELECT id, document, embedded, name, layer, NULL, NULL FROM fragment_revision WHERE id = ANY ($1)
+		UNION ALL SELECT id, document, embedded, '', '', NULL, NULL FROM own_text WHERE id = ANY ($1)`, func(row *sql.Rows) error {
 		var revision string
 		var embedded []byte
 		var filled sql.NullString
@@ -837,7 +870,9 @@ func (r *snapshotReader) readRevisions(revisions []string) (map[string]storedSou
 			FROM import_base_reference c JOIN import_base_revision b ON b.id = c.revision JOIN machine m ON m.id = b.machine
 			WHERE c.revision = ANY ($1)
 		UNION ALL SELECT revision, name, kind, version, coalesce(encoding, ''), generation FROM fragment_reference
-			WHERE revision = ANY ($1)`, func(row *sql.Rows) error {
+			WHERE revision = ANY ($1)
+		UNION ALL SELECT own_text, name, kind, coalesce(version, 0), coalesce(encoding, ''),
+				coalesce(generation, 'access/talos-ca/' || cluster) FROM own_text_reference WHERE own_text = ANY ($1)`, func(row *sql.Rows) error {
 		var revision, name, kind, generation string
 		var ref ingest.Reference
 		if err := row.Scan(&revision, &name, &kind, &ref.Version, &ref.Encoding, &generation); err != nil {
