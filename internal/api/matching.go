@@ -34,8 +34,9 @@ func workerFor(ctx context.Context, q querier, kind, release, machine string) (b
 // composedSQL selects, as one comma-joined text, the revisions release $1 composes for machine $2:
 // the profile revisions its assignment revision selects, the fragment revisions those pin, and the
 // fragment revisions the assignment selects itself, each as the release's sources name it
-// (require_release_selection holds each selection to one). The import base and what the compiler
-// fills from the machine's record are no source.
+// (require_release_selection holds each selection to one). A saved release names them in its places
+// instead: the revisions attached for the machine and the profile revisions that bring them (§3.8).
+// The import base and what the compiler fills from the machine's record are no source.
 const composedSQL = `WITH a AS (SELECT assignment_revision AS revision FROM release_machine WHERE release = $1 AND machine = $2),
 	profiles AS (SELECT s.profile_revision AS revision FROM a
 		JOIN assignment_revision_profile ap ON ap.revision = a.revision
@@ -46,22 +47,32 @@ const composedSQL = `WITH a AS (SELECT assignment_revision AS revision FROM rele
 			JOIN assignment_revision_fragment af ON af.revision = a.revision
 			JOIN release_source s ON s.release = $1 AND s.kind = 'fragment' AND s.name = af.fragment
 				AND (s.scope = 'cluster' OR s.adoption_revision IS NOT NULL)
-			JOIN fragment_revision r ON r.id = s.fragment_revision AND r.layer = af.layer)
+			JOIN fragment_revision r ON r.id = s.fragment_revision AND r.layer = af.layer
+		UNION SELECT fragment_revision FROM version_item WHERE release = $1 AND $2 = ANY (machines)
+		UNION SELECT profile_revision FROM version_item
+			WHERE release = $1 AND $2 = ANY (machines) AND profile_revision IS NOT NULL)
 	SELECT coalesce(string_agg(revision, ','), '') FROM composed`
+
+// ownTextsSQL is, as jsonb, the own texts of a version's places that reach the worker $2, each with
+// its references; empty for a publication's release. The import base is compared apart.
+func ownTextsSQL(release string) string {
+	return `(SELECT coalesce(jsonb_agg(jsonb_build_array(v.place, t.document, t.embedded,
+				(SELECT jsonb_agg(to_jsonb(f) - 'own_text' ORDER BY f.name) FROM own_text_reference f WHERE f.own_text = t.id))
+			ORDER BY v.place), '[]')
+		FROM version_text v JOIN own_text t ON t.id = v.own_text
+		WHERE v.release = ` + release + ` AND (v.place IN ('all', 'worker') OR v.machine = $2))`
+}
 
 // outOfRecovery holds while recovery mode is off: in recovery mode no rule approves, one from before
 // the entry and one written after it alike (§10.6 "Recovery mode and restore").
 const outOfRecovery = `NOT (SELECT recovery_mode FROM installation_state)`
 
-// notSaved holds while no later release saved the rule's cluster: no rule approves a plan of a
-// saved cluster (§11.1), and a person still can.
-const notSaved = `NOT (SELECT saved FROM cluster WHERE id = r.cluster)`
-
 // ruleCandidates are the rules that fit plan b at an unlocked read, and their authors: of its
 // cluster and operation, active, selecting its machine and listing every revision its release
-// composes, on a plan binding no drift record whose machine is a worker; for apply-config also on
-// the Applied release's import base, with at least one composed revision, and with no release on another
-// import base published for the machine since. None for a plan that no rule can fit. Which one approves is
+// composes, on a plan binding no drift record whose machine is a worker and that no version since
+// the Applied one saved without a comparison; for apply-config also on the Applied release's import
+// base and own texts, with at least one composed revision, and with no release on another import
+// base published for the machine since. None for a plan that no rule can fit. Which one approves is
 // chosen under locks (chooseRule).
 func (a *API) ruleCandidates(ctx context.Context, tx *sql.Tx, b *planBody) (rules, authors []string, err error) {
 	if b.DriftRecord != nil {
@@ -69,6 +80,17 @@ func (a *API) ruleCandidates(ctx context.Context, tx *sql.Tx, b *planBody) (rule
 	}
 	worker, err := workerFor(ctx, tx, b.Operation, b.Release, b.Machine)
 	if err != nil || !worker {
+		return nil, nil, err
+	}
+	// A machine that a version saved without a comparison waits for a person's apply of that version or
+	// a later one (§3.8 "A machine that cannot be compared").
+	var unseen bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM version_machine m
+			JOIN release saved ON saved.id = m.release JOIN release planned ON planned.id = $1
+			LEFT JOIN machine_state s ON s.machine = m.machine LEFT JOIN release applied ON applied.id = s.applied_release
+		WHERE m.machine = $2 AND m.not_compared AND saved.published_at <= planned.published_at
+			AND (applied.id IS NULL OR saved.published_at > applied.published_at))`,
+		b.Release, b.Machine).Scan(&unseen); err != nil || unseen {
 		return nil, nil, err
 	}
 	var composed string
@@ -79,16 +101,19 @@ func (a *API) ruleCandidates(ctx context.Context, tx *sql.Tx, b *planBody) (rule
 		// A release on another import base may have taken over what the machine's fragments held, and the
 		// assignment with it: one back on the Applied import base can then lack those settings
 		// (ginsys/bronzeward#1696). A release published after the plan moves Desired, so the commitment refuses the plan.
-		var sameBase bool
+		// The own texts that saves wrote are no revision a rule can list, so they are those of the
+		// Applied release too.
+		var unchanged bool
 		err := tx.QueryRowContext(ctx, `SELECT m.import_base_revision = held.import_base_revision AND NOT EXISTS (
 				SELECT FROM release since JOIN release_machine o ON o.release = since.id AND o.machine = m.machine
 				WHERE since.cluster = applied.cluster AND since.published_at >= applied.published_at
 					AND o.import_base_revision <> held.import_base_revision)
+				AND `+ownTextsSQL("m.release")+` = `+ownTextsSQL("held.release")+`
 			FROM release_machine m JOIN machine_state s ON s.machine = m.machine
 				JOIN release_machine held ON held.release = s.applied_release AND held.machine = m.machine
 				JOIN release applied ON applied.id = held.release
-			WHERE m.release = $1 AND m.machine = $2`, b.Release, b.Machine).Scan(&sameBase)
-		if err != nil || !sameBase || composed == "" {
+			WHERE m.release = $1 AND m.machine = $2`, b.Release, b.Machine).Scan(&unchanged)
+		if err != nil || !unchanged || composed == "" {
 			return nil, nil, err
 		}
 	}
@@ -98,7 +123,7 @@ func (a *API) ruleCandidates(ctx context.Context, tx *sql.Tx, b *planBody) (rule
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT r.id, r.author `+ruleFrom+` CROSS JOIN (SELECT clock_timestamp() AS t) c
 		WHERE r.cluster = $2 AND r.operation = $3 AND (r.all_workers OR $4 = ANY (r.machines))
-			AND string_to_array($5, ',') <@ r.content AND `+ruleStateSQL("$1")+` = 'active' AND `+outOfRecovery+` AND `+notSaved+`
+			AND string_to_array($5, ',') <@ r.content AND `+ruleStateSQL("$1")+` = 'active' AND `+outOfRecovery+`
 		ORDER BY r.id`, denied, b.Cluster, b.Operation, b.Machine, composed)
 	if err != nil {
 		return nil, nil, err
@@ -147,7 +172,7 @@ func (a *API) chooseRule(ctx context.Context, tx *sql.Tx, rules []string, at any
 		return "", "", err
 	}
 	err = tx.QueryRowContext(ctx, `SELECT r.id, r.author `+ruleFrom+` CROSS JOIN (SELECT $3::timestamptz AS t) c
-		WHERE r.id = ANY (string_to_array($2, ',')) AND `+ruleStateSQL("$1")+` = 'active' AND `+outOfRecovery+` AND `+notSaved+`
+		WHERE r.id = ANY (string_to_array($2, ',')) AND `+ruleStateSQL("$1")+` = 'active' AND `+outOfRecovery+`
 		ORDER BY r.at DESC, r.id DESC LIMIT 1`, denied, strings.Join(rules, ","), at).Scan(&rule, &author)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil

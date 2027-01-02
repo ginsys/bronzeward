@@ -4053,13 +4053,17 @@ A plan and its approval bind release, machine and import base as today. In a
 saved cluster (§11.1) a plan, `apply-config` or `adopt`, is made only for the
 machine's `Desired` release, one from before the first save included, else
 `409 conflict`, `rule: not-desired`; the problem names it in `desired`. A
-standing rule (§10.3.3) keeps its other conditions and reads places in place of
-assignments:
+standing rule (§10.3.3) keeps its other conditions, reads places in place of
+assignments, and approves no machine that a version
+[saved without a comparison](#a-machine-that-cannot-be-compared):
 
 | Operation | It fits when | Test |
 | --- | --- | --- |
-| `apply-config` | the own texts at every place that reaches the machine (all, its role, the machine, the imported text included) are those of its `Applied` release, references included; every attached revision that reaches it is in the rule's content, and at least one is attached | an own text changed at each place; a changed secret; a newer library version that the rule does not name |
-| `adopt` | every attached revision that reaches the machine is in the rule's content | with and without one outside it |
+| `apply-config` | the own texts at every place that reaches the machine (all, its role, the machine, the imported text included) are those of its `Applied` release, references included; every attached revision that reaches it, and every profile revision that brings one, is in the rule's content, and at least one is attached | an own text changed at each place; a changed secret; a newer library version that the rule does not name |
+| `adopt` | every attached revision that reaches the machine, and every profile revision that brings one, is in the rule's content | with and without one outside it |
+
+A release from before the first save has no own text but its import base and
+attaches what its assignment selects, so a rule fits it as before.
 
 #### Waiting changes and open drafts at the update
 
@@ -7658,8 +7662,8 @@ then identifier, that fits the plan; where one does, the same transaction writes
 the approval and the plan is answered `approved`. Where none does, the plan is
 `proposed` and waits for a person: that is no refusal and has no problem code. A
 rule approves no plan that existed before it was written; the publisher creates
-a new plan. No rule approves a plan of a cluster that a later release saved
-(§11.1): such a plan is created `proposed`.
+a new plan. In a saved cluster the conditions below read the release's places
+(§3.8 [plans and rules for a version](#plans-and-rules-for-a-version)).
 
 **Skipping the rules** (the lead's choice, §17.57). A creation whose body holds
 `skipStandingRules` `true` (API revision 24) creates the plan `proposed`
@@ -9015,7 +9019,9 @@ cluster it:
   with that problem before anything is compiled, and the publication commit
   checks the mark again. A retry of a commit that already made its release is
   still answered with it.
-- approves no plan by a standing rule (§10.3.3). A person can approve one.
+
+A standing rule (§10.3.3) approves a plan of a marked cluster as §3.8
+[plans and rules for a version](#plans-and-rules-for-a-version) says.
 
 For every cluster it also:
 
