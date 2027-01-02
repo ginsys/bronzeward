@@ -168,7 +168,11 @@ function ProfilePress({ editing, opened: p, have, attached, all, profileHeads, p
   let lead: string | undefined;
   let after = "";
   if (pins !== undefined && fragments.kind !== "loading" && old === undefined) {
-    if (p.act === "detach") {
+    // What an attach that waits brings or replaces is not worked out here, so a detach beside one names no fragment.
+    if (p.act === "detach" && editing.changes.some((c) => c.act === "attach" && c.profile !== undefined && page.some((m) => reaches(c, m, roles)))) {
+      lead = `Profile ${name} (${p.owner}) goes from ${placeWords(target)}, with the fragments that only it brings.`;
+      after = " A fragment that is also attached by itself, or that another profile brings, stays. Changes shows what each machine would get.";
+    } else if (p.act === "detach") {
       const left = attached !== undefined && fragments.kind === "ok" ? kept(pins, known?.machines ?? []) : undefined;
       const goes = left?.goes ?? pins;
       // A fragment that stays at every machine is not listed as going.

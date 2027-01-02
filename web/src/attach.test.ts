@@ -689,10 +689,11 @@ describe("a press on a profile", () => {
     expect(button("Attach", profiles().querySelector(".press")!)!.disabled).toBe(true);
   });
 
-  test("Detach keeps the sentence about what something else brings where an attach waits there", async () => {
+  test("Detach names no fragment where an attach waits there, also with a server that does not say what is attached", async () => {
     await open("place=worker", [row({ id: "chg_x", profile: "prf_extra", itemName: "extra", itemRevision: "prv_x1", itemRevisionNumber: 1 })]);
     await press(button("Detach", profileLine("base")));
-    expect(pressed()).toContain("A fragment that something else brings stays.");
+    expect(pressed()).toContain("with the fragments that only it brings.");
+    expect(pressed()).toContain("A fragment that is also attached by itself, or that another profile brings, stays.");
   });
 
   test.each([
@@ -974,8 +975,18 @@ describe("what stays when a profile goes", () => {
     attachedTo([]);
     await mount("place=all");
     await until(() => box.querySelector("section.profiles li.profile") !== null, box);
-    await press(button("Detach", profileLine("base")));
+    await press(button("Attach version 3", profileLine("base")));
     expect(pressed()).toContain("ntp stays: another profile brings it.");
+  });
+
+  test.each([
+    ["the version that another profile has is queued again at a wider place", "prv_x1"],
+    // The server skips a queued version that pins a fragment that moved on, and the page reads no pins of a waiting row.
+    ["a queued version of another profile may be skipped by the server", "prv_x0"],
+  ])("names no fragment in a detach where %s", async (_, standing) => {
+    const said = await detach("place=worker", [], [extraRow({ place: "all" })], [stands(machines), extra({ revision: standing })]);
+    expect(said).toContain("goes from every worker, with the fragments that only it brings. It stays on 1 control plane. A fragment that is also attached by itself, or that another profile brings, stays. Changes shows what each machine would get. It waits;");
+    expect(said).not.toMatch(/\bntp\b/);
   });
 
   test("says only that something else can keep a fragment where the fragments cannot be read", async () => {
@@ -1004,12 +1015,6 @@ describe("what stays when a profile goes", () => {
     await press(button("Attach version 3", profileLine("base")));
     expect(pressed()).toContain("ntp stays: it is also attached by itself.");
     expect(pressed()).not.toMatch(/ntp goes|ntp and \w+ go\b/);
-  });
-
-  test("says that a profile that waits to be attached can keep more", async () => {
-    const said = await detach("place=worker", [], [extraRow()]);
-    expect(said).toContain(WAITS);
-    expect(said).not.toMatch(/ntp stays/);
   });
 
   test("says it after what an attach of another version takes away", async () => {

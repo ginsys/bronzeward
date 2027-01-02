@@ -493,7 +493,8 @@ machine gets it yet.
   **Detach** takes it from every machine of the place, with the fragments that it brings.
 - A fragment stays where something else brings it: it is attached by itself, or another profile
   holds it. Before the press the page names each fragment that stays, and on how many machines where
-  that is not all of them.
+  that is not all of them. Where a profile waits to be attached to one of these machines, a detach
+  names no fragment: **Changes** shows [what each machine would get](#see-what-each-machine-would-get).
 - A profile of the cluster's own can be attached only in the version that it holds now, and only
   while each of the cluster's own fragments in it is what that fragment holds now. Where one of them
   has a newer version or is removed, the page names it and offers no **Attach**.
