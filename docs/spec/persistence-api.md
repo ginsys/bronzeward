@@ -3795,9 +3795,11 @@ Each with a control that can fail.
 working: a person saves the changes that wait (§3.7) as a version, reads all
 versions and goes back to one. Today's plan and approval send a version.
 **Built:** the list of versions and the two numbers of a machine (API revision
-70), and the read of one version (revision 72). The rest is **decided, not built**: until it is built, drafts and
-publication (§3.1, §6) work as written there, and a release is made by a
-publication only. Places,
+70), the read of one version (revision 72), and the reading of a saved release at
+a plan and its approval: the plan of the `Desired` release only, the
+[standing rules](#plans-and-rules-for-a-version) and the self-approval mark. The
+rest is **decided, not built**: until it is built, drafts and publication (§3.1,
+§6) work as written there, and a release is made by a publication only. Places,
 and which text wins, are
 [compilation §6.4](compilation.md#64-which-text-gives-a-setting).
 
@@ -3997,7 +3999,7 @@ it.
 | Where the import itself gives `not-composed` (identification, or Talos's joining), the save composes the result with the real values, in memory only | such an import is saved; no value is stored or logged |
 | The comparison names the machine as not compared, with the reason and the changes that reach it | the answer |
 | The request names it in `notCompared` | refused without it |
-| No standing rule approves a plan for it while any version after the one it runs, up to the planned one, saved it without a comparison. So a plan that a person approved must apply those texts first | a fitting rule, a later save, and after a person's apply |
+| No standing rule approves a plan for it while any version after the one it runs, up to the planned one, saved it without a comparison. So a plan that a person approved must apply those texts first. Here a machine runs a release where its `Applied` digest is that release's: after an apply, or after an adoption that left it nothing to converge | a fitting rule, a later save, a pending adoption, and after a person's apply |
 
 #### A typed secret
 
@@ -9010,9 +9012,9 @@ The next release adds saving in a cluster
 release know a saved cluster before the next one writes one. **Nothing sets the
 mark yet**, and no route writes a row of the three reference tables.
 
-`cluster.saved` marks a cluster that a later release saved. This release knows
-neither the shown names nor the saved items of such a cluster, so for a marked
-cluster it:
+`cluster.saved` marks a cluster that a later release saved. A publication of this
+release knows neither the shown names nor the saved items of such a cluster, so
+for a marked cluster this release:
 
 - publishes no draft. A publication request is refused `409 conflict` with
   `rule: saved-cluster`. A publish operation that a server claims ends `failed`
