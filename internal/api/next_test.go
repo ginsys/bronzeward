@@ -174,12 +174,78 @@ func TestItemForEveryBringingProfile(t *testing.T) {
 	if got := said(shared[0]); !slices.Equal(got, []string{"prv-p", "prv-q"}) || len(own) != 0 || len(shared[2]) != 0 {
 		t.Errorf("by layer: %v, %v, %v", got, shared, own)
 	}
+	// A refused attach of another revision of a profile leaves the one that stands.
+	row := &waitingRow{id: "chg", act: "attach", itemRevision: "prv-refused"}
+	at := broughtAt{"frv", m.standsAt("frv", places.Machine{Name: "mch", Role: "worker"})[0]}
+	shared, _ = m.routes(waitingItems{rows: []*waitingRow{row}, refused: []*waitingRow{row}, composed: m.fragments,
+		heads: map[string]itemHead{"chg": {kind: "profile", name: "p"}}, brings: map[broughtAt][]string{at: {"p"}}})
+	if got := said(shared[0]); !slices.Equal(got, []string{"prv-p"}) {
+		t.Errorf("a refused attach: %v", got)
+	}
 	// A saved version that holds q's at the workers and p's at all machines.
 	m.at = map[string][]places.Place{"frv": {{Kind: places.Role, Name: "worker"}, {Kind: places.All}}}
 	m.via = map[[2]string][]places.Place{{"frv", "p"}: {{Kind: places.All}}, {"frv", "q"}: {{Kind: places.Role, Name: "worker"}}}
 	shared, own = m.routes(waitingItems{})
 	if all, workers := said(shared[0]), said(shared[2]); !slices.Equal(all, []string{"prv-p"}) || !slices.Equal(workers, []string{"prv-q"}) || len(own) != 0 {
 		t.Errorf("by route: all %v, workers %v, own %v", all, workers, own)
+	}
+}
+
+// §3.8, "Who wrote a version": who wrote an attached revision wrote what stands there. §3.7: two rows
+// that reach one machine with two versions of a name block both.
+func TestNextVersionWithItemRows(t *testing.T) {
+	t.Parallel()
+	e := newItemEnv(t)
+	ntp := e.item(false, "ntp", "cluster", labels("ntp", "o1"))
+	// Another person than the one who attaches it wrote the revision.
+	e.human("h-importer")
+	wrote := e.principalOf("h-importer")
+	mustExec(t, e.db, `ALTER TABLE fragment_revision DISABLE TRIGGER immutable_rows`)
+	mustExec(t, e.db, `UPDATE fragment_revision SET author = $2 WHERE id = $1`, ntp.revision, wrote)
+	mustExec(t, e.db, `ALTER TABLE fragment_revision ENABLE TRIGGER immutable_rows`)
+	// The release records the machine as a control plane.
+	own := e.stored(attach("controlplane", ntp))["id"]
+	if v := e.next(); !slices.Contains(v.places[1].authors, wrote) || len(v.unfit) != 0 {
+		t.Errorf("attached: control planes by %v, unfit %+v", v.places[1].authors, v.unfit)
+	}
+	shared := e.stored(attach("worker", e.item(true, "ntp", "cluster", labels("ntp", "l1"))))["id"]
+	mustExec(t, e.db, "UPDATE waiting_change SET place = 'all'")
+	var named []any
+	for _, x := range e.next().unfit {
+		named = append(named, x.Change)
+	}
+	if len(named) != 2 || !slices.Contains(named, own) || !slices.Contains(named, shared) {
+		t.Errorf("unfit names %v; want %v and %v", named, own, shared)
+	}
+}
+
+// §3.7: a card's row is held against the texts that the waiting changes leave. §3.8: a text that a
+// change leaves as it is is the same text, and waiting texts over the comparison's bound are too large.
+func TestNextVersionOwnText(t *testing.T) {
+	t.Parallel()
+	e := newComparisonEnv(t, comparisonImport(t, "imported"),
+		"version: v1alpha1\nmachine:\n  network:\n    interfaces:\n      - interface: eth1\n        dhcp: true\n", "")
+	e.cardRow("eth0", `{"addresses":["192.0.2.10/24"],"gateways":[],"dhcp":false}`)
+	if v := e.next(); len(v.unfit) != 1 {
+		t.Errorf("another card listed: %+v", v.unfit)
+	}
+	e.itemRow("all", "detach", "network", "")
+	if v := e.next(); len(v.unfit) != 0 {
+		t.Errorf("that list detached: %+v", v.unfit)
+	}
+
+	e.empty()
+	e.row("", "set", "", "/machine/env/BW_OWN", "imported")
+	e.wantNext(`
+all own=- base<standard network by=[seed]
+controlplane own=- storage by=[seed]
+worker own=- by=[]
+machine own=ibr by=[author seed]
+`)
+
+	mustExec(t, e.db, `UPDATE waiting_change SET text = repeat('x', $1)`, maxComparedText+1)
+	if v := e.next(); !v.tooLarge {
+		t.Errorf("not too large: %+v", v.unfit)
 	}
 }
 

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -20,6 +21,9 @@ type nextVersion struct {
 	machines []nextMachine
 	names    map[string]string // by fragment or profile revision, the name its item is shown under
 	unfit    []comparisonBlocked
+	// tooLarge is that the waiting texts are over the comparison's bound (§3.7): nothing above but base
+	// is then filled.
+	tooLarge bool
 }
 
 // nextPlace is one place of the next version.
@@ -55,8 +59,9 @@ func nextVersionOf(ctx context.Context, tx *sql.Tx, cluster string,
 	out := nextVersion{names: map[string]string{}}
 	r := &snapshotReader{ctx: ctx, tx: tx, j: publishJob{cluster: cluster}}
 	var saved bool
-	err := tx.QueryRowContext(ctx, withVersions+`SELECT r.id, EXISTS (SELECT FROM version s WHERE s.release = r.id)
-		FROM release r JOIN versions v ON v.id = r.id WHERE r.cluster = $1 ORDER BY v.number DESC LIMIT 1`, cluster).
+	// The newest version is the last in the order in which versions are numbered.
+	err := tx.QueryRowContext(ctx, `SELECT r.id, EXISTS (SELECT FROM version s WHERE s.release = r.id)
+		FROM release r WHERE r.cluster = $1 ORDER BY r.published_at DESC, r.id DESC LIMIT 1`, cluster).
 		Scan(&out.base, &saved)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return out, err
@@ -79,22 +84,33 @@ func nextVersionOf(ctx context.Context, tx *sql.Tx, cluster string,
 	if err != nil {
 		return out, err
 	}
+	// The comparison's bound is held before a text is read: for each machine, and for the places that
+	// no machine may be at.
+	out.tooLarge = reachingOver(wide, "controlplane") || reachingOver(wide, "worker")
+	reaching := make([][]waitingRow, len(machines))
+	for i, m := range machines {
+		rows, err := waitingRows(ctx, tx, cluster, m.machine)
+		if err != nil {
+			return out, err
+		}
+		reaching[i] = slices.DeleteFunc(rows, func(w waitingRow) bool {
+			return w.place != "all" && w.place != "machine" && w.place != m.role
+		})
+		out.tooLarge = out.tooLarge || reachingOver(reaching[i], m.role)
+	}
+	if out.tooLarge {
+		return out, nil
+	}
 	if err := waitingTexts(ctx, tx, wide); err != nil {
 		return out, err
 	}
 
 	b := &comparisonBody{} // its Blocked collects the rows that do not fit
 	own := make([][3][]versionItem, len(machines))
-	reached := map[string]bool{} // the wide item rows that reach a machine
+	reached := map[string]bool{}     // the wide item rows that reach a machine
+	attached := map[[2]string]bool{} // each attached revision with the place it is attached at
 	for i := range machines {
-		m := &machines[i]
-		rows, err := waitingRows(ctx, tx, cluster, m.machine)
-		if err != nil {
-			return out, err
-		}
-		rows = slices.DeleteFunc(rows, func(w waitingRow) bool {
-			return w.place != "all" && w.place != "machine" && w.place != m.role
-		})
+		m, rows := &machines[i], reaching[i]
 		if err := waitingTexts(ctx, tx, rows); err != nil {
 			return out, err
 		}
@@ -104,39 +120,70 @@ func nextVersionOf(ctx context.Context, tx *sql.Tx, cluster string,
 		}
 		for _, w := range items.rows {
 			reached[w.id] = true
-			if slices.Contains(items.refused, w) || items.overSize {
+			if slices.Contains(items.refused, w) {
 				b.doesNotFit(*w, items.name(w.id)+": this change does not fit what the cluster holds now.")
 				continue
 			}
-			authors.add(placeKey(w.place, m.machine), w.author)
+			place := placeKey(w.place, m.machine)
+			authors.add(place, w.author)
+			if w.act == "attach" {
+				attached[[2]string{w.itemRevision, place}] = true
+				for _, t := range items.attach[w.id] {
+					attached[[2]string{t.revision, place}] = true
+				}
+			}
 		}
 		shared, at := m.routes(items)
 		own[i], m.items = shared, mergeOrders([]snapshotMachine{m.snapshotMachine}, [][]versionItem{at})
 
 		// The machine's own text, with the rows at this machine.
-		mine := slices.DeleteFunc(rows, func(w waitingRow) bool { return w.place != "machine" || w.isItem() })
-		if len(mine) == 0 {
+		mine := slices.DeleteFunc(slices.Clone(rows), func(w waitingRow) bool { return w.place != "machine" || w.isItem() })
+		if len(items.rows) == 0 && len(mine) == 0 {
 			continue
 		}
+		// Where the machine cannot be read with its changes, its result says so: no row is blamed here.
 		stored, err := m.ownAndLibrary()
+		if isOverBounds(err) {
+			continue
+		}
 		if err != nil {
 			return out, err
 		}
-		texts, _, applied, ok, err := b.withChanges(places.Machine{Name: m.machine, Role: m.role}, stored, contract, mine,
+		// The texts with the items, as the comparison edits them and holds a card against them.
+		with, _, _ := items.apply(stored)
+		b.Blocked = append(b.Blocked, items.twoVersions(with)...)
+		if len(mine) == 0 {
+			continue
+		}
+		texts, _, applied, ok, err := b.withChanges(places.Machine{Name: m.machine, Role: m.role}, with, contract, mine,
 			func(place string) ([]places.Key, error) { return refs(place, m.machine) })
+		if errors.Is(err, places.ErrTooLong) {
+			continue
+		}
 		if err != nil {
 			return out, err
 		}
 		if !ok {
-			for _, w := range mine {
-				b.doesNotFit(w, "The text with this change cannot be read.")
-			}
 			continue
 		}
-		for _, w := range applied {
+		if len(applied) > 0 && !sameText(with[0].Body, texts[0].Body) {
 			m.own, m.edited = "", &texts[0].Body
+		}
+		for _, w := range applied {
 			authors.add(m.machine, w.author)
 		}
+	}
+	// Who wrote a revision that is attached wrote what stands there.
+	var revisions []string
+	for at := range attached {
+		revisions = append(revisions, at[0])
+	}
+	by, err := revisionAuthors(r, revisions)
+	if err != nil {
+		return out, err
+	}
+	for at := range attached {
+		authors.add(at[1], by[at[0]])
 	}
 
 	if err := lostRows(ctx, tx, b, cluster, machines); err != nil {
@@ -192,10 +239,12 @@ func (v *nextVersion) editPlace(r *snapshotReader, b *comparisonBody, p int, con
 	}
 	texts, _, applied, ok, err := b.withChanges(places.Machine{}, stored, contract, rows,
 		func(place string) ([]places.Key, error) { return refs(place, "") })
-	if err != nil {
+	unreadable := errors.Is(err, places.ErrTooLong)
+	if err != nil && !unreadable {
 		return err
 	}
-	if !ok {
+	// A place can have no machine whose result would say this, so its rows are named here.
+	if unreadable || !ok {
 		for _, w := range rows {
 			b.doesNotFit(w, "The text with this change cannot be read.")
 		}
@@ -207,11 +256,34 @@ func (v *nextVersion) editPlace(r *snapshotReader, b *comparisonBody, p int, con
 	for _, w := range applied {
 		authors.add(name, w.author)
 	}
+	i := slices.IndexFunc(texts, func(t placedText) bool { return t.Own && t.At == at })
+	if i >= 0 && len(stored) > 1 && sameText(stored[1].Body, texts[i].Body) {
+		return nil
+	}
 	v.places[p].own = ""
-	if i := slices.IndexFunc(texts, func(t placedText) bool { return t.Own && t.At == at }); i >= 0 && len(texts[i].Body.Documents()) > 0 {
+	if i >= 0 && len(texts[i].Body.Documents()) > 0 {
 		v.places[p].edited = &texts[i].Body
 	}
 	return nil
+}
+
+// sameText says whether edited says what was does, which keeps the stored text (§3.8, "What a version
+// stores"). It is held against was as an edit writes it: an edit drops comments.
+func sameText(was, edited ingest.Sanitized) bool {
+	plain, _, err := places.Edit(was, nil)
+	return err == nil && bytes.Equal(plain.Documents(), edited.Documents())
+}
+
+// reachingOver says whether the waiting texts that reach a machine of the role are over the
+// comparison's bound (§3.7).
+func reachingOver(rows []waitingRow, role string) bool {
+	total := 0
+	for _, w := range rows {
+		if w.place == "all" || w.place == "machine" || w.place == role {
+			total += w.size
+		}
+	}
+	return total > maxComparedText
 }
 
 // lostRows blocks each waiting change at a machine that the next version does not hold.
@@ -322,16 +394,16 @@ func (v *nextVersion) newest(ctx context.Context, tx *sql.Tx, r *snapshotReader,
 		}
 	}
 
-	var shared [][3][]versionItem // what each machine has at the wider places
+	var routes [][4][]versionItem // what each machine has at the wider places, and as its own
 	for i := range out {
 		m := &out[i]
 		if err := m.read(ctx, tx, r.j.cluster); err != nil {
 			return nil, err
 		}
-		at, _ := m.routes(waitingItems{})
-		shared = append(shared, at)
+		shared, own := m.routes(waitingItems{})
+		routes = append(routes, [4][]versionItem{shared[0], shared[1], shared[2], own})
 	}
-	if err := publicationAuthors(r, v.base, out, shared, authors); err != nil {
+	if err := publicationAuthors(r, out, routes, authors); err != nil {
 		return nil, err
 	}
 
@@ -417,7 +489,8 @@ func (m *nextMachine) routes(items waitingItems) (shared [3][]versionItem, own [
 	// The profile revision that a profile's name stands for: a waiting attach of it, else the stored one.
 	revision := func(profile string) string {
 		for _, row := range items.rows {
-			if h := items.heads[row.id]; row.act == "attach" && h.kind == "profile" && h.name == profile {
+			h := items.heads[row.id]
+			if row.act == "attach" && h.kind == "profile" && h.name == profile && !slices.Contains(items.refused, row) {
 				return row.itemRevision
 			}
 		}
@@ -459,19 +532,45 @@ func appendNew(list []versionItem, item versionItem) []versionItem {
 }
 
 // publicationAuthors is who wrote what the places of a release that a publication made hold: the
-// authors of its sources, and of the assignments that attached them.
-func publicationAuthors(r *snapshotReader, release string, machines []nextMachine, shared [][3][]versionItem, authors authorSet) error {
+// authors of its sources, of the profiles that bring them and of the assignments that attached them.
+// routes is each machine's items, by wider place and, last, its own.
+func publicationAuthors(r *snapshotReader, machines []nextMachine, routes [][4][]versionItem, authors authorSet) error {
 	var revisions []string
-	for _, m := range machines {
-		if !m.held {
-			continue
-		}
+	for i, m := range machines {
 		revisions = append(revisions, m.importBase, m.assignment)
-		revisions = append(revisions, m.fragments...)
-		for _, profile := range m.sel.profiles[m.assignment] {
-			revisions = append(revisions, m.view.states["profile"][profile].revision)
+		for _, items := range routes[i] {
+			for _, item := range items {
+				revisions = append(revisions, item.Revision)
+				if item.Profile != nil {
+					revisions = append(revisions, *item.Profile)
+				}
+			}
 		}
 	}
+	by, err := revisionAuthors(r, revisions)
+	if err != nil {
+		return err
+	}
+	for i, m := range machines {
+		authors.add(m.machine, by[m.importBase], by[m.assignment])
+		for p, items := range routes[i] {
+			place := m.machine
+			if p < len(sharedPlaces) {
+				place = sharedPlaces[p]
+			}
+			for _, item := range items {
+				authors.add(place, by[item.Revision], by[m.assignment])
+				if item.Profile != nil {
+					authors.add(place, by[*item.Profile])
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// revisionAuthors is who wrote each of the stored revisions.
+func revisionAuthors(r *snapshotReader, revisions []string) (map[string]string, error) {
 	by := map[string]string{}
 	err := r.query(`SELECT id, author FROM import_base_revision WHERE id = ANY ($1)
 		UNION ALL SELECT id, author FROM assignment_revision WHERE id = ANY ($1)
@@ -482,31 +581,7 @@ func publicationAuthors(r *snapshotReader, release string, machines []nextMachin
 		by[revision] = author
 		return err
 	}, revisions)
-	if err != nil {
-		return err
-	}
-	n := 0
-	for _, m := range machines {
-		if !m.held {
-			continue
-		}
-		wider := shared[n]
-		n++
-		authors.add(m.machine, by[m.importBase], by[m.assignment])
-		for _, frv := range m.fragments {
-			key := m.machine
-			for p := range wider {
-				if slices.ContainsFunc(wider[p], func(i versionItem) bool { return i.Revision == frv }) {
-					key = sharedPlaces[p]
-				}
-			}
-			authors.add(key, by[frv], by[m.assignment])
-			if profile := m.profiles[frv]; profile != "" {
-				authors.add(key, by[m.view.states["profile"][profile].revision])
-			}
-		}
-	}
-	return nil
+	return by, err
 }
 
 // shownNames reads the name each item of the version is shown under.
