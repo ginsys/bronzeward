@@ -72,7 +72,7 @@ func ImageNaming(text string) (Naming, error) {
 		if c.off != nil && (says(at(v1alpha1, c.off...), true) || says(at(own[c.kind], "enabled"), false)) {
 			continue
 		}
-		set := func(v *yaml.Node) bool { return v != nil && (v.Kind != yaml.ScalarNode || v.Value != "") }
+		set := func(v *yaml.Node) bool { return v != nil && v.Kind == yaml.ScalarNode && v.Value != "" }
 		if set(at(v1alpha1, c.image...)) || set(at(own[c.kind], "image")) {
 			n.Named = append(n.Named, c.name)
 		} else {

@@ -5447,6 +5447,7 @@ components:
         images:
           type: array
           description: The components left unnamed.
+          minItems: 1
           items: {type: string, enum: [kubelet, API server, controller manager, scheduler, proxy]}
       additionalProperties: false
     MachineNameRef:

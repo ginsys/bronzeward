@@ -32,7 +32,7 @@ func (e *env) unnamedImages(c *client.Client, cluster string, moves int) error {
 	// An answer without its two lists of machines is no answer: it must not read as no such machine.
 	whole := body.Unnamed != nil && body.Unreadable != nil
 	for _, m := range body.Unnamed {
-		whole = whole && m.Id != "" && m.Images != nil && !slices.Contains(m.Images, "")
+		whole = whole && m.Id != "" && len(m.Images) > 0 && !slices.Contains(m.Images, "")
 	}
 	for _, m := range body.Unreadable {
 		whole = whole && m.Id != ""

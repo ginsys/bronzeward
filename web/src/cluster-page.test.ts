@@ -123,9 +123,11 @@ describe("the machines that leave an image unnamed", () => {
     expect(await draw({ unnamed: [], unreadable: [] })).toBeUndefined();
     expect(asked).toContain(PATH);
   });
-  test("a read that fails is said, and the machines show", async () => {
+  const hidden = () => box.querySelector('section[aria-label="Machines"]')!.closest("[hidden]") !== null;
+  test("a read that fails is said, and the panels show", async () => {
     expect(await draw(undefined)).toContain("could not be read");
     expect(box.querySelectorAll("tbody .state")).not.toHaveLength(0);
+    expect(hidden()).toBe(false);
   });
   test("an answer without its two lists is a read that failed", async () => {
     expect(await draw({})).toContain("could not be read");
@@ -133,7 +135,9 @@ describe("the machines that leave an image unnamed", () => {
   });
   test("an answer with an entry that names no machine is a read that failed", async () => {
     for (const body of [{ unnamed: [null], unreadable: [] }, { unnamed: [{ id: "mch_1x", name: "birch" }], unreadable: [] }, { unnamed: [], unreadable: [null] },
-      { unnamed: [], unreadable: [{ id: "", name: null }] }, { unnamed: [{ id: "mch_1x", name: "birch", images: [null] }], unreadable: [] }]) {
+      { unnamed: [], unreadable: [{ id: "", name: null }] }, { unnamed: [{ id: "mch_1x", name: "birch", images: [null] }], unreadable: [] },
+      { unnamed: [{ id: "mch_1x", name: "birch", images: [""] }], unreadable: [] }, { unnamed: [{ id: "mch_1x", name: "birch", images: [] }], unreadable: [] },
+      { unnamed: [{ id: "", name: "birch", images: ["proxy"] }], unreadable: [] }]) {
       expect(await draw(body), JSON.stringify(body)).toContain("could not be read");
     }
   });
@@ -144,15 +148,28 @@ describe("the machines that leave an image unnamed", () => {
   test("an earlier server is not asked", async () => {
     expect(await draw(undefined, 75)).toBeUndefined();
     expect(asked).not.toContain(PATH);
+    expect(hidden()).toBe(false);
   });
-  test("the page does not wait for the answer", async () => {
+  // The note stands above controls, so they are not offered before it is read (ginsys/bronzeward#1773).
+  test("the panels wait for the answer, and a line says what is read", async () => {
     const read = reads.client.read;
     reads.client.read = ((path: string) => (path === PATH ? new Promise(() => {}) : read(path))) as typeof read;
-    const text = await draw(undefined);
+    await draw(undefined);
     reads.client.read = read;
-    expect(text).toBeUndefined();
-    expect(box.querySelectorAll("tbody .state")).not.toHaveLength(0);
-    expect(box.querySelector('section[aria-label="Machines"]')!.closest("[hidden]")).toBeNull();
+    expect(hidden()).toBe(true);
+    expect([...box.querySelectorAll("p")].some((p) => !p.closest("[hidden]") && p.textContent === "Loading which images each machine names")).toBe(true);
+  });
+  test("a later read keeps the panels and the note as they stand while it is out", async () => {
+    serve(3);
+    served[PATH] = { unnamed: [one(1, ["scheduler"])], unreadable: [] };
+    let held = false;
+    const client = { read: ((path: string) => (held && path === PATH ? new Promise(() => {}) : reads.client.read(path))) as typeof reads.client.read };
+    const page = (again: number) => h(ReadsProvider, { value: { ...reads, client, again } }, h(ShellContext, { value: { roles: ["viewer"], offline: false, revision: 76 } as never }, h(ClusterItem, { id: CL })));
+    await mount(page(0), ["viewer"]);
+    held = true;
+    await mount(page(1), ["viewer"]);
+    expect(hidden()).toBe(false);
+    expect(box.querySelector('[data-testid="unnamed-images"]')?.textContent).toContain("birch: scheduler");
   });
 });
 

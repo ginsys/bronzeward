@@ -52,6 +52,8 @@ cluster:
 		{"an alias is read", "x: &k {image: r}\nmachine: {type: worker, kubelet: *k}\n", []string{kubelet}, nil},
 		{"aliases that share mappings are not walked once per use", sharedAliases(60) + "machine: {type: worker, kubelet: *p60}\n",
 			nil, []string{kubelet}},
+		{"a collection is no image name", "machine: {type: worker, kubelet: {image: {}}}\n", nil, []string{kubelet}},
+		{"a list is no image name", "machine: {type: worker, kubelet: {image: [r]}}\n", nil, []string{kubelet}},
 		{"an empty image is no name", "machine: {type: controlplane, kubelet: {image: \"\"}}\n", nil, all},
 		{"worker naming nothing", worker, nil, []string{kubelet}},
 		{"worker naming its kubelet", docs(worker, doc("KubeletConfig", "image: r/kubelet:v1.37.1\n")), []string{kubelet}, nil},
@@ -91,8 +93,8 @@ cluster:
 			}
 		})
 	}
-	// Ingest accepts a mapping that refers to itself; reading it must end. A merge key is not read, as
-	// the reader of places refuses one.
+	// Ingest refuses a mapping that refers to itself, and reading a stored one must end all the same. A
+	// merge key is not read, as the reader of places refuses one.
 	for _, text := range []string{"a: [\n", "machine: {kubelet: &k {a: *k}}\n", "machine: {kubelet: &k {<<: *k}}\n",
 		"machine: {type: worker, kubelet: {<<: {image: r}}}\n", "machine: {type: worker, kubelet: {!!merge a: {image: r}}}\n",
 		"apiVersion: v1alpha1\n<<: {kind: KubeletConfig, image: r}\n"} {

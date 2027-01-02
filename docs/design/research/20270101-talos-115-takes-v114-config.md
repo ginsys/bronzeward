@@ -66,6 +66,6 @@ probe observe version=v1.15.0 same=true sameContent=true
 
 - `talosctl upgrade` was not run. Whether it leaves a node's configuration as it was is not known.
 - Containers have no system disk and no installer.
-- One added label. No other setting was changed, and drift was read once, after 60 seconds.
+- One added label. No other setting was changed, and drift was read twice, at once and after 60 seconds.
 - The kubelet image was named in the input (`kubeletImageUnset=false`). Nothing here measures what an
   unnamed Kubernetes image becomes.

@@ -251,7 +251,7 @@ function UnnamedImages({ set, machines }: { set: Unnamed | null | undefined; mac
   // An answer without its two lists of machines is no answer: it must not throw, and must not read as no such machine.
   const filled = (v: unknown) => typeof v === "string" && v !== "";
   const listed = (list: unknown, also: (m: Record<string, unknown>) => boolean) => Array.isArray(list) && list.every((m) => filled(m?.id) && also(m));
-  const strings = (v: unknown) => Array.isArray(v) && v.every(filled);
+  const strings = (v: unknown) => Array.isArray(v) && v.length > 0 && v.every(filled);
   if (set === null || !listed(set.unnamed, (m) => strings(m["images"])) || !listed(set.unreadable, () => true)) return <p data-testid="unnamed-images">{UNNAMED_NOT_READ}</p>;
   if (set.unnamed.length + set.unreadable.length === 0) return null;
   const shared = sharedAddresses(machines);
@@ -278,8 +278,14 @@ function UnnamedImages({ set, machines }: { set: Unnamed | null | undefined; mac
 export function ClusterItem({ id }: { id: string }) {
   const { go } = useReads();
   const revision = useServerRevision();
-  // Asked as the page opens and waited for by nothing.
-  const unnamed = useBody<Unnamed>(revision !== undefined && revision >= UNNAMED_REVISION ? `/clusters/${encodeURIComponent(id)}/unnamed-images` : undefined);
+  // A server of an earlier revision has no such route and is not asked.
+  const unnamedPath = revision !== undefined && revision >= UNNAMED_REVISION ? `/clusters/${encodeURIComponent(id)}/unnamed-images` : undefined;
+  const answer = useBody<Unnamed>(unnamedPath);
+  // The last answer stays while a later read is out, so the note keeps its place.
+  const answered = useRef<{ id: string; set: Unnamed | null }>(undefined);
+  if (answer !== undefined) answered.current = { id, set: answer };
+  const unnamed = answered.current?.id === id ? answered.current.set : undefined;
+  const imagesPending = unnamedPath !== undefined && unnamed === undefined;
   const c = useItem<Cluster>(`/clusters/${encodeURIComponent(id)}`);
   const pending = usePending(c, "the cluster");
   const [machines] = useList<Machine>("/machines", new URLSearchParams({ cluster: id }).toString(), true);
@@ -314,10 +320,12 @@ export function ClusterItem({ id }: { id: string }) {
   // A failed read ends its own wait only: a list still being read would push what stands below it when it arrives.
   // A list read again keeps its earlier result, a failure included, so whether it is being read counts too.
   const listed = drafts.kind !== "loading" && releases.kind !== "loading" && !draftsReading && !releasesReading;
-  if (listed && (facts !== undefined || failedRead(machines.kind))) settled.current = d.id;
+  // The note on unnamed images stands above controls too, so they wait for its read, however it ends.
+  if (listed && !imagesPending && (facts !== undefined || failedRead(machines.kind))) settled.current = d.id;
   const shown = settled.current === d.id;
   const waiting = machinesPending ?? (failedRead(drafts.kind) ? undefined : draftsPending) ?? (failedRead(releases.kind) ? undefined : releasesPending)
-    ?? (facts === undefined ? <Status>Loading each machine's state</Status> : undefined);
+    ?? (facts === undefined ? <Status>Loading each machine's state</Status> : undefined)
+    ?? (!shown && imagesPending ? <Status>Loading which images each machine names</Status> : undefined);
   const talos = talosLine(d.contract, items(machines));
   return (
     <>
