@@ -69,7 +69,7 @@ export function observed(m: Machine, now: number): string {
   return `${what}, ${age(o.at, now)}`;
 }
 
-// The Talos version the machine ran when a read last got it (API revision 72). A server of an earlier
+// The Talos version the machine ran when a read last got it (API revision 74). A server of an earlier
 // revision leaves the member out, and nothing is then known about it.
 export function talos(m: Machine, now: number): string {
   const r = m.runningTalos;

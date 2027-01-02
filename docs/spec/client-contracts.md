@@ -1529,7 +1529,7 @@ A command that shows one snapshot built from several reads (`status`, `recovery 
 table of `machine show`) shows nothing when an epoch change falls between the first and the last
 answer it shows, in every output form, because the earlier answers, with the facts they carry, no
 longer hold. `machine show -o json` and `-o yaml` print the machine answer alone, so they have no
-second read to compare. The table of `cluster show` is built the same way since API revision 72
+second read to compare. The table of `cluster show` is built the same way since API revision 74
 ([ginsys/bronzeward#1212](https://github.com/ginsys/bronzeward/issues/1212)): it reads the cluster, then all of
 its machines for the line that counts their Talos versions; `-o json` and `-o yaml` print the cluster answer
 alone and read no machine. After reads that all succeed, it says so and names the command that reads
