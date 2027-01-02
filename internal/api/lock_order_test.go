@@ -268,9 +268,9 @@ func TestPublishCommitLockOrder(t *testing.T) {
 			return false
 		}
 	}
-	for at, name := range []string{"installation", "first machine", "second machine", "first state", "second state",
-		"third state", "head 1", "head 2", "head 3", "head 4", "profile head", "draft", "operation", "first status",
-		"second status", "release insert"} {
+	for slot, name := range []string{"installation", "first machine", "second machine", "first state", "second state",
+		"third state", "changed head", "unchanged head", "shared head", "adoption", "profile head", "draft", "operation",
+		"first status", "second status", "release insert"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
@@ -298,7 +298,7 @@ func TestPublishCommitLockOrder(t *testing.T) {
 			}
 			// The providers' names sort one way and their objects the other. The identifiers take the one
 			// order in the subtest that holds the first status and the other in the next, so neither passes.
-			lowest := []string{"kv", "transit"}[at%2]
+			lowest := []string{"kv", "transit"}[slot%2]
 			if _, err := p.db.Exec(`UPDATE dependency_status
 				SET id = 'dep_' || repeat(CASE provider WHEN $1 THEN 'a' ELSE 'z' END, 26)`, lowest); err != nil {
 				t.Fatal(err)
@@ -312,6 +312,12 @@ func TestPublishCommitLockOrder(t *testing.T) {
 				t.Fatalf("%d statuses; want 2", len(statuses))
 			}
 			all := locks(t, p, second, uncovered, f.head, statuses)
+			// The heads sort by identifiers that differ between fixtures, so a head's case finds its lock by name:
+			// each of the four is held once.
+			at := slot
+			if i := slices.IndexFunc(all, func(l lock) bool { return l.name == name }); i >= 0 {
+				at = i
+			}
 			holder, err := p.db.Begin()
 			if err != nil {
 				t.Fatal(err)
