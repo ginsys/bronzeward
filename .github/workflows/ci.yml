@@ -221,6 +221,9 @@ jobs:
           cache_save: ${{ github.ref == 'refs/heads/main' }}
           install_args: go
       - run: mise exec -- go test -count=1 -timeout 20m -run '^(TestComparisonNested|TestComparisonNestedValue)$' -v ./internal/api
+        env:
+          # `mise exec` would otherwise install every missing tool of mise.toml first.
+          MISE_EXEC_AUTO_INSTALL: "false"
 
   go-seam:
     needs: scope
