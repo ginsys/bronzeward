@@ -363,8 +363,9 @@ write that takes the Ctrl-C ([§8.2](#82-errors)): the request can stall at the 
 
 On a card that the card list gives an `addressNote`
 ([persistence and API §3.1.2](persistence-api.md#the-network-cards-of-a-machine)), `config card`
-prints no command line where it stops, and none where its write is refused `stale-base`: it prints
-the sentence of the list and says what the person decides and where the values are read.
+prints no command line that writes where it stops, and none where its write is refused `stale-base`: it
+prints the sentence of the list and says what the person decides and where the values are read. A stopped
+repeat and an epoch change seen before the send still print a line that only reads.
 
 ### 3.3 Client actions with no route
 

@@ -564,11 +564,13 @@ func (e *env) configCard(args []string) (err error) {
 	asTyped := *e.typed
 	asTyped.words = slices.Clone(asTyped.words)
 	// A repeat reads only after its own checks, below (§8.4 item 4).
+	began := 0 // the server's revision when the command began
 	if rp == nil {
 		_, srv, err := c.Server()
 		if err != nil {
 			return err
 		}
+		began = srv.ApiRevision
 		if srv.ApiRevision < cardReadRevision {
 			return refusedArgs("the server serves API revision %d; config card reads the card before it writes it, which needs revision %d or later", srv.ApiRevision, cardReadRevision)
 		}
@@ -609,12 +611,13 @@ func (e *env) configCard(args []string) (err error) {
 		if was, err = e.cardGuard(c, asTyped, r, t, base, waits); err != nil {
 			return err
 		}
-		// The revision is read here, just before the write: a server upgraded since the command began takes was.
+		// The revision is read here, just before the write: a server upgraded since the command began takes was. One that
+		// has gone back since then is still sent was, which the send below refuses to do without.
 		_, srv, err := c.Server()
 		if err != nil {
 			return err
 		}
-		if srv.ApiRevision >= cardSeenRevision {
+		if max(began, srv.ApiRevision) >= cardSeenRevision {
 			in.Was = was.seen
 		}
 		return nil
