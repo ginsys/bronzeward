@@ -23,6 +23,7 @@ import (
 // kind names the resource of s.ids.
 var scopedReadOps = []scopedOp{
 	{"GET /clusters/{id}", "cluster"}, {"GET /clusters/{id}/document-kinds", "cluster"},
+	{"GET /clusters/{id}/unnamed-images", "cluster"},
 	{"GET /clusters/{id}/configuration", "cluster"},
 	{"GET /clusters/{id}/changes", "cluster"}, {"GET /clusters/{id}/changes/comparison", "cluster"},
 	{"GET /clusters/{id}/versions", "cluster"}, {"GET /clusters/{id}/versions/{release}", "cluster"},

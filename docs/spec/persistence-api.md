@@ -2044,6 +2044,34 @@ fragment, a profile or an assignment sets is not here: it says what the
 machines already have, as imported, and not what a release composes. A kind
 set on a machine but not yet published counts, because the newest revision does.
 
+#### 3.2.6 The machines that leave an image unnamed
+
+`GET /clusters/{id}/unnamed-images` (API revision 76), no query, no ETag,
+`Cache-Control: no-store`, any role on the cluster (`viewer` and above, a
+service included), says which machines leave a Kubernetes image to the default
+of their Talos ([compilation §10.2](compilation.md#102-pinning-and-refusals),
+[ginsys/bronzeward#1212](https://github.com/ginsys/bronzeward/issues/1212)):
+`{"unnamed": [{"id", "name", "images"}], "unreadable": [{"id", "name"}]}`, each
+list ordered by the machine's id, `images` naming the components left unnamed.
+
+A machine is judged on what it holds, which is what a Talos upgrade outside
+Bronzeward would meet: its Applied release where an apply set it, the import
+base of that release where an adoption did (an adoption sends the machine
+nothing, [execution §6.3](execution-recovery.md#63-adopt)), and before either
+its newest import. A name that is saved, imported or published and not
+applied has not reached the machine. A machine with no release and no import has
+no configuration and is in neither list. One whose configuration cannot be read,
+an Applied release with no redacted configuration among them, is in
+`unreadable`: it is not known to name its images. An unknown cluster, or an
+identifier that is not a cluster's, is `404 not-found` to a caller with a role
+everywhere; a caller whose roles are on single clusters gets `403 forbidden` for
+it, as for a cluster that caller has no role on.
+
+The read takes the redacted configuration of the release, or the sanitized text
+of the import, and answers machines and component names only: no image, value or
+document text. It is the same for every role on the cluster, and a hidden copy
+or an unreviewed import still counts, as for §3.2.5.
+
 ### 3.3 Talos access
 
 Design: [§7.1](../design/Talos_Configuration_and_Machine_Management_Design.md#71-responsibility-split-and-secret-ingress),
@@ -5859,6 +5887,7 @@ API revisions:
 | 73 | What a write of a card saw (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `POST /clusters/{id}/changes` takes `was` with `card`, and refuses `409` `rule: stale-base` where no row of the card waits and the card has something else by now; an earlier server answers `400` for the member, so a client reads `apiRevision` before it sends it. A card of the card list (§3.1.2) has `addressNote` where the write refuses one address more. No client minimum moves |
 | 74 | The Talos version a machine runs (§9.3, [ginsys/bronzeward#1212](https://github.com/ginsys/bronzeward/issues/1212)): a machine gains `runningTalos`. A client of an earlier revision is unaffected. A server of an earlier revision answers without the member. No client minimum moves |
 | 75 | What is attached by itself at a machine or a place (§3.1.2, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `GET /clusters/{id}/configuration` answers `attached`. A client of an earlier revision is unaffected. A server of an earlier revision answers without the member. No client minimum moves |
+| 76 | The machines that leave a Kubernetes image to the default of their Talos (§3.2.6, [ginsys/bronzeward#1212](https://github.com/ginsys/bronzeward/issues/1212)): `GET /clusters/{id}/unnamed-images`, for any role on the cluster. A client of an earlier revision is unaffected, and a client that reads it first reads `apiRevision`: an earlier server answers `404` for the route. No client minimum moves |
 
 ### 9.2 Resources and routes
 
@@ -5919,6 +5948,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `POST /clusters/{id}/kubeconfigs` (hand out an admin kubeconfig, §3.4; API revision 42; body `{}` or `lifetimeSeconds`); synchronous, no operation. The refusals and the idempotency record are those of the talosconfig route above, with the cause `no-kubernetes-ca` where the latest first key holds no Kubernetes CA | 201 with `kubeconfig`, `cluster`, `context`, `server`, `notAfter`, `serial`, `act`, `epoch`; an act (§10.5) | `warden`, human only |
 | `GET /clusters/{id}/talos-access` (whether Bronzeward holds the cluster's Talos CA key, §3.3 "Presence"; no query, no ETag; API revision 12): `present`, and `version` and `createdTime` when present, `reason` when not; `secretsMissing` where a first-key act names a set (API revision 41); never a key, a path or a policy | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `warden`; a service `author` and the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22) |
 | `GET /clusters/{id}/document-kinds` (the document kinds the cluster's machines already set, from what each machine's newest import base recorded, §3.2.5; no query, no ETag; API revision 48): `kinds`, the sorted kind names, and `legacy`, whether a document is the legacy configuration (no kind, and `machine`, `cluster`, `debug` or `persist`); names only, never document text, and it reads no stored copy | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `viewer` on the cluster |
+| `GET /clusters/{id}/unnamed-images` (the machines that leave a Kubernetes image to the default of their Talos, and those whose configuration cannot be read, §3.2.6; no query, no ETag; API revision 76): `unnamed`, each with `id`, `name` and the `images` left unnamed, and `unreadable`, each with `id` and `name`; machines and component names only, never an image or document text | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `viewer` on the cluster |
 | `GET /clusters/{id}/configuration?machine=…` (what one machine gets, setting by setting, and from where, §3.1.2; no ETag; API revision 54), or `?place=` with `all`, `controlplane` or `worker` (what stands at a place, API revision 56); exactly one of the two, and with `machine` also `cards=true` (the network cards, API revision 67): the members of §3.1.2. A caller who may not read the machine's own text is answered without its values | 200, `Cache-Control: no-store` | any role |
 | `POST /ingestions` (import or drift adoption of a machine's configuration), with `If-Match` carrying the named draft's ETag, which the operation binds | 202, `ingest`, created `running` with its staging claim (§5.1) | `warden`, human only (§10.3) |
 | `GET /ingestions/{id}/review` (the staged change of a paused ingestion, compilation §3.6) | 200, `Cache-Control: no-store` | `warden`, human only (§10.3) |
@@ -6609,12 +6639,13 @@ A machine's `runningTalos` (API revision 74) is `{"version", "at"}`: the Talos
 version the machine answered and the time of that observation, or null where no
 observation has read a version. The observation is the one of the highest basis
 (execution-recovery.md §4.1) that read the version, whatever its purpose, so a
-newer read that failed does not hide it, and it need not be the one that
+newer read that got no Talos version does not hide it, and it need not be the one that
 `observed` names. It is what the machine's endpoint answered: the observation's
 identity is not compared with the machine's here, so a read that another node
 answered at that endpoint counts too. The read gives no judgement on the version
 and starts no read of the machine. A server of an earlier revision leaves the
-member out, which is not null.
+member out, which is not null, and the clients then show no running Talos
+version and no count per minor version.
 
 **A machine's position** (API revision 6, served since
 [ginsys/bronzeward#879](https://github.com/ginsys/bronzeward/issues/879);
@@ -8010,12 +8041,13 @@ ladder, required; a route added since says that it did not exist.
 | `viewer` | the route did not exist (API revision 48, §3.2.5) | `GET /clusters/{id}/document-kinds` | 1 |
 | `viewer` | the route did not exist (API revision 54, §3.1.2) | `GET /clusters/{id}/configuration` | 1 |
 | `viewer` | the route did not exist (API revision 62, §3.7) | `GET /clusters/{id}/changes/comparison` | 1 |
+| `viewer` | the route did not exist (API revision 76, §3.2.6) | `GET /clusters/{id}/unnamed-images` | 1 |
 | `admin`, human only | the route did not exist (API revision 50, §9.2) | `GET /identities` | 1 |
 | human `author`; service `publisher` | the routes did not exist (API revision 57, §3.1.3) | `PUT /library/fragments/{name}`, `DELETE /library/fragments/{name}` | 2 |
 | human `author`; service `publisher` | the routes did not exist (API revision 59, §3.1.3) | `PUT /library/profiles/{name}`, `DELETE /library/profiles/{name}` | 2 |
 | `viewer` | the route did not exist (API revision 70, §3.8) | `GET /clusters/{id}/versions` | 1 |
 | `viewer` | the route did not exist (API revision 72, §3.8) | `GET /clusters/{id}/versions/{release}` | 1 |
-| **All** | | | **122** |
+| **All** | | | **123** |
 
 **What a person loses.** On the thirteen operations of the three rows from
 `POST /ingestions` to `GET /clusters/{id}/talos-access`, an `author` or a
@@ -8094,7 +8126,7 @@ file corrected its comment that said library scope is refused, which it is not
 
 **Tests the contract requires.** Each with a control that can fail.
 
-1. For all 122 operations, from a table of floors written in the test and not
+1. For all 123 operations, from a table of floors written in the test and not
    derived from the server's route table: a human granted each single role, and
    a service granted each of `viewer`, `author` and `publisher`, with and
    without each permission. Admitted at the floor and above; refused `403` with
@@ -8622,12 +8654,12 @@ without running the request's transaction body, so a check made there would
 answer a person who lost the role. Not chosen: the check inside each
 transaction; `404` for another cluster's resource.
 
-**Where each of the 122 operations of §10.3.4 finds its cluster.** The route's
+**Where each of the 123 operations of §10.3.4 finds its cluster.** The route's
 floor does not change; it is checked on the cluster named here.
 
 | Cluster read from | Operations | Count |
 | --- | --- | ---: |
-| the path | `GET /clusters/{id}`, `POST /clusters/{id}/first-keys`, `GET /clusters/{id}/talos-access`, `GET /clusters/{id}/proposals`, `GET /clusters/{id}/document-kinds`, `GET /clusters/{id}/configuration`, `POST /clusters/{id}/talosconfigs`, `POST /clusters/{id}/kubeconfigs`, `GET /clusters/{id}/changes`, `POST /clusters/{id}/changes`, `DELETE /clusters/{id}/changes/{change}`, `GET /clusters/{id}/changes/comparison`, `GET /clusters/{id}/versions`, `GET /clusters/{id}/versions/{release}` | 14 |
+| the path | `GET /clusters/{id}`, `POST /clusters/{id}/first-keys`, `GET /clusters/{id}/talos-access`, `GET /clusters/{id}/proposals`, `GET /clusters/{id}/document-kinds`, `GET /clusters/{id}/configuration`, `POST /clusters/{id}/talosconfigs`, `POST /clusters/{id}/kubeconfigs`, `GET /clusters/{id}/changes`, `POST /clusters/{id}/changes`, `DELETE /clusters/{id}/changes/{change}`, `GET /clusters/{id}/changes/comparison`, `GET /clusters/{id}/versions`, `GET /clusters/{id}/versions/{release}`, `GET /clusters/{id}/unnamed-images` | 15 |
 | the machine | `GET /machines/{id}`, `GET /machines/{id}/observations`, `GET /machines/{id}/position`, `GET /machines/{id}/timeline`, `POST /machines/{id}/talos-endpoints`, `POST /machines/{id}/names`, `POST /machines/{id}/freezes`, `POST /machines/{id}/unfreezes`, `GET /import-base-revisions/{id}`, `GET /import-base-revisions/{id}/document`, `POST /import-base-revisions/{id}/hides` | 11 |
 | the draft | `GET /drafts/{id}`, `GET /drafts/{id}/impact`, `PUT /drafts/{id}/fragments/{name}`, `DELETE /drafts/{id}/fragments/{name}`, `PUT /drafts/{id}/profiles/{name}`, `DELETE /drafts/{id}/profiles/{name}`, `PUT /drafts/{id}/assignments/{machine}`, `DELETE /drafts/{id}/assignments/{machine}`, `PUT /drafts/{id}/adoptions/{kind}/{name}`, `DELETE /drafts/{id}/adoptions/{kind}/{name}`, `POST /drafts/{id}/adoptions/{kind}/{name}/detachments`, `POST /drafts/{id}/discard`, `POST /drafts/{id}/publications`, `PUT /drafts/{id}/import-bases/{machine}`, `POST /drafts/{id}/proposal-acceptances` | 15 |
 | the ingestion: the cluster its staging claim records, for an import and a draft update alike | `GET /ingestions/{id}`, `GET /ingestions/{id}/review`, `POST /ingestions/{id}/marks`, `POST /ingestions/{id}/continuations`, `POST /ingestions/{id}/takeovers`, `POST /ingestions/{id}/abandonments` | 6 |
@@ -8645,7 +8677,7 @@ floor does not change; it is checked on the cluster named here.
 | none | `GET /identity`, `POST /identity/token-renewals`, `GET /server`, `GET /principals`, `GET /acts`, `GET /recovery`, `POST /clusters`, `POST /discoveries`, `GET /grants`, `GET /grants/{id}`, `GET /cluster-deletions`, `GET /cluster-deletions/{id}` | 12 |
 | none: `admin`, which is installation-wide only | `POST /recovery/entries`, `POST /recovery/exits`, `POST /recovery/scopes/{machine}/marks`, `POST /recovery/scopes/{machine}/releases`, `POST /recovery/accountings`, `POST /operations/{id}/attempts/{attempt}/accountings`, `POST /operations/{id}/takeovers`, `POST /operations/{id}/resolutions`, `POST /identity-revocations`, `POST /grants`, `POST /grants/{id}/revocations`, `GET /clusters/{id}/deletion`, `POST /clusters/{id}/deletions`, `GET /identities` | 14 |
 | none: the library spans clusters, so installation-wide only (§10.6 "The library") | `PUT /library/fragments/{name}`, `DELETE /library/fragments/{name}`, `PUT /library/profiles/{name}`, `DELETE /library/profiles/{name}` | 4 |
-| **All** | | **122** |
+| **All** | | **123** |
 
 `GET /identity` needs no role, as today. A service's roles are
 installation-wide, so nothing here changes what a service may do.

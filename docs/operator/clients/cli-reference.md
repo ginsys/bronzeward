@@ -324,7 +324,8 @@ usage: bronzewardctl cluster show <cluster>
 
 show one cluster.
 
-<cluster> is an identifier or the name of one cluster.
+<cluster> is an identifier or the name of one cluster. Under the table it names the machines that leave a
+Kubernetes image to the default of their Talos, which an upgrade of Talos changes.
 
 Roles: any.
 

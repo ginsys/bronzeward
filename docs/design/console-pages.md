@@ -435,8 +435,11 @@ Each section: **who** comes and why; **shows**, in order; **states**; **actions*
   failure is shown above the table. A machines read that failed still shows no table.
 - **While it loads** ([ginsys/bronzeward#1773](https://github.com/ginsys/bronzeward/issues/1773)): until the lists and
   the machines' positions are read, the bar says "Reading the next step.", the strip, where the lists say it is shown,
-  has no stage, and the panels are not shown; a line says what is being read. So no button under the bar is offered
-  before its place is final. Once shown, the panels stay through a later read. A list read that failed ends its own wait
+  has no stage, and the panels are not shown; a line says what is being read. The panels also wait for the read of the
+  machines that leave a Kubernetes image unnamed, because its note stands above controls: that read ends when it is
+  answered or fails, and a server without the route is not asked. So no button under the bar is offered
+  before its place is final. Once shown, the panels stay through a later read, and the note keeps what it said until
+  that read ends. A list read that failed ends its own wait
   only: the panels still wait for the other lists. A machines read that failed shows them, with no bar and no strip. For a warden, "Administrator access" and what stands under it are also not shown until the
   Talos access read above them has ended, a failed read included; the line says that it is checking.
 - **A read again** of the machines' positions is used only once every one of them has answered, a failed read counting

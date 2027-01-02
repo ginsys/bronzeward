@@ -3117,7 +3117,8 @@ outcomes through both implementations (E3 §4.3); the choice belongs to
 - **A node runs the cluster's contract or a newer listed minor.** Releases are
   compiled for the cluster's contract. At publication and at apply, each node
   runs that minor or a newer one on the list of supported contracts
-  ([ginsys/bronzeward#1212](https://github.com/ginsys/bronzeward/issues/1212)).
+  ([A cluster that moves to a newer Talos version](../design/talos-version-move.md),
+  [ginsys/bronzeward#1212](https://github.com/ginsys/bronzeward/issues/1212)).
   An older minor and an unlisted one are refused. A renderer is no stand-in for the contract: in
   E3, a v1.13 renderer's output was accepted by the v1.13.6 node and a v1.14
   renderer's was refused (E3 §8).
@@ -3128,7 +3129,9 @@ outcomes through both implementations (E3 §4.3); the choice belongs to
   images, each unless the component is switched off. The release's Kubernetes
   version is also inside the window of the node's running minor. The images and
   switches are read from the redacted configuration: an image that it hides
-  counts as named, and a switch that it hides counts as on.
+  counts as named, and a switch that it hides counts as on. A text with a YAML
+  merge key, or with an alias that leads back to itself, is not read: it is not
+  known to name an image.
 - **A name is not taken away.** A publication is refused where a machine's newest
   release names one of these images and the new one leaves it unnamed, whatever
   the node runs. The version in the name may change. A release that stores no

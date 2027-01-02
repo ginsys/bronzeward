@@ -790,6 +790,34 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/DocumentKindsBody'}
         default: {$ref: '#/components/responses/Problem'}
+  /clusters/{id}/unnamed-images:
+    get:
+      operationId: getClustersIdUnnamedImages
+      tags: [clusters]
+      x-bronzeward-roles: [viewer, author, publisher, warden, admin]
+      description: >-
+        The cluster's machines that leave a Kubernetes image to the default of their Talos (persistence and
+        API §3.2), judged on what each machine holds: its Applied release after an apply, the import it was
+        adopted with after an adoption, and its newest import before either; and the machines whose
+        configuration cannot be read. It answers machines and component names, never an image or a document
+        text, so a machine whose stored copy the caller may not read still counts. API revision 76.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: OK.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+            Bronzeward-Request-ID: {$ref: '#/components/headers/RequestID'}
+            Bronzeward-Epoch: {$ref: '#/components/headers/Epoch'}
+            Bronzeward-Recovery-Mode: {$ref: '#/components/headers/RecoveryMode'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UnnamedImagesBody'}
+        default: {$ref: '#/components/responses/Problem'}
   /clusters/{id}/configuration:
     get:
       operationId: getClustersIdConfiguration
@@ -5395,6 +5423,39 @@ components:
           type: array
           items: {type: string}
         legacy: {type: boolean}
+      additionalProperties: false
+    UnnamedImagesBody:
+      type: object
+      required: [unnamed, unreadable]
+      description: >-
+        The cluster's machines that leave a Kubernetes image to the default of their Talos, and those whose
+        configuration cannot be read, each ordered by id. Machines and component names only.
+      properties:
+        unnamed:
+          type: array
+          items: {$ref: '#/components/schemas/UnnamedImagesMachine'}
+        unreadable:
+          type: array
+          items: {$ref: '#/components/schemas/MachineNameRef'}
+      additionalProperties: false
+    UnnamedImagesMachine:
+      type: object
+      required: [id, name, images]
+      properties:
+        id: {type: string}
+        name: {type: [string, 'null']}
+        images:
+          type: array
+          description: The components left unnamed.
+          minItems: 1
+          items: {type: string, enum: [kubelet, API server, controller manager, scheduler, proxy]}
+      additionalProperties: false
+    MachineNameRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string}
+        name: {type: [string, 'null']}
       additionalProperties: false
     ConfigurationBody:
       type: object

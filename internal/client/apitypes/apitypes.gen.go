@@ -2165,6 +2165,33 @@ func (e TokenRenewalBodyPermissions) Valid() bool {
 	}
 }
 
+// Defines values for UnnamedImagesMachineImages.
+const (
+	UnnamedImagesMachineImagesAPIServer         UnnamedImagesMachineImages = "API server"
+	UnnamedImagesMachineImagesControllerManager UnnamedImagesMachineImages = "controller manager"
+	UnnamedImagesMachineImagesKubelet           UnnamedImagesMachineImages = "kubelet"
+	UnnamedImagesMachineImagesProxy             UnnamedImagesMachineImages = "proxy"
+	UnnamedImagesMachineImagesScheduler         UnnamedImagesMachineImages = "scheduler"
+)
+
+// Valid indicates whether the value is a known member of the UnnamedImagesMachineImages enum.
+func (e UnnamedImagesMachineImages) Valid() bool {
+	switch e {
+	case UnnamedImagesMachineImagesAPIServer:
+		return true
+	case UnnamedImagesMachineImagesControllerManager:
+		return true
+	case UnnamedImagesMachineImagesKubelet:
+		return true
+	case UnnamedImagesMachineImagesProxy:
+		return true
+	case UnnamedImagesMachineImagesScheduler:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for VersionMachineOwnText.
 const (
 	VersionMachineOwnTextHidden  VersionMachineOwnText = "hidden"
@@ -4571,6 +4598,12 @@ type MachineInput struct {
 // MachineInputPlatform defines model for MachineInput.Platform.
 type MachineInputPlatform string
 
+// MachineNameRef defines model for MachineNameRef.
+type MachineNameRef struct {
+	Id   string  `json:"id"`
+	Name *string `json:"name"`
+}
+
 // MarkInput defines model for MarkInput.
 type MarkInput struct {
 	Marks []string `json:"marks"`
@@ -5677,6 +5710,24 @@ type TokenRenewalBody struct {
 
 // TokenRenewalBodyPermissions defines model for TokenRenewalBody.Permissions.
 type TokenRenewalBodyPermissions string
+
+// UnnamedImagesBody The cluster's machines that leave a Kubernetes image to the default of their Talos, and those whose configuration cannot be read, each ordered by id. Machines and component names only.
+type UnnamedImagesBody struct {
+	Unnamed    []UnnamedImagesMachine `json:"unnamed"`
+	Unreadable []MachineNameRef       `json:"unreadable"`
+}
+
+// UnnamedImagesMachine defines model for UnnamedImagesMachine.
+type UnnamedImagesMachine struct {
+	Id string `json:"id"`
+
+	// Images The components left unnamed.
+	Images []UnnamedImagesMachineImages `json:"images"`
+	Name   *string                      `json:"name"`
+}
+
+// UnnamedImagesMachineImages defines model for UnnamedImagesMachine.Images.
+type UnnamedImagesMachineImages string
 
 // UnreadValue defines model for UnreadValue.
 type UnreadValue struct {

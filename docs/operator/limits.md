@@ -50,11 +50,24 @@ Results hold for that topology only. A cluster can also have Talos v1.15; the fi
 - **A machine may run a newer Talos version than its cluster.** Bronzeward publishes for it and applies
   to it when its configuration names the Kubernetes images: the kubelet, and on a control plane also the
   API server, controller manager, scheduler and proxy that are switched on. Name them and apply before
-  you upgrade the machine, because Talos fills an unnamed image with its own newer version. It also
+  you upgrade the machine, because Talos fills an unnamed image with its own newer version. A
+  cluster's page and `bronzewardctl cluster show` name the machines that leave one unnamed, judged on
+  what each holds: what was last applied, or the import that was last adopted, whichever came later,
+  and before both its newest import. It also
   refuses a Kubernetes version that the machine's Talos does not take. An older machine, or a version
   that Bronzeward does not support, is refused as before. A name that a machine's last published
   configuration has cannot be taken away; you can change its version. Where that published
   configuration cannot be shown, Bronzeward knows none of its names and does not refuse.
+- **Where Bronzeward cannot tell which images a machine's configuration names, check them on the
+  machine** before you upgrade its Talos. An imported configuration with a YAML merge key is one such
+  case. `talosctl -n <address> get machineconfig v1alpha1 -o jsonpath='{.spec}'`
+  prints the configuration in use, with its secrets: do not paste or keep the output. The kubelet's
+  image is `machine.kubelet.image`,
+  or `image` in the `KubeletConfig` document. On a control plane also look at
+  `cluster.apiServer.image`, `cluster.controllerManager.image`, `cluster.scheduler.image` and
+  `cluster.proxy.image`, or `image` in the `KubeAPIServerConfig`, `KubeControllerManagerConfig`,
+  `KubeSchedulerConfig` and `KubeProxyConfig` documents. A later version, published and applied for
+  another reason, can make the configuration readable to Bronzeward again.
 - **Read the running Kubernetes version before you name one after a Talos upgrade.** A machine that you
   upgraded without a named kubelet runs a newer one. The refusal names a version that is not read from
   the machine: at publication, the one that the machines of the draft name, or the default of the

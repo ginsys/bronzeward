@@ -20,7 +20,8 @@ label, `node.example.test/probe: synthetic-one`; the value `synthetic-two` serve
 
 ## How to repeat it
 
-It needs Docker, the repository's Go toolchain, the two `talosctl` binaries and a free `10.57.0.0/24`.
+It needs Docker on the same machine (the probe dials the containers' addresses), the repository's Go
+toolchain, the two `talosctl` binaries and a free `10.57.0.0/24`.
 From the root of the repository:
 
 ```sh
@@ -47,9 +48,9 @@ nodes:
 | Dry run with machine type `bogus` planted | refused: `unknown machine type "bogus"` |
 | v1.14 output against v1.15 output of the same input | equal byte for byte |
 | Apply the v1.14 output | accepted |
-| Read back, at once and after 60 s | same bytes, no drift |
+| Read back, at once and after 60 s | drift check and content comparison match |
 | Apply the v1.15 output | accepted |
-| Read back, at once and after 60 s | same bytes, no drift |
+| Read back, at once and after 60 s | drift check and content comparison match |
 | Apply a changed label, compare with the earlier output | reported as different |
 
 The lines behind one row, from the worker:
@@ -65,6 +66,6 @@ probe observe version=v1.15.0 same=true sameContent=true
 
 - `talosctl upgrade` was not run. Whether it leaves a node's configuration as it was is not known.
 - Containers have no system disk and no installer.
-- One added label. No other setting was changed, and drift was read once, after 60 seconds.
+- One added label. No other setting was changed, and drift was read twice, at once and after 60 seconds.
 - The kubelet image was named in the input (`kubeletImageUnset=false`). Nothing here measures what an
   unnamed Kubernetes image becomes.

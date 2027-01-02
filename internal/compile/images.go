@@ -52,6 +52,9 @@ func ImageNaming(text string) (Naming, error) {
 		if len(doc.Content) == 0 {
 			continue
 		}
+		if unread(doc.Content[0], map[*yaml.Node]bool{}) {
+			return Naming{}, errors.New("compile: the configuration holds a merge key or refers to itself")
+		}
 		if kind := scalarMember(doc.Content[0], "kind"); kind != "" {
 			own[kind] = doc.Content[0]
 		} else if v1alpha1 == nil {
@@ -69,7 +72,7 @@ func ImageNaming(text string) (Naming, error) {
 		if c.off != nil && (says(at(v1alpha1, c.off...), true) || says(at(own[c.kind], "enabled"), false)) {
 			continue
 		}
-		set := func(v *yaml.Node) bool { return v != nil && (v.Kind != yaml.ScalarNode || v.Value != "") }
+		set := func(v *yaml.Node) bool { return v != nil && v.Kind == yaml.ScalarNode && v.Value != "" }
 		if set(at(v1alpha1, c.image...)) || set(at(own[c.kind], "image")) {
 			n.Named = append(n.Named, c.name)
 		} else {
@@ -79,15 +82,37 @@ func ImageNaming(text string) (Naming, error) {
 	return n, nil
 }
 
-// at is the node at path in a document, nil where it says nothing.
+// at is the node at path in a document, nil where there is none or it is a null. It does not look at
+// what the node holds: aliases can share a mapping so often that a walk over every use does not end.
 func at(n *yaml.Node, path ...string) *yaml.Node {
 	for _, key := range path {
 		if n == nil {
 			return nil
 		}
-		n = memberOf(n, key)
+		n = members(n)[key]
+	}
+	if n != nil && n.ShortTag() == "!!null" {
+		return nil
 	}
 	return n
+}
+
+// unread reports what ImageNaming does not read under n: a merge key, as the reader of places refuses
+// one, and an alias that leads back to a node that holds it, so that a walk would not end. open holds
+// each node walked, true while the walk is inside it.
+func unread(n *yaml.Node, open map[*yaml.Node]bool) bool {
+	n = unalias(n)
+	if inside, seen := open[n]; seen {
+		return inside
+	}
+	open[n] = true
+	for i, c := range n.Content {
+		if n.Kind == yaml.MappingNode && i%2 == 0 && unalias(c).ShortTag() == "!!merge" || unread(c, open) {
+			return true
+		}
+	}
+	open[n] = false
+	return false
 }
 
 // says reports whether n is the boolean want.

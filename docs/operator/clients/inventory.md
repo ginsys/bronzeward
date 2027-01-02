@@ -58,7 +58,9 @@ the State column when no state applies. The web page words a machine's state as 
    cluster's page shows its machines and its open drafts, then **About this cluster** with its
    endpoint and the Talos version its configuration is written for. Above the machines it says that
    version again, with how many machines run which version; the sentence "Machines run …" opens the
-   Machines page for that cluster. A person with the `warden` role also sees the cluster's **Talos access** line.
+   Machines page for that cluster. Under its machines it names those that leave a Kubernetes image to
+   the default of their Talos, which [an upgrade of Talos changes](../limits.md#behaviour-to-know). A
+   person with the `warden` role also sees the cluster's **Talos access** line.
 4. The page ends with "Health is not checked."
 
 ## Read the columns, and what they do not establish
@@ -103,9 +105,10 @@ both as they were.
 
 These commands and pages start no read of a machine. A machine is read when Bronzeward adopts,
 applies or publishes for it, and on its checks for drift, so the time beside a version can be old. A
-newer read that failed keeps the older version. A version other than the one the configuration is
-written for is shown as it is, with no warning. A server from before this says nothing of versions,
-and `cluster show -o json` answers the cluster alone, without the counts.
+newer read that got no Talos version keeps the older version. A version other than the one the
+configuration is written for is shown as it is, with no warning. With a server from before this, the
+clients leave out the running Talos version and the counts per minor version. `cluster show -o json`
+answers the cluster alone, without the counts.
 
 Read one machine and its history with `machine show`, `machine observations` and `machine
 timeline`. Every command that takes a `<machine>` accepts its name as well as its ID. The

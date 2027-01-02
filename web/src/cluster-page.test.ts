@@ -92,6 +92,87 @@ describe("the reads of the cluster page", () => {
   });
 });
 
+// ginsys/bronzeward#1212: the machines that leave a Kubernetes image to the default of their Talos.
+describe("the machines that leave an image unnamed", () => {
+  const PATH = `/clusters/${CL}/unnamed-images`;
+  const draw = async (body: unknown, revision = 76, without?: string) => {
+    serve(3);
+    if (body !== undefined) served[PATH] = body;
+    if (without !== undefined) delete served[without];
+    // A client of its own: the page keeps a body it has read for as long as the client lives.
+    const own = { ...reads, client: { read: reads.client.read } };
+    await mount(h(ReadsProvider, { value: own }, h(ShellContext, { value: { roles: ["viewer"], offline: false, revision } as never }, h(ClusterItem, { id: CL }))), ["viewer"]);
+    return box.querySelector('[data-testid="unnamed-images"]')?.textContent;
+  };
+  const one = (n: number, images: string[]) => ({ id: `mch_${n}x`, name: names[n], images });
+
+  test("machines with the same images share a line, and the note says what to do before an upgrade", async () => {
+    const text = await draw({ unnamed: [one(2, ["kubelet", "proxy"]), one(0, ["kubelet", "proxy"]), one(1, ["scheduler"])], unreadable: [] });
+    expect([...box.querySelectorAll('[data-testid="unnamed-images"] li')].map((e) => e.textContent)).toEqual(["ash and cedar: kubelet and proxy", "birch: scheduler"]);
+    expect(text).toContain("to the default of their Talos");
+    expect(text).toContain("Before you upgrade");
+    expect(text).toContain("adopt a machine that was only imported first");
+    expect(text).not.toContain("cannot read");
+    expect(shown()).not.toMatch(ID);
+  });
+  test("machines whose configuration cannot be read are said apart, in one sentence", async () => {
+    const text = await draw({ unnamed: [], unreadable: [{ id: "mch_1x", name: "birch" }, { id: "mch_0x", name: "ash" }] });
+    expect(text).toBe("Bronzeward cannot tell which Kubernetes images the configuration of ash and birch names. Check on each machine that its configuration names them before you upgrade its Talos.");
+  });
+  test("no such machine, no note", async () => {
+    expect(await draw({ unnamed: [], unreadable: [] })).toBeUndefined();
+    expect(asked).toContain(PATH);
+  });
+  const hidden = () => box.querySelector('section[aria-label="Machines"]')!.closest("[hidden]") !== null;
+  test("a read that fails is said, and the panels show", async () => {
+    expect(await draw(undefined)).toContain("could not be read");
+    expect(box.querySelectorAll("tbody .state")).not.toHaveLength(0);
+    expect(hidden()).toBe(false);
+  });
+  test("an answer without its two lists is a read that failed", async () => {
+    expect(await draw({})).toContain("could not be read");
+    expect(await draw({ unnamed: [] })).toContain("could not be read");
+  });
+  test("an answer with an entry that names no machine is a read that failed", async () => {
+    for (const body of [{ unnamed: [null], unreadable: [] }, { unnamed: [{ id: "mch_1x", name: "birch" }], unreadable: [] }, { unnamed: [], unreadable: [null] },
+      { unnamed: [], unreadable: [{ id: "", name: null }] }, { unnamed: [{ id: "mch_1x", name: "birch", images: [null] }], unreadable: [] },
+      { unnamed: [{ id: "mch_1x", name: "birch", images: [""] }], unreadable: [] }, { unnamed: [{ id: "mch_1x", name: "birch", images: [] }], unreadable: [] },
+      { unnamed: [{ id: "", name: "birch", images: ["proxy"] }], unreadable: [] }]) {
+      expect(await draw(body), JSON.stringify(body)).toContain("could not be read");
+    }
+  });
+  test("a list of machines that could not be read does not hide the note", async () => {
+    const text = await draw({ unnamed: [one(1, ["scheduler"])], unreadable: [] }, 76, "/machines");
+    expect(text).toContain("birch: scheduler");
+  });
+  test("an earlier server is not asked", async () => {
+    expect(await draw(undefined, 75)).toBeUndefined();
+    expect(asked).not.toContain(PATH);
+    expect(hidden()).toBe(false);
+  });
+  // The note stands above controls, so they are not offered before it is read (ginsys/bronzeward#1773).
+  test("the panels wait for the answer, and a line says what is read", async () => {
+    const read = reads.client.read;
+    reads.client.read = ((path: string) => (path === PATH ? new Promise(() => {}) : read(path))) as typeof read;
+    await draw(undefined);
+    reads.client.read = read;
+    expect(hidden()).toBe(true);
+    expect([...box.querySelectorAll("p")].some((p) => !p.closest("[hidden]") && p.textContent === "Loading which images each machine names")).toBe(true);
+  });
+  test("a later read keeps the panels and the note as they stand while it is out", async () => {
+    serve(3);
+    served[PATH] = { unnamed: [one(1, ["scheduler"])], unreadable: [] };
+    let held = false;
+    const client = { read: ((path: string) => (held && path === PATH ? new Promise(() => {}) : reads.client.read(path))) as typeof reads.client.read };
+    const page = (again: number) => h(ReadsProvider, { value: { ...reads, client, again } }, h(ShellContext, { value: { roles: ["viewer"], offline: false, revision: 76 } as never }, h(ClusterItem, { id: CL })));
+    await mount(page(0), ["viewer"]);
+    held = true;
+    await mount(page(1), ["viewer"]);
+    expect(hidden()).toBe(false);
+    expect(box.querySelector('[data-testid="unnamed-images"]')?.textContent).toContain("birch: scheduler");
+  });
+});
+
 describe("a position read again", () => {
   test("a read again that finds no answer withdraws what was shown, so no claim of done outlives it", async () => {
     serve(1);

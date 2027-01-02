@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import type { components } from "./api/v1";
 import { ReadsProvider, type Reads } from "./list.tsx";
 import { causeOf, CLOSING, ENDED, follow, LIVE, OperationTimeline, Outcome, type Row, rowOf, seenUnder, SERVER_TIMES_UNREAD, TimelineRows, type TimelineView, timelineView } from "./operation.tsx";
+import { RequestRef, storedProblem } from "./problems.tsx";
 import { RESTORED } from "./progress.ts";
 import { API_BASE, Client } from "./request.ts";
 
@@ -299,11 +300,40 @@ describe("the timeline (ginsys/bronzeward#359, W8)", () => {
     expect(line).not.toContain("No applied release");
   });
 
-  test("a refused import says what the server found wrong beside its rule and paths; a refused publication keeps to its message", () => {
-    const error = { type: "urn:bronzeward:problem:validation-failed", title: "x", status: 422, detail: "write the key in quotes", rule: "merge-key", paths: ["doc[0]"] };
-    const line = (kind: string) => text(h(Outcome, { o: op({ kind, state: "failed", error: error as never }) }));
-    expect(line("ingest")).toContain("The rule: merge-key. The paths: doc[0]. The server says: write the key in quotes.");
-    expect(line("publish")).not.toContain("The server says");
+  const refused = (kind: string, e: Record<string, unknown>) =>
+    text(h(Outcome, { o: op({ kind, state: "failed", error: { type: "urn:bronzeward:problem:validation-failed", title: "x", status: 422, ...e } as never }) }));
+
+  test("a refused import or publication says what the server found wrong, before its rule and paths", () => {
+    const e = { detail: "write the key in quotes", rule: "merge-key", paths: ["doc[0]"] };
+    for (const kind of ["ingest", "publish"]) expect(refused(kind, e)).toContain("The server says: write the key in quotes. The rule: merge-key. The paths: doc[0].");
+  });
+
+  test("a publication refused for a machine's version says which version and what to do (ginsys/bronzeward#1212)", () => {
+    const detail = "Publication refused: w1 runs Talos v1.15 and leaves the proxy image unnamed; name the Kubernetes version first.";
+    expect(refused("publish", { detail, rule: "publication-version", cause: "unnamed-image" })).toBe(`Failed: unnamed-image. The server says: ${detail} The rule: publication-version.`);
+    expect(refused("publish", { detail: "Publication refused by its node evidence check.", rule: "publication-identity", cause: "identity-mismatch" }))
+      .toBe("Failed: identity-mismatch. The server says: Publication refused by its node evidence check. The rule: publication-identity.");
+  });
+
+  test("a publication refused by something other than the configuration says the server's sentence too (ginsys/bronzeward#1212)", () => {
+    const detail = "Publication refused by its node evidence check: no first key is recorded for the cluster.";
+    expect(refused("publish", { type: "urn:bronzeward:problem:dependency-unavailable", status: 503, detail, rule: "publication-evidence" }))
+      .toBe(`Failed: dependency-unavailable. The server says: ${detail} The rule: publication-evidence.`);
+  });
+
+  test("a 409 says its sentence, and a detail that is no text is left out", () => {
+    const detail = "Publication refused: the draft moved after the publication bound it.";
+    const error = { type: "urn:bronzeward:problem:stale-input", status: 409, rule: "stale-draft" };
+    expect(refused("publish", { ...error, detail })).toBe(`Failed: stale-input. The server says: ${detail} The rule: stale-draft.`);
+    expect(refused("publish", { ...error, detail: null })).toBe("Failed: stale-input. The rule: stale-draft.");
+    // The operation page draws a reference block of the stored problem too.
+    expect(() => html(h(RequestRef, storedProblem({ ...error, title: "x", detail: null, instance: null })))).not.toThrow();
+  });
+
+  test("a refusal without a sentence, or with the server's message, says nothing twice", () => {
+    expect(refused("publish", { rule: "merge-key" })).toBe("Failed: validation-failed. The rule: merge-key.");
+    const both = refused("publish", { detail: "Publication refused: the configuration was refused (merge-key).", rule: "merge-key", message: "write the key in quotes" });
+    expect(both).toBe("Failed: validation-failed. The rule: merge-key. The server says: write the key in quotes.");
   });
 
   test("the page says it follows the operation and that closing it stops nothing, and has no retry control", () => {

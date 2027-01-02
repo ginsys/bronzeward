@@ -194,12 +194,14 @@ export const withKinds = (text: string): string =>
 // A server sentence as the page prints it. The kinds go in before the cut, so that no cut identifier prints in part.
 export const shownText = (text: string): string => safeSentence(withKinds(text));
 // The detail as the page prints it.
-export const shownDetail = (p: Problem): string | undefined => (p.detail !== undefined && refusedAt(p) === "" ? shownText(p.detail) : undefined);
+// A stored document may hold any value as its detail.
+export const shownDetail = (p: Problem): string | undefined => (typeof p.detail === "string" && refusedAt(p) === "" ? shownText(p.detail) : undefined);
 
 // Why a configuration was refused, from the problem document a failed publication or import carries (compilation
 // §8.3): the rule, the input, the paths and the server's message, as safe text, shown as the server serves them (an
 // identifier in the message reads as its kind). A fragment
-// input is shown by the name and layer the server adds, with its position in brackets. The server redacts a message by
+// input is shown by the name and layer the server adds, with its position in brackets. Where the document has no
+// `message`, the server's sentence (its detail) stands first: it says what to do. The server redacts a message by
 // template and searches the rest for exact copies of resolved strings of six bytes or more, so a shorter copy, or a copy
 // of an integer or a boolean inside an authored literal, is not detected, and a message or a path may quote an authored
 // literal from a fragment (compilation §8.3, §8.4). A run of tabs and line breaks in the message reads as one space, as
@@ -240,6 +242,8 @@ export function whyRefused(e: Record<string, unknown> | null | undefined): { fac
   const at = input === undefined ? undefined : input === "base" ? "the base" : INPUT.test(input) ? place(INPUT.exec(input)![1]!) : safeWord(input);
   const more = paths.length > MAX_PATHS ? ` and ${paths.length - MAX_PATHS} more` : "";
   const facts = [
+    // A `message` is the server's own words already; its detail then only names the rule again.
+    message === undefined ? says(shownDetail(storedProblem(e ?? {}).problem)).trim() : "",
     rule === undefined ? "" : rule === "invalid" ? RULE_INVALID : `The rule: ${safeWord(rule)}.`,
     at === undefined ? "" : `The input: ${at}.`,
     paths.length === 0 ? "" : `The paths: ${paths.slice(0, MAX_PATHS).map((p) => safeWord(p)).join(", ")}${more}.`,
@@ -284,18 +288,19 @@ export const referenceText = (p: Problem, status: number | undefined) => referen
 export function storedProblem(e: Record<string, unknown>): { problem: Problem; status: number | undefined } {
   const str = (k: string) => (typeof e[k] === "string" ? (e[k] as string) : undefined);
   const status = typeof e["status"] === "number" ? e["status"] : undefined;
-  const detail = str("detail");
-  const instance = str("instance");
-  return { problem: { ...e, type: str("type") ?? "", title: str("title") ?? "", status: status ?? 0, ...(detail !== undefined && { detail }), ...(instance !== undefined && { instance }) }, status };
+  // A `detail` or `instance` that is no text is taken out: the readers of a `Problem` take them for text.
+  const kept = Object.fromEntries(Object.entries(e).filter(([k]) => (k !== "detail" && k !== "instance") || str(k) !== undefined));
+  return { problem: { ...kept, type: str("type") ?? "", title: str("title") ?? "", status: status ?? 0 }, status };
 }
+
+const says = (detail: string | undefined) => (detail === undefined ? "" : ` The server says: ${ended(detail)}`);
 
 // What the server says is wrong with a refused import, from the problem its operation stored: the general words of the
 // refusal do not tell it. "" for any other problem.
-export function importSays(e: unknown): string {
+export function serverSays(e: unknown): string {
   if (typeof e !== "object" || e === null) return "";
   const { problem } = storedProblem(e as Record<string, unknown>);
-  const detail = problem.type === VALIDATION_FAILED ? shownDetail(problem) : undefined;
-  return detail === undefined ? "" : ` The server says: ${ended(detail)}`;
+  return problem.type === VALIDATION_FAILED ? says(shownDetail(problem)) : "";
 }
 
 // The reference block: closed until opened, outside the status paragraph so the live region never reads it. A caller that

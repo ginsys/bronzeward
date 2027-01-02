@@ -219,7 +219,7 @@ func (e *env) clusterCmd(args []string) error {
 			}
 			running = talosLine(cs[0].Contract, machines, ms)
 		}
-		return e.emit(raw, func(w *tabwriter.Writer) {
+		err = e.emit(raw, func(w *tabwriter.Writer) {
 			fmt.Fprintln(w, "CLUSTER\tNAME\tENDPOINT\tCONTRACT\tTALOS CLUSTER ID")
 			for _, x := range cs {
 				tf(w, "%s\t%s\t%s\t%s\t%s\n", x.Id, x.Name, x.Endpoint, x.Contract, x.TalosClusterId)
@@ -229,6 +229,10 @@ func (e *env) clusterCmd(args []string) error {
 				fmt.Fprintln(w, running)
 			}
 		})
+		if err != nil || len(pos) != 1 {
+			return err
+		}
+		return e.unnamedImages(c, pos[0], moves)
 	})
 }
 

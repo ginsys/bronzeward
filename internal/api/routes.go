@@ -180,6 +180,7 @@ func routes() []*route {
 	rs := []*route{
 		rows(list("/clusters", listClusters)), scopedTo(fromCluster, read(g("/clusters/{id}"), getCluster)),
 		scopedTo(fromCluster, read(g("/clusters/{id}/document-kinds"), getDocumentKinds)),
+		scopedTo(fromCluster, read(g("/clusters/{id}/unnamed-images"), getUnnamedImages)),
 		scopedTo(fromCluster, eitherOf("/clusters/{id}/configuration", getConfiguration, "machine", "place", "cards")),
 		rows(list("/machines", listMachines, "cluster")), scopedTo(fromMachine, read(g("/machines/{id}"), getMachine)),
 		scopedTo(fromMachine, read(g("/machines/{id}/position"), getPosition)),
