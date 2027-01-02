@@ -204,6 +204,29 @@ type standingMachine struct {
 	// What fragments was composed from, to compose it again without what a waiting row takes away.
 	sel  selections
 	view *snapshotReader
+
+	// at is where each fragment revision stands, for a machine read from a saved version's places, which
+	// also holds the order of fragments; nil where the layers say both.
+	at map[string][]places.Place
+	// via is where each route to a revision stands, beside at: by the revision and the profile's
+	// name, "" where it stands by itself.
+	via map[[2]string][]places.Place
+}
+
+// routeAt is the places at which the profile, or no profile, brings the machine's fragment revision.
+func (m standingMachine) routeAt(frv, profile string, on places.Machine) []places.Place {
+	if m.via != nil {
+		return m.via[[2]string{frv, profile}]
+	}
+	return m.standsAt(frv, on)
+}
+
+// standsAt is the places at which the machine's fragment revision stands.
+func (m standingMachine) standsAt(frv string, on places.Machine) []places.Place {
+	if m.at != nil {
+		return m.at[frv]
+	}
+	return []places.Place{placeOf(m.sources[frv].layer, on)}
 }
 
 // standing reads a machine of the cluster, sql.ErrNoRows for one that is not there. It stops at no fault, so

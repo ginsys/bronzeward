@@ -99,6 +99,7 @@ type waitingRow struct {
 
 	fragment, profile, itemRevision string      // what a row about an item of the library names
 	set                             *places.Set // of an item's row, over its keys: they are many
+	author                          string      // who wrote the row last
 }
 
 func (r waitingRow) isItem() bool { return r.fragment != "" || r.profile != "" }
@@ -227,7 +228,7 @@ func waitingRows(ctx context.Context, tx *sql.Tx, cluster, machine string) ([]wa
 			octet_length(text) + coalesce((SELECT octet_length(document) FROM fragment_revision WHERE id = item_revision), 0)
 				+ coalesce((SELECT sum(octet_length(f.document)) FROM profile_revision_fragment p
 					JOIN fragment_revision f ON f.id = p.fragment_revision WHERE p.revision = item_revision), 0),
-			revision, coalesce(fragment, ''), coalesce(profile, ''), coalesce(item_revision, '')
+			revision, coalesce(fragment, ''), coalesce(profile, ''), coalesce(item_revision, ''), author
 		FROM waiting_change WHERE cluster = $1 AND (place <> 'machine' OR machine = $2)
 		ORDER BY place, document, pointer, card, fragment, profile, id`, cluster, machine)
 	if err != nil {
@@ -238,7 +239,7 @@ func waitingRows(ctx context.Context, tx *sql.Tx, cluster, machine string) ([]wa
 	for rows.Next() {
 		var r waitingRow
 		if err := rows.Scan(&r.id, &r.place, &r.act, &r.key.Document, &r.key.Pointer, &r.card, &r.size, &r.revision, &r.fragment, &r.profile,
-			&r.itemRevision); err != nil {
+			&r.itemRevision, &r.author); err != nil {
 			return nil, err
 		}
 		if r.card != "" {
@@ -441,6 +442,16 @@ func (b *comparisonBody) withChanges(at places.Machine, stored []placedText, con
 		{"controlplane", places.Place{Kind: places.Role, Name: "controlplane"}}} {
 		var changes []places.Change
 		var of []int // the rows of changes
+		// The text that the rows of this place change: the own one that stands there, else an empty one.
+		t, i := placedText{Text: places.Text{At: stand.place, Own: true, Keys: map[string]string{}}}, len(texts)
+		var stands *ingest.Sanitized // its body, nil where the place has no own text
+		if stand.row == "machine" {
+			t, i = texts[0], 0
+			stands = &stored[0].Body
+		} else if n := slices.IndexFunc(texts, func(o placedText) bool { return o.Own && o.At == stand.place }); n > 0 {
+			t, i = texts[n], n
+			stands = &t.Body
+		}
 		for n, r := range rows {
 			if r.place != stand.row || r.isItem() {
 				continue
@@ -450,13 +461,8 @@ func (b *comparisonBody) withChanges(at places.Machine, stored []placedText, con
 			if r.card != "" {
 				c, fits, err = admittedCard(r, contract, cards)
 			} else {
-				// The own text of a wider place is none that is stored: it says nothing.
-				own := &stored[0].Body
-				if r.place != "machine" {
-					own = nil
-				}
 				c, fits, err = admitted(r, contract, func() ([]places.Key, error) { return refs(r.place) },
-					func() error { return saysHere(own, r.key) })
+					func() error { return saysHere(stands, r.key) })
 			}
 			if err != nil {
 				return nil, nil, nil, false, err
@@ -469,10 +475,6 @@ func (b *comparisonBody) withChanges(at places.Machine, stored []placedText, con
 		}
 		if len(changes) == 0 {
 			continue
-		}
-		t, i := placedText{Text: places.Text{At: stand.place, Own: true, Keys: map[string]string{}}}, len(texts)
-		if stand.row == "machine" {
-			t, i = texts[0], 0
 		}
 		body, unfit, err := places.Edit(t.Body, changes)
 		if errors.Is(err, places.ErrTooLong) {
@@ -501,8 +503,8 @@ func (b *comparisonBody) withChanges(at places.Machine, stored []placedText, con
 		}
 		t.Body = body
 		switch {
-		case i == 0:
-			texts[0] = t
+		case i < len(texts):
+			texts[i] = t
 		case len(body.Documents()) > 0:
 			texts = append(texts, t)
 		}

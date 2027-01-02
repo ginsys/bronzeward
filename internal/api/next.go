@@ -1,0 +1,573 @@
+package api
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+
+	"github.com/ginsys/bronzeward/internal/ingest"
+	"github.com/ginsys/bronzeward/internal/places"
+)
+
+// nextVersion is what the next saved version of a cluster holds (persistence-api.md §3.8): the newest
+// version, with the waiting changes and the waiting imports in it.
+type nextVersion struct {
+	base     string       // the newest version's release, "" for a cluster with none
+	places   [3]nextPlace // all, controlplane, worker
+	machines []nextMachine
+	names    map[string]string // by fragment or profile revision, the name its item is shown under
+	unfit    []comparisonBlocked
+}
+
+// nextPlace is one place of the next version.
+type nextPlace struct {
+	own    string            // the stored text that stands as its own, "" for none and where edited
+	edited *ingest.Sanitized // the own text that the waiting changes make
+	// items are the fragment revisions that stand at the place, in order, Profile the profile revision
+	// that brings one and null for one that stands by itself: a revision can stand as both.
+	items   []versionPlaceItem
+	authors []string // who wrote what stands there (§3.8, "Who wrote a version")
+}
+
+type nextMachine struct {
+	standingMachine // as the newest version composes it, on the import base of a waiting import
+	nextPlace
+	imported bool
+	held     bool // the newest version holds the machine
+}
+
+var sharedPlaces = [3]string{"all", "controlplane", "worker"}
+
+// nextVersionOf reads the next version of the cluster and writes nothing. It is what a save computes
+// its results from: before it takes its locks. Its commit checks the base, the waiting changes and the
+// waiting imports again, and computes nothing again.
+//
+// It starts from the newest version. The comparison and the configuration read still read the heads,
+// so until they read versions a library item that has moved is shown by them and is not in this.
+//
+// It asks no one who reads a machine's own text: what it holds is for the save, never for an answer.
+// refs is what holds a reference at a place, as the write of a change reads it (referencesAt).
+func nextVersionOf(ctx context.Context, tx *sql.Tx, cluster string,
+	refs func(place, machine string) ([]places.Key, error)) (nextVersion, error) {
+	out := nextVersion{names: map[string]string{}}
+	r := &snapshotReader{ctx: ctx, tx: tx, j: publishJob{cluster: cluster}}
+	var saved bool
+	err := tx.QueryRowContext(ctx, withVersions+`SELECT r.id, EXISTS (SELECT FROM version s WHERE s.release = r.id)
+		FROM release r JOIN versions v ON v.id = r.id WHERE r.cluster = $1 ORDER BY v.number DESC LIMIT 1`, cluster).
+		Scan(&out.base, &saved)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return out, err
+	}
+	var contract string
+	if err := tx.QueryRowContext(ctx, `SELECT contract FROM cluster WHERE id = $1`, cluster).Scan(&contract); err != nil {
+		return out, err
+	}
+
+	if saved {
+		return out, errors.New("next version: a saved version is not read yet")
+	}
+	authors := authorSet{}
+	machines, err := out.newest(ctx, tx, r, authors)
+	if err != nil {
+		return out, err
+	}
+
+	wide, err := waitingRows(ctx, tx, cluster, "")
+	if err != nil {
+		return out, err
+	}
+	if err := waitingTexts(ctx, tx, wide); err != nil {
+		return out, err
+	}
+
+	b := &comparisonBody{} // its Blocked collects the rows that do not fit
+	own := make([][3][]versionItem, len(machines))
+	reached := map[string]bool{} // the wide item rows that reach a machine
+	for i := range machines {
+		m := &machines[i]
+		rows, err := waitingRows(ctx, tx, cluster, m.machine)
+		if err != nil {
+			return out, err
+		}
+		rows = slices.DeleteFunc(rows, func(w waitingRow) bool {
+			return w.place != "all" && w.place != "machine" && w.place != m.role
+		})
+		if err := waitingTexts(ctx, tx, rows); err != nil {
+			return out, err
+		}
+		items, err := itemsOf(ctx, tx, cluster, m.standingMachine, rows)
+		if err != nil {
+			return out, err
+		}
+		for _, w := range items.rows {
+			reached[w.id] = true
+			if slices.Contains(items.refused, w) || items.overSize {
+				b.doesNotFit(*w, items.name(w.id)+": this change does not fit what the cluster holds now.")
+				continue
+			}
+			authors.add(placeKey(w.place, m.machine), w.author)
+		}
+		shared, at := m.routes(items)
+		own[i], m.items = shared, mergeOrders([]snapshotMachine{m.snapshotMachine}, [][]versionItem{at})
+
+		// The machine's own text, with the rows at this machine.
+		mine := slices.DeleteFunc(rows, func(w waitingRow) bool { return w.place != "machine" || w.isItem() })
+		if len(mine) == 0 {
+			continue
+		}
+		stored, err := m.ownAndLibrary()
+		if err != nil {
+			return out, err
+		}
+		texts, _, applied, ok, err := b.withChanges(places.Machine{Name: m.machine, Role: m.role}, stored, contract, mine,
+			func(place string) ([]places.Key, error) { return refs(place, m.machine) })
+		if err != nil {
+			return out, err
+		}
+		if !ok {
+			for _, w := range mine {
+				b.doesNotFit(w, "The text with this change cannot be read.")
+			}
+			continue
+		}
+		for _, w := range applied {
+			m.own, m.edited = "", &texts[0].Body
+			authors.add(m.machine, w.author)
+		}
+	}
+
+	if err := lostRows(ctx, tx, b, cluster, machines); err != nil {
+		return out, err
+	}
+
+	for p := range out.places {
+		if err := out.editPlace(r, b, p, contract, wide, refs, authors); err != nil {
+			return out, err
+		}
+		lists := make([][]versionItem, len(machines))
+		snapshots := make([]snapshotMachine, len(machines))
+		for i, m := range machines {
+			lists[i], snapshots[i] = own[i][p], m.snapshotMachine
+		}
+		out.places[p].items = mergeOrders(snapshots, lists)
+		out.places[p].authors = authors.of(sharedPlaces[p])
+	}
+	// An item's row at a place without a machine would be lost: the places hold what machines compose.
+	for _, w := range wide {
+		if w.isItem() && !reached[w.id] {
+			b.doesNotFit(w, "No machine is at this place, so this change cannot be saved.")
+		}
+	}
+	for i := range machines {
+		machines[i].authors = authors.of(machines[i].machine)
+	}
+	out.machines, out.unfit = machines, distinctChanges(b.Blocked)
+	return out, out.shownNames(r)
+}
+
+// editPlace is the own text of a wider place with its waiting changes.
+func (v *nextVersion) editPlace(r *snapshotReader, b *comparisonBody, p int, contract string, wide []waitingRow,
+	refs func(place, machine string) ([]places.Key, error), authors authorSet) error {
+	name := sharedPlaces[p]
+	rows := slices.DeleteFunc(slices.Clone(wide), func(w waitingRow) bool { return w.place != name || w.isItem() })
+	if len(rows) == 0 {
+		return nil
+	}
+	at := placeOfRow(name, "")
+	stored := []placedText{{Text: places.Text{At: places.Place{Kind: places.One}, Own: true, Keys: map[string]string{}}}}
+	if v.places[p].own != "" {
+		sources, err := r.readRevisions([]string{v.places[p].own})
+		if err != nil {
+			return err
+		}
+		t, err := revisionText(v.places[p].own, sources[v.places[p].own])
+		if err != nil {
+			return err
+		}
+		t.Own, t.At = true, at
+		stored = append(stored, t)
+	}
+	texts, _, applied, ok, err := b.withChanges(places.Machine{}, stored, contract, rows,
+		func(place string) ([]places.Key, error) { return refs(place, "") })
+	if err != nil {
+		return err
+	}
+	if !ok {
+		for _, w := range rows {
+			b.doesNotFit(w, "The text with this change cannot be read.")
+		}
+		return nil
+	}
+	if len(applied) == 0 {
+		return nil
+	}
+	for _, w := range applied {
+		authors.add(name, w.author)
+	}
+	v.places[p].own = ""
+	if i := slices.IndexFunc(texts, func(t placedText) bool { return t.Own && t.At == at }); i >= 0 && len(texts[i].Body.Documents()) > 0 {
+		v.places[p].edited = &texts[i].Body
+	}
+	return nil
+}
+
+// lostRows blocks each waiting change at a machine that the next version does not hold.
+func lostRows(ctx context.Context, tx *sql.Tx, b *comparisonBody, cluster string, machines []nextMachine) error {
+	covered := []string{}
+	for _, m := range machines {
+		covered = append(covered, m.machine)
+	}
+	var others []string
+	r := &snapshotReader{ctx: ctx, tx: tx}
+	err := r.query(`SELECT DISTINCT machine FROM waiting_change WHERE cluster = $1 AND place = 'machine'
+		AND NOT machine = ANY ($2) ORDER BY machine`, func(row *sql.Rows) error {
+		var machine string
+		err := row.Scan(&machine)
+		others = append(others, machine)
+		return err
+	}, cluster, covered)
+	if err != nil {
+		return err
+	}
+	for _, machine := range others {
+		rows, err := waitingRows(ctx, tx, cluster, machine)
+		if err != nil {
+			return err
+		}
+		for _, w := range rows {
+			if w.place == "machine" {
+				b.doesNotFit(w, "The next version does not hold this machine, so this change cannot be saved.")
+			}
+		}
+	}
+	return nil
+}
+
+// releaseMachines is what a release records of each machine it covers.
+func releaseMachines(r *snapshotReader, release string) ([]snapshotMachine, error) {
+	var machines []snapshotMachine
+	err := r.query(`SELECT r.machine, r.import_base_revision, coalesce(r.assignment_revision, ''),
+			coalesce(m.name, ''), coalesce(r.machine_role, i.machine_role, '')
+		FROM release_machine r JOIN machine m ON m.id = r.machine
+			JOIN import_base_revision i ON i.id = r.import_base_revision
+		WHERE r.release = $1 ORDER BY r.machine`,
+		func(row *sql.Rows) error {
+			var m snapshotMachine
+			err := row.Scan(&m.machine, &m.importBase, &m.assignment, &m.name, &m.role)
+			machines = append(machines, m)
+			return err
+		}, release)
+	return machines, err
+}
+
+// newest is the machines of the next version before the waiting changes: each machine of the newest
+// version as that composes it, on the import base of a waiting import. It adds the authors so far.
+func (v *nextVersion) newest(ctx context.Context, tx *sql.Tx, r *snapshotReader, authors authorSet) ([]nextMachine, error) {
+	current, err := r.clusterMachines()
+	if err != nil {
+		return nil, err
+	}
+	release, err := releaseMachines(r, v.base)
+	if err != nil {
+		return nil, err
+	}
+	imports := map[string]snapshotMachine{} // the import base and role of a waiting import
+	err = r.query(`SELECT d.machine, d.import_base_revision, coalesce(i.machine_role, ''), i.author
+		FROM cluster c JOIN draft_entry d ON d.draft = c.save_draft AND d.kind = 'import-base'
+		JOIN import_base_revision i ON i.id = d.import_base_revision WHERE c.id = $1`, func(row *sql.Rows) error {
+		var m snapshotMachine
+		var author string
+		err := row.Scan(&m.machine, &m.importBase, &m.role, &author)
+		imports[m.machine] = m
+		authors.add(m.machine, author)
+		return err
+	}, r.j.cluster)
+	if err != nil {
+		return nil, err
+	}
+
+	var out []nextMachine
+	for _, m := range current {
+		i := slices.IndexFunc(release, func(o snapshotMachine) bool { return o.machine == m.machine })
+		if i < 0 {
+			if _, waits := imports[m.machine]; waits {
+				return nil, fmt.Errorf("machine %s: a machine new to the version is not read yet", m.machine)
+			}
+			continue
+		}
+		m.importBase, m.assignment, m.role = release[i].importBase, release[i].assignment, release[i].role
+		n := nextMachine{held: true}
+		n.own, n.snapshotMachine = m.importBase, m
+		out = append(out, n)
+	}
+
+	if v.base != "" {
+		view, sel, err := releaseSelections(ctx, tx, v.base, release)
+		if err != nil {
+			return nil, err
+		}
+		for i := range out {
+			m := &out[i]
+			m.view, m.sel = view, sel
+			m.fragments = slices.DeleteFunc(sel.compose(view, m.assignment), func(frv string) bool { return frv == "" })
+			m.profiles = map[string]string{}
+			sel.walk(view, m.assignment, func(frv, profile, _ string) {
+				if _, ok := m.profiles[frv]; !ok && profile != "" {
+					m.profiles[frv] = profile
+				}
+			})
+		}
+	}
+
+	var shared [][3][]versionItem // what each machine has at the wider places
+	for i := range out {
+		m := &out[i]
+		if err := m.read(ctx, tx, r.j.cluster); err != nil {
+			return nil, err
+		}
+		at, _ := m.routes(waitingItems{})
+		shared = append(shared, at)
+	}
+	if err := publicationAuthors(r, v.base, out, shared, authors); err != nil {
+		return nil, err
+	}
+
+	for i := range out {
+		m := &out[i]
+		imported, waits := imports[m.machine]
+		if !waits {
+			continue
+		}
+		m.imported, m.importBase, m.role, m.own = true, imported.importBase, imported.role, imported.importBase
+		if err := m.read(ctx, tx, r.j.cluster); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// read reads the texts that the machine composes.
+func (m *nextMachine) read(ctx context.Context, tx *sql.Tx, cluster string) error {
+	r := &snapshotReader{ctx: ctx, tx: tx, j: publishJob{cluster: cluster}}
+	sources, err := r.readRevisions(slices.Concat([]string{m.importBase}, m.fragments))
+	if err != nil {
+		return err
+	}
+	m.sources = sources
+	_, _, err = r.pinCAKey(sources) // a cluster with no first key keeps the key without a version
+	return err
+}
+
+// ownAndLibrary is the machine's own text and, after it, the library texts that can be read.
+func (m *nextMachine) ownAndLibrary() ([]placedText, error) {
+	r := &snapshotReader{ctx: m.view.ctx, tx: m.view.tx}
+	sources, err := r.readRevisions([]string{m.own})
+	if err != nil {
+		return nil, err
+	}
+	first, err := revisionText(m.own, sources[m.own])
+	if err != nil {
+		return nil, fmt.Errorf("machine %s: %w", m.machine, err)
+	}
+	on := places.Machine{Name: m.machine, Role: m.role}
+	first.Own, first.At = true, places.Place{Kind: places.One, Name: m.machine}
+	out := []placedText{first}
+	for _, frv := range m.fragments {
+		t, err := revisionText(frv, m.sources[frv])
+		if isOverBounds(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		t.At = m.standsAt(frv, on)[0]
+		out = append(out, t)
+	}
+	return out, nil
+}
+
+// routes is the items of the machine with the waiting changes in them, by the place each stands at:
+// one of the wider ones, or the machine's own. Each is there once for every profile that brings it,
+// and once where it stands by itself: a detach of one leaves it by the others.
+func (m *nextMachine) routes(items waitingItems) (shared [3][]versionItem, own []versionItem) {
+	on := places.Machine{Name: m.machine, Role: m.role}
+	stored := []placedText{{}}
+	for _, frv := range m.fragments {
+		for _, at := range m.standsAt(frv, on) {
+			stored = append(stored, placedText{revision: frv, name: m.sources[frv].name, profile: m.profiles[frv], Text: places.Text{At: at}})
+		}
+	}
+	texts, _, _ := items.apply(stored)
+	direct, brings := items.direct, items.brings
+	if len(items.rows) == 0 {
+		direct, brings = map[broughtAt]bool{}, map[broughtAt][]string{}
+		m.sel.walk(m.view, m.assignment, func(frv, profile, _ string) {
+			for _, at := range m.routeAt(frv, profile, on) {
+				if text := (broughtAt{frv, at}); profile == "" {
+					direct[text] = true
+				} else if !slices.Contains(brings[text], profile) {
+					brings[text] = append(brings[text], profile)
+				}
+			}
+		})
+	}
+	// The profile revision that a profile's name stands for: a waiting attach of it, else the stored one.
+	revision := func(profile string) string {
+		for _, row := range items.rows {
+			if h := items.heads[row.id]; row.act == "attach" && h.kind == "profile" && h.name == profile {
+				return row.itemRevision
+			}
+		}
+		return m.view.states["profile"][profile].revision
+	}
+	for _, t := range texts[1:] {
+		var list []versionItem
+		if direct[broughtAt{t.revision, t.At}] {
+			list = append(list, versionItem{Fragment: t.name, Revision: t.revision})
+		}
+		for _, profile := range brings[broughtAt{t.revision, t.At}] {
+			prv := revision(profile)
+			list = append(list, versionItem{Fragment: t.name, Revision: t.revision, Profile: &prv})
+		}
+		p := -1
+		switch t.At.Kind {
+		case places.All:
+			p = 0
+		case places.Role:
+			// A machine whose role is not recorded keeps the fragment as its own.
+			p = slices.Index(sharedPlaces[:], t.At.Name)
+		}
+		for _, item := range list {
+			if p < 0 {
+				own = appendNew(own, item)
+			} else {
+				shared[p] = appendNew(shared[p], item)
+			}
+		}
+	}
+	return shared, own
+}
+
+func appendNew(list []versionItem, item versionItem) []versionItem {
+	if slices.ContainsFunc(list, item.same) {
+		return list
+	}
+	return append(list, item)
+}
+
+// publicationAuthors is who wrote what the places of a release that a publication made hold: the
+// authors of its sources, and of the assignments that attached them.
+func publicationAuthors(r *snapshotReader, release string, machines []nextMachine, shared [][3][]versionItem, authors authorSet) error {
+	var revisions []string
+	for _, m := range machines {
+		if !m.held {
+			continue
+		}
+		revisions = append(revisions, m.importBase, m.assignment)
+		revisions = append(revisions, m.fragments...)
+		for _, profile := range m.sel.profiles[m.assignment] {
+			revisions = append(revisions, m.view.states["profile"][profile].revision)
+		}
+	}
+	by := map[string]string{}
+	err := r.query(`SELECT id, author FROM import_base_revision WHERE id = ANY ($1)
+		UNION ALL SELECT id, author FROM assignment_revision WHERE id = ANY ($1)
+		UNION ALL SELECT id, author FROM fragment_revision WHERE id = ANY ($1)
+		UNION ALL SELECT id, author FROM profile_revision WHERE id = ANY ($1)`, func(row *sql.Rows) error {
+		var revision, author string
+		err := row.Scan(&revision, &author)
+		by[revision] = author
+		return err
+	}, revisions)
+	if err != nil {
+		return err
+	}
+	n := 0
+	for _, m := range machines {
+		if !m.held {
+			continue
+		}
+		wider := shared[n]
+		n++
+		authors.add(m.machine, by[m.importBase], by[m.assignment])
+		for _, frv := range m.fragments {
+			key := m.machine
+			for p := range wider {
+				if slices.ContainsFunc(wider[p], func(i versionItem) bool { return i.Revision == frv }) {
+					key = sharedPlaces[p]
+				}
+			}
+			authors.add(key, by[frv], by[m.assignment])
+			if profile := m.profiles[frv]; profile != "" {
+				authors.add(key, by[m.view.states["profile"][profile].revision])
+			}
+		}
+	}
+	return nil
+}
+
+// shownNames reads the name each item of the version is shown under.
+func (v *nextVersion) shownNames(r *snapshotReader) error {
+	var revisions []string
+	add := func(items []versionPlaceItem) {
+		for _, i := range items {
+			revisions = append(revisions, i.Revision)
+			if i.Profile != nil {
+				revisions = append(revisions, *i.Profile)
+			}
+		}
+	}
+	for _, p := range v.places {
+		add(p.items)
+	}
+	for _, m := range v.machines {
+		add(m.items)
+	}
+	return r.query(`SELECT f.id, coalesce(h.shown_name, h.name) FROM fragment_revision f
+			JOIN fragment h ON h.owner = f.owner AND h.name = f.name WHERE f.id = ANY ($1)
+		UNION ALL SELECT p.id, coalesce(h.shown_name, h.name) FROM profile_revision p
+			JOIN profile h ON h.owner = p.owner AND h.name = p.name WHERE p.id = ANY ($1)`, func(row *sql.Rows) error {
+		var revision, name string
+		err := row.Scan(&revision, &name)
+		v.names[revision] = name
+		return err
+	}, revisions)
+}
+
+// authorSet is the authors by place: a wider place's word, or a machine's identifier.
+type authorSet map[string]map[string]bool
+
+func (a authorSet) add(place string, principals ...string) {
+	for _, p := range principals {
+		if p == "" {
+			continue
+		}
+		if a[place] == nil {
+			a[place] = map[string]bool{}
+		}
+		a[place][p] = true
+	}
+}
+
+func (a authorSet) of(place string) []string { return slices.Sorted(maps.Keys(a[place])) }
+
+// placeKey names a place in one word: a machine's by its identifier.
+func placeKey(place, machine string) string {
+	if place == "machine" {
+		return machine
+	}
+	return place
+}
+
+// distinctChanges is blocked with each change once: a row of a wider place is judged at every machine.
+func distinctChanges(blocked []comparisonBlocked) []comparisonBlocked {
+	seen := map[string]bool{}
+	return slices.DeleteFunc(blocked, func(b comparisonBlocked) bool {
+		again := seen[b.Change]
+		seen[b.Change] = true
+		return again
+	})
+}
