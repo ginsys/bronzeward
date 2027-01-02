@@ -3873,7 +3873,8 @@ plan of a saved release reads these:
 | The first save takes a place's authors from the records of the newest publication release, those who attached an item included | a first save after publications |
 
 The mark can name a person whose text no longer stands. A mark never blocks an
-approval.
+approval. An assignment revision that selects nothing, as a save writes one,
+holds nothing that anyone wrote: it marks nobody.
 
 **Nothing is converted.** The places of a release made before this step are read
 from its records when they are asked for: its import base is the machine's own
