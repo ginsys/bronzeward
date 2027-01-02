@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import type { components } from "./api/v1";
 import { StateBadge } from "./cluster-page.tsx";
 import { KINDS } from "./cluster-state.ts";
-import { shown } from "./configuration.tsx";
+import { shown, TITLES } from "./configuration.tsx";
 import { Head, type Load, type Listed, type Dropped, More, Ref, Scroll, useItem, useList, usePending } from "./list.tsx";
 import { PageHead, Panel } from "./layout.tsx";
 import { byName } from "./machine-name.ts";
@@ -163,7 +163,7 @@ function VersionList({ cluster }: { cluster: string }) {
   );
 }
 
-const PLACES = [["all", "All machines"], ["controlplane", "Control plane"], ["worker", "Workers"]] as const;
+const PLACES = ["all", "controlplane", "worker"] as const;
 // A fragment's number is its "version" on every page (attach.tsx), though the API calls it a revision.
 const revisionText = (a: { fragment: string; revisionNumber: number }) => `${shown(a.fragment)}, version ${a.revisionNumber}`;
 
@@ -186,13 +186,13 @@ function OwnText({ m }: { m: S["VersionMachine"] }) {
 }
 
 function Places({ d }: { d: Detail }) {
-  return PLACES.map(([place, title]) => {
+  return PLACES.map((place) => {
     const stand = d.machines.filter((m) => place === "all" || m.role === place);
     const items = d.places.find((p) => p.place === place)?.items ?? [];
     const only = (ids: readonly string[]) => (ids.length >= stand.length ? ""
       : `, only ${stand.filter((m) => ids.includes(m.machine)).map(nameOf).sort(byName).join(", ")}`);
     return (
-      <Panel key={place} title={title}>
+      <Panel key={place} title={TITLES[place]}>
         {stand.length === 0 ? <p>No machine of this version stands here.</p>
           : items.length === 0 ? <p>Nothing is attached here.</p>
             : <ul>{items.map((item, i) => <li key={i}><Attached item={item} />{only(item.machines)}</li>)}</ul>}

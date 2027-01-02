@@ -271,7 +271,8 @@ describe("one version", () => {
     expect(section("All machines")).toContain("ntp, version 3");
     expect(section("All machines")).not.toContain("ntp, version 3, only");
     expect(section("All machines")).toContain("logging, version 3 from profile base, only w1");
-    expect(section("Control plane")).toContain("Nothing is attached here.");
+    expect([...box.querySelectorAll("section h3")].slice(0, 3).map((h) => h.textContent)).toEqual(["All machines", "Control planes", "Workers"]);
+    expect(section("Control planes")).toContain("Nothing is attached here.");
     expect(section("Workers")).toContain("labels, version 3");
     expect(section("Workers")).not.toContain("only");
     expect(link("ntp, version 3")).toBe(`/fragment-revisions/${FRG}`);
