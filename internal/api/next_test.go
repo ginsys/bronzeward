@@ -73,6 +73,9 @@ func (e comparisonEnv) described(v nextVersion) string {
 			continue
 		}
 		out += say("machine", m.nextPlace)
+		for _, n := range m.notTaken {
+			out += fmt.Sprintf("not taken: %s at %s, %d of %d\n", v.names[n.revision], n.place, n.have, n.of)
+		}
 	}
 	for _, b := range v.unfit {
 		out += "unfit: " + b.Message + "\n"
@@ -159,6 +162,85 @@ controlplane own=- storage by=[seed]
 worker own=- by=[]
 machine own=ibr by=[seed]
 unfit: The next version does not hold this machine, so this change cannot be saved.
+`)
+}
+
+// saveVersion writes a release with the rows of a saved version: own texts by place, items by place in
+// order, and each machine's order. It stands in for the save until that writes them.
+func (e comparisonEnv) saveVersion(own map[string]string, items []placed, order []string) (release string) {
+	t := e.t
+	t.Helper()
+	e.draftEnv.importBase = e.ibr
+	e.releaseRows = func(tx *sql.Tx, rel string) {
+		place := func(key string) (string, string) {
+			if key == "machine" {
+				return "machine", e.machine
+			}
+			return key, ""
+		}
+		mustExec(t, tx, `INSERT INTO version (release, cluster, made_by) VALUES ($1, $2, 'save')`, rel, e.cluster)
+		texts := map[string]string{}
+		for key, document := range own {
+			texts[key] = id.New(id.OwnText)
+			mustExec(t, tx, `INSERT INTO own_text (id, cluster, document, embedded) VALUES ($1, $2, $3, '[]')`, texts[key], e.cluster, document)
+			at, machine := place(key)
+			mustExec(t, tx, `INSERT INTO version_text (release, cluster, place, machine, own_text) VALUES ($1, $2, $3, nullif($4, ''), $5)`,
+				rel, e.cluster, at, machine, texts[key])
+		}
+		for n, item := range items {
+			at, machine := place(item.place)
+			mustExec(t, tx, `INSERT INTO version_item (release, cluster, place, machine, position, fragment_revision, fragment_owner, shown_name)
+				SELECT $1, $2, $3, nullif($4, ''), $5, id, owner, name FROM fragment_revision WHERE id = $6`,
+				rel, e.cluster, at, machine, n, item.revision)
+		}
+		mustExec(t, tx, `INSERT INTO version_author (release, cluster, place, principal) VALUES ($1, $2, 'all', $3)`, rel, e.cluster, e.seed)
+		result := id.New(id.OwnText)
+		mustExec(t, tx, `INSERT INTO own_text (id, cluster, document, embedded) VALUES ($1, $2, 'machine: {}', '[]')`, result, e.cluster)
+		mustExec(t, tx, `INSERT INTO release_own_text (release, cluster, own_text) VALUES ($1, $2, $3)`, rel, e.cluster, result)
+		ownText := texts["machine"]
+		if ownText == "" {
+			ownText = e.ibr
+		}
+		// d.release covers a second machine, which composes its import base alone.
+		mustExec(t, tx, `INSERT INTO version_machine (release, cluster, machine, text_order, result_text, not_compared)
+			SELECT release, cluster, machine, CASE WHEN machine = $2 THEN $3 ELSE ARRAY[import_base_revision] END, $4, false
+			FROM release_machine WHERE release = $1`, rel, e.machine, append([]string{ownText}, order...), result)
+	}
+	draft := e.draftOf("k-draft-saved-version-" + e.cluster[3:9])
+	release = e.release(draft, 1, releaseProvenance).rel
+	// d.release gives every release one time; the saved one is the newest.
+	mustExec(t, e.db, `ALTER TABLE release DISABLE TRIGGER immutable_rows`)
+	mustExec(t, e.db, `UPDATE release SET published_at = now() + interval '1 hour' WHERE id = $1`, release)
+	mustExec(t, e.db, `ALTER TABLE release ENABLE TRIGGER immutable_rows`)
+	return release
+}
+
+// §3.8: after a saved version the next one is read from that version's rows, and a waiting detach reads
+// them as it reads a machine's assignment.
+func TestNextVersionFromASavedVersion(t *testing.T) {
+	t.Parallel()
+	e := newComparisonEnv(t, comparisonImport(t, "imported"), comparisonFragment(), "")
+	saved := e.saveVersion(map[string]string{"worker": "machine:\n  env:\n    BW_ROLE: kept\n"},
+		[]placed{{place: "worker", revision: e.network}}, []string{e.network})
+	v := e.next()
+	i := slices.IndexFunc(v.machines, func(m nextMachine) bool { return m.machine == e.machine })
+	if v.base != saved || v.machines[i].resultText == "" || v.machines[i].result != "" {
+		t.Fatalf("base %s, result %q %q; want the saved version %s", v.base, v.machines[i].result, v.machines[i].resultText, saved)
+	}
+	e.wantNext(`
+all own=- by=[seed]
+controlplane own=- by=[]
+worker own=own network by=[]
+machine own=ibr by=[]
+`)
+
+	e.row("worker", "unset", "", "/machine/env/BW_ROLE", "")
+	e.itemRow("worker", "detach", "network", "")
+	e.wantNext(`
+all own=- by=[seed]
+controlplane own=- by=[]
+worker own=- by=[author]
+machine own=ibr by=[]
 `)
 }
 
@@ -322,6 +404,97 @@ machine own=ibr by=[author seed]
 	mustExec(t, e.db, `UPDATE waiting_change SET text = repeat('x', $1)`, maxComparedText+1)
 	if v := e.next(); !v.tooLarge {
 		t.Errorf("not too large: %+v", v.unfit)
+	}
+}
+
+// §3.8: a waiting import is the machine's own text. A machine that the newest version does not hold
+// takes the items that the others of its role have, and the rest are named.
+func TestNextVersionWithAWaitingImport(t *testing.T) {
+	t.Parallel()
+	e := newComparisonEnv(t, comparisonImport(t, "imported"), comparisonFragment(), "")
+	e.role("controlplane")
+	saved := e.saveVersion(nil, []placed{{place: "all", revision: e.network}}, []string{e.network})
+
+	// The same machine imported again, and a second one that no version holds.
+	again := e.ibr
+	rec := e.do(e.api, machineCall(e.human("h-importer"), "k-new-machine-0123456789", e.cluster, "0b5a6c1e-2f3d-4e5f-8a9b-0000000000ff"))
+	added := decode[machineBody](t, rec, 201).ID
+	fresh := id.New(id.ImportBase)
+	storeImportBase(t, e.db, fresh, added, "string", nil, e.kvPath+"-new")
+	draft := e.draftOf("k-draft-save-draft-" + e.cluster[3:9])
+	mustExec(t, e.db, `INSERT INTO draft_entry (draft, cluster, kind, machine, import_base_revision)
+		VALUES ($1, $2, 'import-base', $3, $4), ($1, $2, 'import-base', $5, $6)`, draft, e.cluster, e.machine, again, added, fresh)
+	mustExec(t, e.db, `UPDATE cluster SET save_draft = $2 WHERE id = $1`, e.cluster, draft)
+
+	v := e.next()
+	of := func(machine string) nextMachine {
+		return v.machines[slices.IndexFunc(v.machines, func(m nextMachine) bool { return m.machine == machine })]
+	}
+	if m := of(e.machine); v.base != saved || !m.imported || !m.held || m.own != again {
+		t.Errorf("imported again: %+v", m.nextPlace)
+	}
+	// d.release's second machine has no role and not network: no machine of the new one's role, none,
+	// so every machine of "all" decides.
+	m := of(added)
+	if !m.imported || m.held || m.own != fresh || len(m.fragments) != 0 || len(m.notTaken) != 1 || m.notTaken[0].have != 1 || m.notTaken[0].of != 2 {
+		t.Errorf("new machine: own %s, fragments %v, not taken %+v", m.own, m.fragments, m.notTaken)
+	}
+
+	// Imported again with another role, the machine takes the items as a new one of that role does.
+	worker := id.New(id.ImportBase)
+	storeImportBase(t, e.db, worker, e.machine, "string", nil, e.kvPath+"-worker")
+	mustExec(t, e.db, `ALTER TABLE import_base_revision DISABLE TRIGGER immutable_rows`)
+	mustExec(t, e.db, `UPDATE import_base_revision SET machine_role = 'worker' WHERE id = $1`, worker)
+	mustExec(t, e.db, `ALTER TABLE import_base_revision ENABLE TRIGGER immutable_rows`)
+	mustExec(t, e.db, `UPDATE draft_entry SET import_base_revision = $3 WHERE draft = $1 AND machine = $2`, draft, e.machine, worker)
+	v = e.next()
+	if m = of(e.machine); !m.held || m.own != worker || m.role != "worker" || len(m.fragments) != 0 || len(m.notTaken) != 1 || m.notTaken[0].of != 2 {
+		t.Errorf("imported again as a worker: own %s, fragments %v, not taken %+v", m.own, m.fragments, m.notTaken)
+	}
+}
+
+// §3.8, "The result of a machine": what a machine new to the version takes of the wider places.
+func TestNewMachineTakesItems(t *testing.T) {
+	t.Parallel()
+	machine := func(role string) snapshotMachine { return snapshotMachine{machine: role, role: role} }
+	ntp := versionItem{Fragment: "ntp", Revision: "ntp1"}
+	has := func(items ...versionItem) (at [3][]versionItem) {
+		at[0] = items
+		return at
+	}
+	workers := func(shared ...[3][]versionItem) (version []snapshotMachine, _ [][3][]versionItem) {
+		version = []snapshotMachine{machine("controlplane")}
+		for range shared[1:] {
+			version = append(version, machine("worker"))
+		}
+		return version, shared
+	}
+	for name, c := range map[string]struct {
+		cp, w1, w2 [3][]versionItem
+		new        string
+		taken      int
+		left       string
+	}{
+		"detached at workers, a new worker":          {has(ntp), has(), has(), "worker", 0, "0 of 2"},
+		"detached at workers, a new control plane":   {has(ntp), has(), has(), "controlplane", 1, ""},
+		"detached at one worker, a new worker":       {has(ntp), has(ntp), has(), "worker", 0, "1 of 2"},
+		"another revision at one worker":             {has(ntp), has(ntp), has(versionItem{Fragment: "ntp", Revision: "ntp2"}), "worker", 0, "1 of 2, 1 of 2"},
+		"every worker has it, the control plane not": {has(), has(ntp), has(ntp), "worker", 1, ""},
+	} {
+		version, shared := workers(c.cp, c.w1, c.w2)
+		taken, left := takenBy(machine(c.new), version, shared)
+		var said []string
+		for _, n := range left {
+			said = append(said, fmt.Sprintf("%d of %d", n.have, n.of))
+		}
+		if len(taken) != c.taken || strings.Join(said, ", ") != c.left {
+			t.Errorf("%s: took %v, left %v", name, taken, said)
+		}
+	}
+	// The first worker: no worker decides, so every machine of the place does.
+	taken, left := takenBy(machine("worker"), []snapshotMachine{machine("controlplane")}, [][3][]versionItem{has(ntp)})
+	if len(taken) != 1 || len(left) != 0 {
+		t.Errorf("the first worker took %v, left %v", taken, left)
 	}
 }
 

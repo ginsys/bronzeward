@@ -44,12 +44,27 @@ type nextMachine struct {
 	// unread is why not all waiting changes are in what the machine holds, in the comparison's words,
 	// and "" where they are: its result refuses it.
 	unread string
+	// Its result there: the release that holds it, or one text of its own.
+	result, resultText string
+	notCompared        bool
+	notTaken           []notTaken
 }
 
 func (m *nextMachine) refuse(reason string) {
 	if m.unread == "" {
 		m.unread = reason
 	}
+}
+
+// notTaken is an item of a place that a new machine does not get.
+type notTaken struct {
+	revision, profile, place string
+	have, of                 int // of the machines that decide, how many have it
+}
+
+// placed is a fragment revision at a place, as a version records it.
+type placed struct {
+	place, machine, revision, profile string
 }
 
 var sharedPlaces = [3]string{"all", "controlplane", "worker"}
@@ -80,11 +95,8 @@ func nextVersionOf(ctx context.Context, tx *sql.Tx, cluster string,
 		return out, err
 	}
 
-	if saved {
-		return out, errors.New("next version: a saved version is not read yet")
-	}
 	authors := authorSet{}
-	machines, err := out.newest(ctx, tx, r, authors)
+	machines, err := out.newest(ctx, tx, r, saved, authors)
 	if err != nil {
 		return out, err
 	}
@@ -382,8 +394,9 @@ func releaseMachines(r *snapshotReader, release string) ([]snapshotMachine, erro
 }
 
 // newest is the machines of the next version before the waiting changes: each machine of the newest
-// version as that composes it, on the import base of a waiting import. It adds the authors so far.
-func (v *nextVersion) newest(ctx context.Context, tx *sql.Tx, r *snapshotReader, authors authorSet) ([]nextMachine, error) {
+// version as that composes it, and each with a waiting import. It takes the newest version's own texts
+// of the wider places, and the authors so far.
+func (v *nextVersion) newest(ctx context.Context, tx *sql.Tx, r *snapshotReader, saved bool, authors authorSet) ([]nextMachine, error) {
 	current, err := r.clusterMachines()
 	if err != nil {
 		return nil, err
@@ -410,47 +423,68 @@ func (v *nextVersion) newest(ctx context.Context, tx *sql.Tx, r *snapshotReader,
 	var out []nextMachine
 	for _, m := range current {
 		i := slices.IndexFunc(release, func(o snapshotMachine) bool { return o.machine == m.machine })
-		if i < 0 {
-			if _, waits := imports[m.machine]; waits {
-				return nil, fmt.Errorf("machine %s: a machine new to the version is not read yet", m.machine)
-			}
+		_, waits := imports[m.machine]
+		if i < 0 && !waits {
 			continue
 		}
-		m.importBase, m.assignment, m.role = release[i].importBase, release[i].assignment, release[i].role
-		n := nextMachine{held: true}
-		n.own, n.snapshotMachine = m.importBase, m
+		var n nextMachine
+		if i >= 0 {
+			m.importBase, m.assignment, m.role = release[i].importBase, release[i].assignment, release[i].role
+			n.held, n.result, n.own = true, v.base, release[i].importBase
+		}
+		n.snapshotMachine = m
 		out = append(out, n)
 	}
 
-	if v.base != "" {
+	items := map[string][]placed{} // of a saved version, by machine
+	if saved {
+		if err := v.savedRecords(r, out, items, authors); err != nil {
+			return nil, err
+		}
+	} else if v.base != "" {
 		view, sel, err := releaseSelections(ctx, tx, v.base, release)
 		if err != nil {
 			return nil, err
 		}
 		for i := range out {
-			m := &out[i]
-			m.view, m.sel = view, sel
-			m.fragments = slices.DeleteFunc(sel.compose(view, m.assignment), func(frv string) bool { return frv == "" })
-			m.profiles = map[string]string{}
-			sel.walk(view, m.assignment, func(frv, profile, _ string) {
-				if _, ok := m.profiles[frv]; !ok && profile != "" {
-					m.profiles[frv] = profile
-				}
-			})
+			if m := &out[i]; m.held {
+				m.view, m.sel = view, sel
+				m.fragments = slices.DeleteFunc(sel.compose(view, m.assignment), func(frv string) bool { return frv == "" })
+				m.profiles = map[string]string{}
+				sel.walk(view, m.assignment, func(frv, profile, _ string) {
+					if _, ok := m.profiles[frv]; !ok && profile != "" {
+						m.profiles[frv] = profile
+					}
+				})
+			}
 		}
 	}
 
-	var routes [][4][]versionItem // what each machine has at the wider places, and as its own
+	// What each machine of the version has at the wider places, which a machine new to it takes from.
+	var version []snapshotMachine
+	var shared [][3][]versionItem
+	routes := make([][4][]versionItem, len(out)) // of each held machine, also its own
 	for i := range out {
 		m := &out[i]
+		if !m.held {
+			continue
+		}
+		if saved {
+			if err := m.compose(ctx, tx, items[m.machine]); err != nil {
+				return nil, err
+			}
+		}
 		if err := m.read(ctx, tx, r.j.cluster); err != nil {
 			return nil, err
 		}
-		shared, own := m.routes(waitingItems{})
-		routes = append(routes, [4][]versionItem{shared[0], shared[1], shared[2], own})
+		at, own := m.routes(waitingItems{})
+		version, shared = append(version, m.snapshotMachine), append(shared, at)
+		routes[i] = [4][]versionItem{at[0], at[1], at[2], own}
 	}
-	if err := publicationAuthors(r, out, routes, authors); err != nil {
-		return nil, err
+	if !saved {
+		if err := publicationAuthors(r, out, routes, authors); err != nil {
+			return nil, err
+		}
 	}
 
 	var moved []nextMachine // imported with another role
@@ -463,6 +497,20 @@ func (v *nextVersion) newest(ctx context.Context, tx *sql.Tx, r *snapshotReader,
 		}
 		before := m.role
 		m.imported, m.importBase, m.role, m.own = true, imported.importBase, imported.role, imported.importBase
+		// A machine new to the version, and one of a saved version that is imported with another role,
+		// takes the items of the wider places as the others of its role have them.
+		if !m.held || saved && m.role != before {
+			taken, left := takenBy(m.snapshotMachine, version, shared)
+			m.notTaken = left
+			for _, it := range items[m.machine] {
+				if it.place == "machine" {
+					taken = append(taken, it)
+				}
+			}
+			if err := m.compose(ctx, tx, taken); err != nil {
+				return nil, err
+			}
+		}
 		if err := m.read(ctx, tx, r.j.cluster); err != nil {
 			return nil, err
 		}
@@ -477,6 +525,186 @@ func (v *nextVersion) newest(ctx context.Context, tx *sql.Tx, r *snapshotReader,
 		return nil, err
 	}
 	return out, nil
+}
+
+// takenBy decides what a machine that the newest version does not hold gets of the wider places
+// (§3.8, "The result of a machine"): an item of a place that reaches it, where every machine of its own
+// role in the version has that item, at that revision. Where the version holds no machine of its role,
+// or it has none, every machine of the place must have it. The others are named, never left out in
+// silence. shared is what each machine of version has at each wider place.
+func takenBy(m snapshotMachine, version []snapshotMachine, shared [][3][]versionItem) (taken []placed, left []notTaken) {
+	for p, place := range sharedPlaces {
+		if place != "all" && place != m.role {
+			continue
+		}
+		reaches := func(o snapshotMachine) bool { return place == "all" || o.role == place }
+		role := func(o snapshotMachine) bool { return o.role == m.role }
+		deciding := role
+		if m.role == "" || !slices.ContainsFunc(version, role) {
+			deciding = reaches
+		}
+		lists := make([][]versionItem, len(version))
+		for i := range version {
+			lists[i] = shared[i][p]
+		}
+		var seen []versionItem
+		for _, item := range mergeOrders(version, slices.Clone(lists)) { // it empties the lists it is given
+			if slices.ContainsFunc(seen, item.same) {
+				continue
+			}
+			seen = append(seen, item.versionItem)
+			profile := ""
+			if item.Profile != nil {
+				profile = *item.Profile
+			}
+			have, of := 0, 0
+			for i, o := range version {
+				if deciding(o) {
+					of++
+					if slices.ContainsFunc(lists[i], item.same) {
+						have++
+					}
+				}
+			}
+			if of > 0 && have == of {
+				taken = append(taken, placed{place: place, revision: item.Revision, profile: profile})
+			} else {
+				left = append(left, notTaken{revision: item.Revision, profile: profile, place: place, have: have, of: of})
+			}
+		}
+	}
+	return taken, left
+}
+
+// savedRecords reads what a saved version stores of its places and of the machines out that it holds.
+func (v *nextVersion) savedRecords(r *snapshotReader, out []nextMachine, items map[string][]placed, authors authorSet) error {
+	var all []placed
+	err := r.query(`SELECT place, coalesce(machine, ''), fragment_revision, coalesce(profile_revision, '')
+		FROM version_item WHERE release = $1 ORDER BY place, machine, position`, func(row *sql.Rows) error {
+		var i placed
+		err := row.Scan(&i.place, &i.machine, &i.revision, &i.profile)
+		all = append(all, i)
+		return err
+	}, v.base)
+	if err != nil {
+		return err
+	}
+	texts := map[string]string{} // by place, a machine by its identifier
+	err = r.query(`SELECT place, coalesce(machine, ''), own_text FROM version_text WHERE release = $1`, func(row *sql.Rows) error {
+		var place, machine, own string
+		err := row.Scan(&place, &machine, &own)
+		texts[placeKey(place, machine)] = own
+		return err
+	}, v.base)
+	if err != nil {
+		return err
+	}
+	for p, place := range sharedPlaces {
+		v.places[p].own = texts[place]
+	}
+	err = r.query(`SELECT place, coalesce(machine, ''), principal FROM version_author WHERE release = $1`, func(row *sql.Rows) error {
+		var place, machine, principal string
+		err := row.Scan(&place, &machine, &principal)
+		authors.add(placeKey(place, machine), principal)
+		return err
+	}, v.base)
+	if err != nil {
+		return err
+	}
+	return r.query(`SELECT machine, text_order, coalesce(result_release, ''), coalesce(result_text, ''), not_compared
+		FROM version_machine WHERE release = $1`, func(row *sql.Rows) error {
+		var machine, result, text string
+		var order []string
+		var notCompared bool
+		if err := row.Scan(&machine, &order, &result, &text, &notCompared); err != nil {
+			return err
+		}
+		i := slices.IndexFunc(out, func(m nextMachine) bool { return m.machine == machine })
+		if i < 0 {
+			return nil
+		}
+		m := &out[i]
+		m.result, m.resultText, m.notCompared = result, text, notCompared
+		if own := texts[machine]; own != "" {
+			m.own = own
+		}
+		// The first of the order is the own text; the rest stand where the places hold them.
+		for _, revision := range order[1:] {
+			for _, it := range all {
+				if it.revision == revision && (it.place == "all" || it.place == m.role || it.machine == machine) {
+					items[machine] = append(items[machine], it)
+				}
+			}
+		}
+		return nil
+	}, v.base)
+}
+
+// compose gives a machine that has no assignment to compose from the selections that say the same as
+// items, its items in the order of its texts: so a waiting attach and detach read it as any machine.
+func (m *nextMachine) compose(ctx context.Context, tx *sql.Tx, items []placed) error {
+	var fragments, profiles []string
+	for _, it := range items {
+		fragments = append(fragments, it.revision)
+		if it.profile != "" {
+			profiles = append(profiles, it.profile)
+		}
+	}
+	key := "version:" + m.machine
+	view := &snapshotReader{ctx: ctx, tx: tx, states: map[string]map[string]sourceState{"fragment": {}, "profile": {}}}
+	sel := selections{profiles: map[string][]string{}, fragments: map[string]map[string][]string{key: {}},
+		pins: map[string][]string{}, named: map[string]string{}, revisions: map[string][2]string{},
+		shared: map[string]bool{}, heads: map[string]sharedHead{}}
+	err := view.query(`SELECT v.id, v.name, v.cluster IS NULL, p.fragment_revision FROM profile_revision v
+		JOIN profile_revision_fragment p ON p.revision = v.id WHERE v.id = ANY ($1) ORDER BY v.id, p.position`,
+		func(row *sql.Rows) error {
+			var prv, name, frv string
+			var shared bool
+			err := row.Scan(&prv, &name, &shared, &frv)
+			sel.named[prv], sel.shared[prv] = name, shared
+			sel.pins[prv] = append(sel.pins[prv], frv)
+			fragments = append(fragments, frv)
+			view.states["profile"][name] = sourceState{revision: prv}
+			return err
+		}, profiles)
+	if err != nil {
+		return err
+	}
+	err = view.query(`SELECT id, name, layer, cluster IS NULL FROM fragment_revision WHERE id = ANY ($1)`, func(row *sql.Rows) error {
+		var frv, name, layer string
+		var shared bool
+		err := row.Scan(&frv, &name, &layer, &shared)
+		sel.revisions[frv], sel.shared[frv] = [2]string{name, layer}, shared
+		return err
+	}, fragments)
+	if err != nil {
+		return err
+	}
+	m.assignment, m.view, m.profiles, m.at = key, view, map[string]string{}, map[string][]places.Place{}
+	m.fragments, m.via = nil, map[[2]string][]places.Place{}
+	for _, it := range items {
+		frv, name, layer := it.revision, sel.revisions[it.revision][0], sel.revisions[it.revision][1]
+		at := placeOfRow(it.place, m.machine)
+		if !slices.Contains(m.at[frv], at) {
+			m.at[frv] = append(m.at[frv], at)
+		}
+		if !slices.Contains(m.fragments, frv) {
+			m.fragments = append(m.fragments, frv)
+		}
+		route := [2]string{frv, sel.named[it.profile]} // "" where no profile brings it
+		m.via[route] = append(m.via[route], at)
+		if it.profile != "" {
+			if profile := sel.named[it.profile]; !slices.Contains(sel.profiles[key], profile) {
+				sel.profiles[key] = append(sel.profiles[key], profile)
+			}
+			m.profiles[frv] = sel.named[it.profile]
+		} else if !slices.Contains(sel.fragments[key][layer], name) {
+			view.states["fragment"][name] = sourceState{revision: frv}
+			sel.fragments[key][layer] = append(sel.fragments[key][layer], name)
+		}
+	}
+	m.sel = sel
+	return nil
 }
 
 // read reads the texts that the machine composes.
@@ -596,6 +824,9 @@ func appendNew(list []versionItem, item versionItem) []versionItem {
 func publicationAuthors(r *snapshotReader, machines []nextMachine, routes [][4][]versionItem, authors authorSet) error {
 	var revisions []string
 	for i, m := range machines {
+		if !m.held {
+			continue
+		}
 		revisions = append(revisions, m.importBase, m.assignment)
 		for _, items := range routes[i] {
 			for _, item := range items {
@@ -611,6 +842,9 @@ func publicationAuthors(r *snapshotReader, machines []nextMachine, routes [][4][
 		return err
 	}
 	for i, m := range machines {
+		if !m.held {
+			continue
+		}
 		authors.add(m.machine, by[m.importBase], by[m.assignment])
 		for p, items := range routes[i] {
 			place := m.machine
@@ -659,6 +893,9 @@ func (v *nextVersion) shownNames(r *snapshotReader) error {
 	}
 	for _, m := range v.machines {
 		add(m.items)
+		for _, n := range m.notTaken {
+			revisions = append(revisions, n.revision, n.profile)
+		}
 	}
 	return r.query(`SELECT f.id, coalesce(h.shown_name, h.name) FROM fragment_revision f
 			JOIN fragment h ON h.owner = f.owner AND h.name = f.name WHERE f.id = ANY ($1)

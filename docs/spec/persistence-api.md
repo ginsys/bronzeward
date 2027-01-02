@@ -3942,6 +3942,7 @@ A save starts from the newest version and applies the changes as the comparison
 | A machine of which no setting changes keeps the texts of the newest version, so its configuration has the same bytes | equal digests across a save, on data written by `v0.1.0-alpha.1`, `v0.1.0-alpha.2` and the last release before this step |
 | Else its result is the finished text that the comparison writes out, and the release holds what that text composes to | the release equals `would`, setting by setting |
 | A machine with a waiting import takes the imported text as its own text, and what was typed at that machine before is gone. Attached items and waiting changes of its places apply, decided by the place rules alone: there is no old order to keep | a new machine, and one imported again |
+| A machine that the newest version does not hold takes an item of `all`, or of its role, where every machine of its own role in that version has that item, at that revision. Where no machine of the version has its role, or it has none, every machine that the place reaches decides. The same holds for a machine of a saved version that is imported again with another role. What it does not take is named, with the item, the place and how many of those machines have it | detached at the workers, then a new worker, which does not take it, and a new control plane, which does; detached at one worker, then a new worker; the first worker of a cluster |
 | A save never starts from the import base of the `Applied` release | import, save, change, save, all before an apply: the second version holds the imported settings (ginsys/bronzeward#1696) |
 
 **A setting that today's order still decides** is computed as
@@ -4124,6 +4125,7 @@ and type); the memory that a save of a large cluster takes is not measured
 | nothing is converted | rewriting releases: they are immutable, and it would open secrets |
 | a typed secret waits as a reference | holding the value until the save; keeping drafts for secrets |
 | a save takes all that waits | chosen rows: a state that nobody compared |
+| a new machine takes what the others of its role have | every item of a place that reaches it: what was detached from all workers would come back with the next one |
 | a shown name | a new head with copied revisions, or renamed stored revisions |
 | a rule reads the texts | the composed result: an own change could pass as equal |
 | the old routes answer `drafts-ended` | keeping them beside versions: two ways that contradict |
