@@ -197,7 +197,7 @@ test("every numbered web step of the eight pages has a tagged browser case, and 
 
 test("the specs read are the ones the browser-auth job runs", () => {
   expect(read(`${e2e}auth.conf.ts`)).toContain('specs: authSpecs(process.env["BW_SPECS"], process.env["BW_SHARD"]),');
-  // CI runs the two halves, which hold the same files (auth-shards.test.ts).
+  // CI runs the two halves, which together hold what this glob runs (auth-shards.test.ts).
   expect(authSpecs(undefined, undefined)).toEqual(["./driver-controls.e2e.ts", "./auth/*.e2e.ts"]);
 });
 

@@ -609,7 +609,7 @@ jobs:
     # The AUTH cases (mise run browser-auth) in the browsers of the browser job, against the test
     # identity provider and the fixture issuer, with dev-bao's OpenBao as the provider of the cases'
     # disposable deployment (the draft cases ingest documents). Changes merge one at a time, and this job
-    # sets the length of each merge, so each browser's spec files run in two halves on two runners
+    # was the longest of a merge run, so each browser's spec files run in two halves on two runners
     # (web/e2e/auth-shards.ts; ginsys/bronzeward#1843). A pull request runs Chrome and Firefox, which
     # keeps it at four runners; the merge queue and a manual run add Edge and Firefox ESR, so every
     # browser passes before main. `checks` needs every leg: the owner decided on 2026-11-01 to require
