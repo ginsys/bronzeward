@@ -1,7 +1,11 @@
 package main
 
 import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -121,6 +125,39 @@ func TestVersionShowPrintsNoOwnText(t *testing.T) {
 				t.Errorf("exit %d, out %q, stderr %q; want walnut and no own text", code, out, errOut)
 			}
 		})
+	}
+}
+
+// A cursor that the server refuses, as after a restore, sends a number's lookup back to the first page,
+// as every paged read does.
+func TestVersionShowReadsTheListAgainAfterARefusedCursor(t *testing.T) {
+	var refused atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Bronzeward-Epoch", "ep_1")
+		w.Header().Set("Content-Type", "application/json")
+		versions := "/api/v1/clusters/" + clusterA + "/versions"
+		switch cursor := r.URL.Query().Get("cursor"); {
+		case r.URL.Path == "/api/v1/server":
+			fmt.Fprint(w, `{"version":"v","apiRevision":72,"startMode":"normal"}`)
+		case r.URL.Path == versions && cursor == "":
+			fmt.Fprint(w, `{"items":[{"release":"rel_ccccccccccccccccccccccccca","number":3}],"next":"c2"}`)
+		case r.URL.Path == versions && !refused.Swap(true):
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprint(w, `{"type":"urn:bronzeward:problem:cursor-invalid","title":"The cursor is not valid here","status":400}`)
+		case r.URL.Path == versions:
+			fmt.Fprint(w, `{"items":[{"release":"rel_bbbbbbbbbbbbbbbbbbbbbbbbba","number":2}]}`)
+		case r.URL.Path == versions+"/rel_bbbbbbbbbbbbbbbbbbbbbbbbba":
+			fmt.Fprint(w, versionDetail)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	automationContext(t, srv.URL)
+	code, out, errOut := runDrift(t, "version", "show", "2", "--cluster", clusterA)
+	if code != 0 || !strings.Contains(out, "walnut") {
+		t.Errorf("exit %d, out %q, stderr %q; want version 2", code, out, errOut)
 	}
 }
 
