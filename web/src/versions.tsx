@@ -11,7 +11,7 @@ import { Head, type Load, type Listed, type Dropped, More, Ref, Scroll, useItem,
 import { PageHead, Panel } from "./layout.tsx";
 import { byName } from "./machine-name.ts";
 import { driftLinkText } from "./machine.tsx";
-import { machineName, machineText } from "./machines.tsx";
+import { machineName, machineText, sharedAddresses } from "./machines.tsx";
 import { driftPath } from "./plan.tsx";
 import { Who } from "./principals.tsx";
 import { safeWord } from "./safe.ts";
@@ -79,8 +79,8 @@ export function VersionsPage({ cluster, release }: { cluster: string; release: s
 export function VersionRows({ m }: { m: Machine }) {
   if (m.shouldRunVersion === undefined || m.runsVersion === undefined) return null;
   const link = (release: string, n: number) => <Ref to={versionPath(m.cluster, release)}>Version {n}</Ref>;
-  // A machine not pending convergence runs its Desired release, else its Applied one.
-  const running = m.pendingConvergence ? m.applied?.release : m.desired;
+  // A machine not pending convergence runs its Desired release where it has one, else its Applied one.
+  const running = m.pendingConvergence || m.desired === null ? m.applied?.release : m.desired;
   return (
     <>
       <dt>Should run</dt><dd>{m.shouldRunVersion === null || m.desired === null ? "no version" : link(m.desired, m.shouldRunVersion)}</dd>
@@ -94,9 +94,11 @@ export function VersionRows({ m }: { m: Machine }) {
 }
 
 // Machines with no number, named where they are few; one changed on the machine says so, since the line would not.
-function Without({ cluster, label, machines }: { cluster: string; label: string; machines: readonly Machine[] }) {
+function Without({ cluster, label, all, machines }: { cluster: string; label: string; all: readonly Machine[]; machines: readonly Machine[] }) {
   if (machines.length === 0) return null;
-  const sorted = [...machines].sort((a, b) => byName(machineText(a), machineText(b)));
+  // Unnamed machines at one address are told apart as on the other pages, over all of the cluster's.
+  const shared = sharedAddresses(all);
+  const sorted = [...machines].sort((a, b) => byName(machineText(a, shared), machineText(b, shared)));
   const changed = machines.filter((m) => m.openDrift !== null).length;
   return (
     <p>
@@ -105,7 +107,7 @@ function Without({ cluster, label, machines }: { cluster: string; label: string;
         ? <><Ref to={`/machines?cluster=${encodeURIComponent(cluster)}`}>{count(machines.length)}</Ref>{changed > 0 && <>, {changedAmong(changed)}</>}</>
         : sorted.map((m, i) => (
           <span key={m.id}>
-            {i > 0 && ", "}<Ref to={`/machines/${encodeURIComponent(m.id)}`}>{machineText(m)}</Ref>
+            {i > 0 && ", "}<Ref to={`/machines/${encodeURIComponent(m.id)}`}>{machineText(m, shared)}</Ref>
             {m.openDrift !== null && <> <StateBadge of={drift()} /></>}
           </span>
         ))}
@@ -113,28 +115,31 @@ function Without({ cluster, label, machines }: { cluster: string; label: string;
   );
 }
 
-// A machine read with no numbers, from an older server during an upgrade, would count as running nothing.
-const cell = (machines: Load<Listed<Machine>> | Dropped, n: number): ReactNode => {
-  if (machines.kind === "loading" || machines.kind === "discarded") return "reading";
+// The machines a count or a line may rest on: all of them, each with its numbers, and no read under way, since an
+// answer from before the versions were read again does not know a newer one. A machine read with no numbers, from
+// an older server during an upgrade, would count as running nothing.
+function countable(machines: Load<Listed<Machine>> | Dropped, reading: boolean): readonly Machine[] | "reading" | "not counted" {
+  if (reading || machines.kind === "loading" || machines.kind === "discarded") return "reading";
   if (machines.kind !== "ok" || machines.data.items.some((m) => m.runsVersion === undefined || m.shouldRunVersion === undefined)) return "not counted";
-  return runsOn(machines.data.items, n);
-};
+  return machines.data.items;
+}
 
 function VersionList({ cluster }: { cluster: string }) {
   const [list, more, busy] = useList<Version>(`/clusters/${encodeURIComponent(cluster)}/versions`, "", false);
-  const [machines] = useList<Machine>("/machines", new URLSearchParams({ cluster }).toString(), true);
+  const [machines, , reading] = useList<Machine>("/machines", new URLSearchParams({ cluster }).toString(), true);
   const pending = usePending(list, "the versions");
   const machinesPending = usePending(machines, "the machines");
+  const counted = countable(machines, reading);
   let body: ReactNode = pending;
   if (list.kind === "ok") {
     const { items } = list.data;
     body = items.length === 0 ? <Status>{NONE_YET}</Status> : (
       <>
         {machinesPending}
-        {machines.kind === "ok" && (
+        {typeof counted !== "string" && (
           <>
-            <Without cluster={cluster} label="Running as imported" machines={machines.data.items.filter((m) => m.runsAsImported)} />
-            <Without cluster={cluster} label="Version not known" machines={machines.data.items.filter((m) => m.runsVersion === null && !m.runsAsImported)} />
+            <Without cluster={cluster} label="Running as imported" all={counted} machines={counted.filter((m) => m.runsAsImported)} />
+            <Without cluster={cluster} label="Version not known" all={counted} machines={counted.filter((m) => m.runsVersion === null && !m.runsAsImported)} />
           </>
         )}
         <Scroll label="Versions">
@@ -146,12 +151,13 @@ function VersionList({ cluster }: { cluster: string }) {
                 <td>{made(v.madeBy)}</td>
                 <td><Who id={v.publishedBy.principal} /></td>
                 <td>{when(v.publishedAt)}</td>
-                <td>{cell(machines, v.number)}</td>
+                <td>{typeof counted === "string" ? counted : runsOn(counted, v.number)}</td>
               </tr>
             ))}
           </tbody>
         </Scroll>
-        <More list={list.data} shown={items.length} more={more} busy={busy} secondary />
+        {/* The lines above and the counts change the table's height as they arrive: no button under it until then. */}
+        {counted !== "reading" && <More list={list.data} shown={items.length} more={more} busy={busy} secondary />}
       </>
     );
   }
