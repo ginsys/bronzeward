@@ -208,11 +208,13 @@ function gen(schema: Schema | undefined, key: string, own: string, depth = 0): u
   const t = Array.isArray(s.type) ? s.type.find((x) => x !== "null") : s.type;
   if (t === "object" || s.properties !== undefined) {
     const out: Record<string, unknown> = {};
+    const versionItem = s === spec.components.schemas.VersionItem || s === spec.components.schemas.VersionPlaceItem;
     for (const [k, v] of Object.entries(s.properties ?? {})) {
-      // Two fields are not what their name says elsewhere: a plan's `operation` is the request's word, and an import entry's
-      // `revision` is an import base revision.
+      // Some fields are not what their name says elsewhere: a plan's `operation` is the request's word, an import entry's
+      // `revision` is an import base revision, and a version item's `fragment` and `profile` are names.
       const fixed = s === spec.components.schemas.PlanBody && k === "operation" ? "apply-config"
-        : s === spec.components.schemas.DraftEntry && k === "revision" ? id("ibr") : undefined;
+        : s === spec.components.schemas.DraftEntry && k === "revision" ? id("ibr")
+          : versionItem && (k === "fragment" || k === "profile") ? "alpha-1" : undefined;
       const value = fixed ?? gen(v, k, own, depth + 1);
       if (value !== undefined) out[k] = value;
     }
@@ -270,6 +272,7 @@ const ROUTES: [string, string][] = [
   [`/releases/${REL}/machines/${MCH}`, ""], [`/releases/${REL}/apply`, ""], [`/machines/${MCH}/drift`, ""],
   [`/recovery/operations/${OP}`, ""], [`/clusters/${CL}/rules`, ""], [`/clusters/${CL}/rules/new`, ""],
   ["/grants", ""], ["/grants/new", ""], [`/grants/${GRT}`, ""],
+  [`/clusters/${CL}/versions`, ""], [`/clusters/${CL}/versions/${REL}`, ""],
 ];
 
 let root: Root;
@@ -285,8 +288,8 @@ const reads = (): Reads => ({
   client: { read: async <T,>(path: string) => { const b = body(path); return (b === undefined ? missing : { kind: "ok", data: b }) as ReadResult<T>; } },
   settle, undropped: () => () => true, view: "v", again: 0, regained: 0, go: () => {}, failure: () => "FAILED",
 });
-// The revision is the one that offers the Recovery page's choice of an identity, so its entries are searched too.
-const shell = { roles: ["admin", "warden", "publisher", "reader"], offline: false, principal: id("idn"), revision: 50 } as never;
+// The revision draws the Versions pages (72) and the Recovery page's choice of an identity (50), so both are searched.
+const shell = { roles: ["admin", "warden", "publisher", "reader"], offline: false, principal: id("idn"), revision: 72 } as never;
 // A form page needs the writes of the shell; nothing is sent here.
 const writes = new Writes(() => "p");
 const mount = (node: ReactNode) => act(async () => root.render(h(ShellContext, { value: shell }, h(WritesProvider, { value: writes }, h(ReadsProvider, { value: reads() }, node as ReactElement)))));
@@ -383,9 +386,9 @@ describe("(b) no page route shows an identifier in its text, titles or labels", 
     expect(seen(box)).toEqual(found);
   });
 
-  test("the routes are the design's 38 plus the root and the three of Grants, each once", () => {
+  test("the routes are the design's 38 plus the root, the three of Grants and the two of Versions, each once", () => {
     expect(new Set(ROUTES.map(([p, q]) => `${p}?${q}`)).size).toBe(ROUTES.length);
-    expect(ROUTES.length).toBe(48);
+    expect(ROUTES.length).toBe(50);
   });
 
   for (const [path, query] of ROUTES) {
