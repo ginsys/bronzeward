@@ -74,7 +74,7 @@ var cmdTable = []cmdEntry{
 	{path: "version show", line: "one version: what stands at each place and on each machine",
 		synopsis: "version show <number|release> --cluster <cluster>", roles: "any",
 		notes: "names fragments. No form prints a machine's own text (it can hold a value nobody marked as secret): -o json and yaml\n" +
-			"leave each document out, and import-base document shows one."},
+			"give each document as null, and import-base document shows one."},
 	{path: "whoami", line: "the identity, roles and epoch the server sees", synopsis: "whoami", roles: "any",
 		notes: "also shows this client's reading of a sign-in."},
 	{path: "login", line: "sign in to an oidc context", synopsis: "login [--device]", roles: "any",

@@ -216,7 +216,7 @@ usage: bronzewardctl version show <number|release> --cluster <cluster>
 one version: what stands at each place and on each machine.
 
 names fragments. No form prints a machine's own text (it can hold a value nobody marked as secret): -o json and yaml
-leave each document out, and import-base document shows one.
+give each document as null, and import-base document shows one.
 
 Roles: any.
 
