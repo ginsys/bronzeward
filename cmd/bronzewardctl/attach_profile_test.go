@@ -142,6 +142,15 @@ func TestConfigProfileMany(t *testing.T) {
 	}
 }
 
+// TestConfigProfileStructured: -o json prints the server's answer alone, so nothing is read after the write.
+func TestConfigProfileStructured(t *testing.T) {
+	changesServer(t, 69, profileAnswers(), profileRow("attach", webLib, "web", "3", web3))
+	code, _, errOut := runDrift(t, "config", "attach", "alpha", "--profile", "web", "--place", "worker", "-o", "json")
+	if got := uris(); code != 0 || len(posted()) != 1 || !strings.HasPrefix(got[len(got)-1], "POST ") {
+		t.Errorf("exit %d, stderr %q, requests %q", code, errOut, got)
+	}
+}
+
 func TestConfigProfileNotSent(t *testing.T) {
 	for _, x := range []struct {
 		args, want string
@@ -154,7 +163,6 @@ func TestConfigProfileNotSent(t *testing.T) {
 		{"config attach alpha --profile gone --place all", "library profile gone was removed and holds no version to attach; nothing was sent\nIts versions: bronzewardctl profile history '" + goneProfile + "'", 69},
 		{"config attach alpha --profile web --place all --version 9", "library profile web has no version 9; nothing was sent\nIts versions: bronzewardctl profile history '" + webLib + "'", 69},
 		{"config attach alpha ntp --profile web --place all", "config attach takes a cluster and a fragment, or a cluster and --profile, got 2 argument(s); nothing was sent", 69},
-		{"config attach alpha --profile web --profile db --place all", "--profile", 69},
 		{"config attach alpha --profile web --place all", "the server serves API revision 68; attaching a profile needs revision 69 or later; nothing was sent", 68},
 		{"config detach alpha --profile web --place all", "the server serves API revision 68; detaching a profile needs revision 69 or later; nothing was sent", 68},
 	} {

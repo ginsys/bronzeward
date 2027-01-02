@@ -181,7 +181,7 @@ func (e *env) configItem(act string, args []string) (err error) {
 				what += sf(", version %d,", *b.ItemRevisionNumber)
 			}
 			lines = []string{sf("Attaches %s at %s.", what, where)}
-			if kind == profileKind {
+			if kind == profileKind && e.output == "table" { // -o json and yaml print the answer alone: read nothing
 				lines = append(lines, brings(c, deref(in.Revision))...)
 			}
 			lines = append(lines, sf("Every other version of %s goes from %s, wherever it stood.", head.Name, from))
