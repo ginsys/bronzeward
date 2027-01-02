@@ -113,11 +113,9 @@ describe("the machines that leave an image unnamed", () => {
     expect(text).not.toContain("cannot read");
     expect(shown()).not.toMatch(ID);
   });
-  test("a machine whose configuration cannot be read is said apart", async () => {
-    const text = await draw({ unnamed: [], unreadable: [{ id: "mch_1x", name: "birch" }] });
-    expect(text).toContain("birch: Bronzeward cannot show this machine's configuration. Check on the machine");
-    expect(text).not.toContain("publish");
-    expect(text).not.toContain("to the default of their Talos");
+  test("machines whose configuration cannot be read are said apart, in one sentence", async () => {
+    const text = await draw({ unnamed: [], unreadable: [{ id: "mch_1x", name: "birch" }, { id: "mch_0x", name: "ash" }] });
+    expect(text).toBe("Bronzeward cannot show the configuration of ash and birch. Check on each machine that its configuration names its Kubernetes images before you upgrade its Talos.");
   });
   test("no such machine, no note", async () => {
     expect(await draw({ unnamed: [], unreadable: [] })).toBeUndefined();

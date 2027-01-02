@@ -36,19 +36,33 @@ func (e *env) unnamedImages(c *client.Client, cluster string) error {
 	var t strings.Builder
 	if len(body.Unnamed) > 0 {
 		t.WriteString("\nMachines that leave a Kubernetes image to the default of their Talos:\n")
+		// Machines with the same images share a line: a cluster can have a hundred.
+		var lines []string
+		machines := map[string][]string{}
 		for _, m := range body.Unnamed {
-			images := make([]string, len(m.Images))
+			each := make([]string, len(m.Images))
 			for i, image := range m.Images {
-				images[i] = string(image)
+				each[i] = string(image)
 			}
-			t.WriteString(sf("  %s: %s\n", machineLabel(m.Id, m.Name), strings.Join(images, ", ")))
+			images := sf("%s", strings.Join(each, ", "))
+			if machines[images] == nil {
+				lines = append(lines, images)
+			}
+			machines[images] = append(machines[images], sf("%s", machineLabel(m.Id, m.Name)))
+		}
+		for _, images := range lines {
+			t.WriteString("  " + joined(machines[images]) + ": " + images + "\n")
 		}
 		t.WriteString("Before you upgrade the Talos of one of them, name the Kubernetes version for these images, publish and apply it: " +
 			"an upgrade otherwise changes them.\n")
 	}
-	for _, m := range body.Unreadable {
-		t.WriteString(sf("\n%s: Bronzeward cannot show this machine's configuration. Check on the machine that its configuration "+
-			"names its Kubernetes images before you upgrade its Talos.\n", machineLabel(m.Id, m.Name)))
+	if len(body.Unreadable) > 0 {
+		names := make([]string, len(body.Unreadable))
+		for i, m := range body.Unreadable {
+			names[i] = sf("%s", machineLabel(m.Id, m.Name))
+		}
+		t.WriteString("\nBronzeward cannot show the configuration of " + joined(names) + ". Check on each machine that its configuration " +
+			"names its Kubernetes images before you upgrade its Talos.\n")
 	}
 	_, err = e.out.Write([]byte(t.String())) // every remote string in it went through sf
 	return err

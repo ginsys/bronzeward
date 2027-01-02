@@ -20,7 +20,14 @@ func TestClusterShowUnnamedImages(t *testing.T) {
 		{name: "unnamed and unreadable", revision: 75,
 			answer: `{"unnamed":[{"id":"mch_a","name":"web-1","images":["kubelet","proxy"]},{"id":"mch_b","name":null,"images":["scheduler"]}],` +
 				`"unreadable":[{"id":"mch_c","name":"db-1"}]}`,
-			says: []string{"mch_a (web-1): kubelet, proxy", "mch_b: scheduler", "Before you upgrade", "mch_c (db-1): Bronzeward cannot show this machine's configuration. Check on the machine"}},
+			says: []string{"mch_a (web-1): kubelet, proxy", "mch_b: scheduler", "Before you upgrade",
+				"Bronzeward cannot show the configuration of mch_c (db-1). Check on each machine that its configuration names its Kubernetes images"}},
+		{name: "machines share a line and a sentence", revision: 75,
+			answer: `{"unnamed":[{"id":"mch_a","name":"web-1","images":["kubelet","proxy"]},{"id":"mch_b","name":"web-2","images":["kubelet","proxy"]}],` +
+				`"unreadable":[{"id":"mch_c","name":"db-1"},{"id":"mch_d","name":null},{"id":"mch_e","name":"db-3"}]}`,
+			says: []string{"  mch_a (web-1) and mch_b (web-2): kubelet, proxy\n",
+				"\nBronzeward cannot show the configuration of mch_c (db-1), mch_d and mch_e (db-3). Check on each machine that its " +
+					"configuration names its Kubernetes images before you upgrade its Talos.\n"}},
 		{name: "none", revision: 75, answer: `{"unnamed":[],"unreadable":[]}`, silent: true},
 		{name: "a name that is no name", revision: 75,
 			answer: `{"unnamed":[{"id":"mch_a","name":"web\u001b[31m","images":["proxy"]}],"unreadable":[]}`,

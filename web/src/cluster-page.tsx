@@ -241,7 +241,7 @@ type Unnamed = components["schemas"]["UnnamedImagesBody"];
 export const UNNAMED_NOT_READ = "Which machines leave a Kubernetes image unnamed could not be read.";
 export const UNNAMED_LEAD = "Machines that leave a Kubernetes image to the default of their Talos:";
 export const UNNAMED_NEXT = "Before you upgrade the Talos of one of them, name the Kubernetes version for these images, publish and apply it: an upgrade otherwise changes them.";
-export const UNREADABLE = "Bronzeward cannot show this machine's configuration. Check on the machine that its configuration names its Kubernetes images before you upgrade its Talos.";
+export const unreadableText = (names: string) => `Bronzeward cannot show the configuration of ${names}. Check on each machine that its configuration names its Kubernetes images before you upgrade its Talos.`;
 const together = new Intl.ListFormat("en-GB");
 
 // The machines that leave an image unnamed, and those whose configuration Bronzeward cannot read
@@ -266,7 +266,7 @@ function UnnamedImages({ set, machines }: { set: Unnamed | null | undefined; mac
         <ul>{[...groups].map(([images, names]) => <li key={images}>{named(names)}: {images}</li>).sort((a, b) => byName(String(a.key), String(b.key)))}</ul>
         <p>{UNNAMED_NEXT}</p>
       </>}
-      {set.unreadable.map(text).sort(byName).map((name, i) => <p key={i}>{name}: {UNREADABLE}</p>)}
+      {set.unreadable.length > 0 && <p>{unreadableText(named(set.unreadable.map(text)))}</p>}
     </div>
   );
 }
