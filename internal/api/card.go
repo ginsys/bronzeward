@@ -324,7 +324,8 @@ func writeCard(ctx context.Context, tx *sql.Tx, q *request, in *changeInput, clu
 	var over error // a stored text that cannot be read, said after what the others say
 	var brought []ingest.Sanitized
 	var broughtOver *refusal
-	if _, rendered := compile.DecodeData[contract]; rendered {
+	_, rendered := compile.DecodeData[contract]
+	if rendered {
 		stands, own, around, err = cardTexts(ctx, tx, q, cluster, machine)
 		var no *refusal
 		if errors.As(err, &no) {
@@ -358,8 +359,9 @@ func writeCard(ctx context.Context, tx *sql.Tx, q *request, in *changeInput, clu
 		return result{}, err
 	}
 	k := &cardCheck{at: at, texts: texts}
-	// Where a row waits, its revision says what the caller saw.
-	if same == nil && in.Was != nil {
+	// Where a row waits, its revision says what the caller saw. A contract that is not rendered has no text to hold was
+	// against, and admitCard refuses the write for that.
+	if rendered && same == nil && in.Was != nil {
 		if err := cardUnmoved(k, name, *in.Was); err != nil {
 			return result{}, err
 		}

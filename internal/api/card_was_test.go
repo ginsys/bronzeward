@@ -147,6 +147,18 @@ func TestChangeCardWas(t *testing.T) {
 	})
 	c.t = t
 
+	// A contract that this build cannot render has no text to hold was against: the write says that instead.
+	t.Run("a contract that this build cannot render", func(t *testing.T) {
+		c.t = t
+		mustExec(t, c.db, `UPDATE cluster SET contract = 'v1.99' WHERE id = $1`, c.cluster)
+		defer mustExec(t, c.db, `UPDATE cluster SET contract = $1 WHERE id = $2`, builtContract(t), c.cluster)
+		p := wantProblem(t, c.post(importer, withWas(t, typed, seen)), http.StatusUnprocessableEntity, "validation-failed")
+		if p["rule"] != "contract" || c.rows() != 0 {
+			t.Errorf("problem %v, %d rows", p, c.rows())
+		}
+	})
+	c.t = t
+
 	c.ownNow(base)
 	other := cardText{list("203.0.113.1/24"), list(), true}
 	// Only a caller who reads the own text is told anything of the card.

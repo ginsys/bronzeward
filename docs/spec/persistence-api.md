@@ -3245,7 +3245,7 @@ The body of the `POST`:
 | `addresses` | required: each address with its prefix length, as `192.0.2.10/24`; empty for none |
 | `gateways` | at most one default gateway for each address family; left out or empty for none |
 | `dhcp` | required: whether DHCPv4 runs on the card. Left out it would switch DHCP off without a word |
-| `was` | optional (API revision 73): what the caller read the card to have, as `addresses`, `gateways` and `dhcp`; `gateways` may be left out, as none. Without `addresses` or `dhcp`, or with a value that is no address, the answer is `400 invalid-request` |
+| `was` | optional (API revision 73): what the caller read the card to have, as `addresses`, `gateways` and `dhcp`; `gateways` may be left out, as none. A `was` that is `null` counts as left out. Without `addresses` or `dhcp`, or with a value that is no address, the answer is `400 invalid-request` |
 
 A client reads what a card has now with
 [`cards=true`](#the-network-cards-of-a-machine). A form starts from the waiting
@@ -3264,7 +3264,9 @@ Where they differ the write is `409 conflict`,
 `now` in the shape of `was`. It is judged after `overlaps`, `not-built` for the
 card itself, `secret-not-here` and a text that cannot be read, and before the
 typed values. Where a row of the card waits, `was` says nothing and
-`baseRevision` decides. A write without `was` is taken as before. A client asks
+`baseRevision` decides. In a cluster whose contract cannot be composed, no text
+is compared and the write is refused as any write of that card there. A write
+without `was` is taken as before. A client asks
 `apiRevision` before it sends `was`: an earlier server refuses the member. Where
 a write has neither `was` nor a waiting row, or a publication follows a write
 that was taken, the row still states the card whole.
