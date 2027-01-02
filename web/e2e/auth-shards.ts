@@ -1,6 +1,8 @@
 // The AUTH cases' spec files in two halves of about equal run time, so that CI runs one browser's
 // cases on two runners (ginsys/bronzeward#1843). BW_SHARD=1 or 2 picks a half; without it every file
 // runs. A new file of e2e/auth/ goes into one of the halves: auth-shards.test.ts fails until it does.
+// driver-controls.e2e.ts is in neither list: both halves run it first (authSpecs), the one file that
+// one browser runs twice.
 export const halves: Readonly<Record<string, readonly string[]>> = {
   "1": [
     "approval",
