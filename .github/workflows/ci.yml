@@ -31,7 +31,8 @@ permissions:
 # rule always run GitHub-hosted: go-db, previous-release and idp, whose containers need a Docker daemon, browser,
 # which needs browsers, and browser-auth, which needs both; the in-cluster runners have neither.
 # package, package-check, hosting, images, doc-blocks, packaged-cli and packaged-web run GitHub-hosted too: two separate machines build
-# the archives, hosting, images, doc-blocks and packaged-cli need Docker, and packaged-web needs Docker and browsers. No job on a macOS
+# the archives, hosting, images, doc-blocks and packaged-cli need Docker, and packaged-web needs Docker and browsers, and
+# go-tables-sample runs GitHub-hosted because the in-cluster class is too slow for its tables. No job on a macOS
 # runner starts by itself (ginsys/bronzeward#1607): packaged-darwin, the one here, runs only on a manual
 # run of this workflow and is not in `checks`, and keychain.yml and safari.yml run only by hand too.
 # The previous major of Chrome, Edge and Firefox is not here either: previous-majors.yml runs those daily,
@@ -201,8 +202,25 @@ jobs:
           install_args: go
       - run: mise run go:root
         env:
-          # With the comparison's two tables internal/api reaches its 25 min limit; go-db runs both.
+          # With the comparison's two tables internal/api reaches its 25 min limit; go-tables-sample
+          # runs both.
           GOFLAGS: -skip=^(TestComparisonNested|TestComparisonNestedValue)$
+
+  go-tables-sample:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.release_only != 'true' }}
+    # The comparison's two tables of internal/api, with the sample of their cases that a normal go test
+    # takes (mise run go-tables runs all). `go` and `go-db` leave them out, so that neither comes near
+    # its package limit (ginsys/bronzeward#1843). They need no service. GitHub-hosted for every event.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
+        with:
+          cache_save: ${{ github.ref == 'refs/heads/main' }}
+          install_args: go
+      - run: mise exec -- go test -count=1 -timeout 20m -run '^(TestComparisonNested|TestComparisonNestedValue)$' -v ./internal/api
 
   go-seam:
     needs: scope
@@ -418,6 +436,10 @@ jobs:
           cache_save: ${{ github.ref == 'refs/heads/main' }}
           install_args: go
       - run: mise run go-db
+        env:
+          # go-tables-sample runs both: with them internal/api takes over 20 min on a slower runner
+          # (ginsys/bronzeward#1843).
+          GOFLAGS: -skip=^(TestComparisonNested|TestComparisonNestedValue)$
       # What the client journey pages' blocks printed, with the revision (TestDocBlocks).
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -822,7 +844,7 @@ jobs:
     # takes the scope `if:` there (needs-check-test.sh fails until it is). Any other result fails,
     # including `abandoned` (a job that never got a runner).
     if: always()
-    needs: [scope, docs, site, actionlint, manifests, test, go, go-seam, go-experiments, web, browser, go-db, previous-release, previous-release-web, idp, browser-auth, commit-lint, action-pins, package-check, hosting, images, doc-blocks, packaged-cli, packaged-web]
+    needs: [scope, docs, site, actionlint, manifests, test, go, go-tables-sample, go-seam, go-experiments, web, browser, go-db, previous-release, previous-release-web, idp, browser-auth, commit-lint, action-pins, package-check, hosting, images, doc-blocks, packaged-cli, packaged-web]
     runs-on: ${{ (github.event_name == 'merge_group' || github.event.pull_request.head.repo.fork) && 'ubuntu-latest' || 'autops-kube-ginsys' }}
     timeout-minutes: 2
     steps:
@@ -839,6 +861,7 @@ jobs:
           SCOPED: >-
             ${{ needs.manifests.result }} ${{ needs.test.result }} ${{ needs.go.result }}
             ${{ needs.go-seam.result }} ${{ needs.go-experiments.result }}
+            ${{ needs.go-tables-sample.result }}
             ${{ needs.web.result }} ${{ needs.browser.result }} ${{ needs.go-db.result }}
             ${{ needs.previous-release.result }} ${{ needs.previous-release-web.result }}
             ${{ needs.idp.result }} ${{ needs.browser-auth.result }} ${{ needs.package-check.result }}
