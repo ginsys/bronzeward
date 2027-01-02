@@ -236,7 +236,7 @@ export function OpenDraftsView({ drafts }: { drafts: readonly Draft[] }) {
 }
 
 // The first API revision with `GET /clusters/{id}/unnamed-images`; an earlier server answers 404, so it is not asked.
-const UNNAMED_REVISION = 75;
+const UNNAMED_REVISION = 76;
 type Unnamed = components["schemas"]["UnnamedImagesBody"];
 export const UNNAMED_NOT_READ = "Which machines leave a Kubernetes image unnamed could not be read.";
 export const UNNAMED_LEAD = "Machines that leave a Kubernetes image to the default of their Talos:";

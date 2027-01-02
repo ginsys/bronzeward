@@ -2046,7 +2046,7 @@ set on a machine but not yet published counts, because the newest revision does.
 
 #### 3.2.6 The machines that leave an image unnamed
 
-`GET /clusters/{id}/unnamed-images` (API revision 75), no query, no ETag,
+`GET /clusters/{id}/unnamed-images` (API revision 76), no query, no ETag,
 `Cache-Control: no-store`, any role on the cluster (`viewer` and above, a
 service included), says which machines leave a Kubernetes image to the default
 of their Talos ([compilation §10.2](compilation.md#102-pinning-and-refusals),
@@ -5944,7 +5944,7 @@ the first-key supply and the talos-access read name the two key permissions,
 | `POST /clusters/{id}/kubeconfigs` (hand out an admin kubeconfig, §3.4; API revision 42; body `{}` or `lifetimeSeconds`); synchronous, no operation. The refusals and the idempotency record are those of the talosconfig route above, with the cause `no-kubernetes-ca` where the latest first key holds no Kubernetes CA | 201 with `kubeconfig`, `cluster`, `context`, `server`, `notAfter`, `serial`, `act`, `epoch`; an act (§10.5) | `warden`, human only |
 | `GET /clusters/{id}/talos-access` (whether Bronzeward holds the cluster's Talos CA key, §3.3 "Presence"; no query, no ETag; API revision 12): `present`, and `version` and `createdTime` when present, `reason` when not; `secretsMissing` where a first-key act names a set (API revision 41); never a key, a path or a policy | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `warden`; a service `author` and the *first-key* or the *key-replacement* permission (§10.3.1; API revision 22) |
 | `GET /clusters/{id}/document-kinds` (the document kinds the cluster's machines already set, from what each machine's newest import base recorded, §3.2.5; no query, no ETag; API revision 48): `kinds`, the sorted kind names, and `legacy`, whether a document is the legacy configuration (no kind, and `machine`, `cluster`, `debug` or `persist`); names only, never document text, and it reads no stored copy | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `viewer` on the cluster |
-| `GET /clusters/{id}/unnamed-images` (the machines that leave a Kubernetes image to the default of their Talos, and those whose configuration cannot be read, §3.2.6; no query, no ETag; API revision 75): `unnamed`, each with `id`, `name` and the `images` left unnamed, and `unreadable`, each with `id` and `name`; machines and component names only, never an image or document text | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `viewer` on the cluster |
+| `GET /clusters/{id}/unnamed-images` (the machines that leave a Kubernetes image to the default of their Talos, and those whose configuration cannot be read, §3.2.6; no query, no ETag; API revision 76): `unnamed`, each with `id`, `name` and the `images` left unnamed, and `unreadable`, each with `id` and `name`; machines and component names only, never an image or document text | 200, `Cache-Control: no-store`; `404 not-found` for no such cluster | `viewer` on the cluster |
 | `GET /clusters/{id}/configuration?machine=…` (what one machine gets, setting by setting, and from where, §3.1.2; no ETag; API revision 54), or `?place=` with `all`, `controlplane` or `worker` (what stands at a place, API revision 56); exactly one of the two, and with `machine` also `cards=true` (the network cards, API revision 67): the members of §3.1.2. A caller who may not read the machine's own text is answered without its values | 200, `Cache-Control: no-store` | any role |
 | `POST /ingestions` (import or drift adoption of a machine's configuration), with `If-Match` carrying the named draft's ETag, which the operation binds | 202, `ingest`, created `running` with its staging claim (§5.1) | `warden`, human only (§10.3) |
 | `GET /ingestions/{id}/review` (the staged change of a paused ingestion, compilation §3.6) | 200, `Cache-Control: no-store` | `warden`, human only (§10.3) |
@@ -8036,7 +8036,7 @@ ladder, required; a route added since says that it did not exist.
 | `viewer` | the route did not exist (API revision 48, §3.2.5) | `GET /clusters/{id}/document-kinds` | 1 |
 | `viewer` | the route did not exist (API revision 54, §3.1.2) | `GET /clusters/{id}/configuration` | 1 |
 | `viewer` | the route did not exist (API revision 62, §3.7) | `GET /clusters/{id}/changes/comparison` | 1 |
-| `viewer` | the route did not exist (API revision 75, §3.2.6) | `GET /clusters/{id}/unnamed-images` | 1 |
+| `viewer` | the route did not exist (API revision 76, §3.2.6) | `GET /clusters/{id}/unnamed-images` | 1 |
 | `admin`, human only | the route did not exist (API revision 50, §9.2) | `GET /identities` | 1 |
 | human `author`; service `publisher` | the routes did not exist (API revision 57, §3.1.3) | `PUT /library/fragments/{name}`, `DELETE /library/fragments/{name}` | 2 |
 | human `author`; service `publisher` | the routes did not exist (API revision 59, §3.1.3) | `PUT /library/profiles/{name}`, `DELETE /library/profiles/{name}` | 2 |

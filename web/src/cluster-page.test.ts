@@ -95,7 +95,7 @@ describe("the reads of the cluster page", () => {
 // ginsys/bronzeward#1212: the machines that leave a Kubernetes image to the default of their Talos.
 describe("the machines that leave an image unnamed", () => {
   const PATH = `/clusters/${CL}/unnamed-images`;
-  const draw = async (body: unknown, revision = 75) => {
+  const draw = async (body: unknown, revision = 76) => {
     serve(3);
     if (body !== undefined) served[PATH] = body;
     // A client of its own: the page keeps a body it has read for as long as the client lives.
@@ -126,7 +126,7 @@ describe("the machines that leave an image unnamed", () => {
     expect(box.querySelectorAll("tbody .state")).not.toHaveLength(0);
   });
   test("an earlier server is not asked", async () => {
-    expect(await draw(undefined, 74)).toBeUndefined();
+    expect(await draw(undefined, 75)).toBeUndefined();
     expect(asked).not.toContain(PATH);
   });
   test("the page does not wait for the answer", async () => {

@@ -10,7 +10,7 @@ import (
 )
 
 // unnamedImagesRevision is the API revision that serves the machines that leave an image unnamed.
-const unnamedImagesRevision = 75
+const unnamedImagesRevision = 76
 
 // unnamedImages says under a cluster which of its machines leave a Kubernetes image to the default of
 // their Talos (persistence-api.md §3.2.6). The cluster is printed already: a read that fails is said,
