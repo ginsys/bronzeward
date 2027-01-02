@@ -133,7 +133,10 @@ func TestVersionTablesRefuse(t *testing.T) {
 		machineRow                   = `INSERT INTO version_machine (release, cluster, machine, text_order, result_release,
 			result_text, not_compared) VALUES ($1, $2, $3, ARRAY['x'], $4, $5, false)`
 		itemRow = `INSERT INTO version_item (release, cluster, place, position, fragment_revision, fragment_owner,
-			shown_name) VALUES ($1, $2, 'worker', 0, $3, $4, 'shared-base')`
+			shown_name, machines) VALUES ($1, $2, 'worker', 0, $3, $4, 'shared-base', ARRAY['mch'])`
+		holders = `INSERT INTO version_item (release, cluster, place, machine, position, fragment_revision,
+			fragment_owner, shown_name, machines) VALUES ($1, $2, $3, $4, 1, $5, 'library', 'shared-base', $6::text[])`
+		typedText = `INSERT INTO version_text (release, cluster, place, own_text, typed) VALUES ($1, $2, 'controlplane', $3, $4)`
 	)
 	var base string // d.machine's import base revision in the last release
 	release := func(draft string, rows func(tx *sql.Tx, rel string)) string {
@@ -191,6 +194,16 @@ func TestVersionTablesRefuse(t *testing.T) {
 			VALUES ($1, $2, 'worker', $3, $4)`, rel, d.cluster, d.machine, own)
 		wantState(t, tx, unique, "", `INSERT INTO version_author (release, cluster, place, principal)
 			SELECT release, cluster, place, principal FROM version_author WHERE release = $1`, rel)
+		// The written settings are places, never a value.
+		wantState(t, tx, "", "", typedText, rel, d.cluster, own, `[{"document":"","pointer":"/machine/env/X"}]`)
+		wantState(t, tx, check, "", typedText, rel, d.cluster, own, `[{"document":"","pointer":"/x","value":"v"}]`)
+		wantState(t, tx, check, "", typedText, rel, d.cluster, own, `[{"document":"","pointer":1}]`)
+		wantState(t, tx, check, "", typedText, rel, d.cluster, own, `["/machine/env/X"]`)
+		// A row names who has it: at a machine's place, that machine and no other.
+		wantState(t, tx, "", "", holders, rel, d.cluster, "machine", d.machine, frv, "{"+d.machine+"}")
+		wantState(t, tx, check, "", holders, rel, d.cluster, "all", nil, frv, "{}")
+		wantState(t, tx, check, "", holders, rel, d.cluster, "machine", d.machine, frv, "{"+other+"}")
+		wantState(t, tx, check, "", holders, rel, d.cluster, "machine", d.machine, frv, "{"+d.machine+","+other+"}")
 		// A result text is one that the release was compiled from, whichever of the two is written first.
 		unlisted := id.New(id.OwnText)
 		mustExec(t, tx, `INSERT INTO own_text (id, cluster, document, embedded) VALUES ($1, $2, 'machine: {}', '[]')`,
@@ -298,8 +311,8 @@ func TestVersionTablesRefuse(t *testing.T) {
 		pinned := profileRevision(theirCluster, "theirs", frv)
 		ours, without := profileRevision(d.cluster, "ours", frv), profileRevision(d.cluster, "without")
 		const brought = `INSERT INTO version_item (release, cluster, place, position, fragment_revision, fragment_owner,
-				profile_revision, profile_owner, shown_name, profile_shown_name)
-			VALUES ($1, $2, 'worker', 0, $3, 'library', $4, $5, 'shared-base', 'theirs')`
+				profile_revision, profile_owner, shown_name, profile_shown_name, machines)
+			VALUES ($1, $2, 'worker', 0, $3, 'library', $4, $5, 'shared-base', 'theirs', ARRAY['mch'])`
 		wantState(t, tx, foreign, "", brought, rel, d.cluster, frv, pinned, "library")
 		wantState(t, tx, check, "", brought, rel, d.cluster, frv, pinned, theirCluster)
 		wantState(t, tx, "", "", brought, rel, d.cluster, frv, ours, d.cluster)

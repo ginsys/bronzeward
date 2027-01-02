@@ -166,7 +166,9 @@ unfit: The next version does not hold this machine, so this change cannot be sav
 }
 
 // saveVersion writes a release with the rows of a saved version: own texts by place, items by place in
-// order, and each machine's order. It stands in for the save until that writes them.
+// order, and each machine's order. It stands in for the save until that writes them. An item is had by
+// e's machine where it names no machines; "other" in them is the release's second machine, which has
+// the items that name it and no others.
 func (e comparisonEnv) saveVersion(own map[string]string, items []placed, order []string) (release string) {
 	t := e.t
 	t.Helper()
@@ -188,11 +190,21 @@ func (e comparisonEnv) saveVersion(own map[string]string, items []placed, order 
 				VALUES ($1, $2, $3, nullif($4, ''), $5, '[{"document":"","pointer":"/machine/env/BW_ROLE"}]')`,
 				rel, e.cluster, at, machine, texts[key])
 		}
+		var other string
+		if err := tx.QueryRow(`SELECT machine FROM release_machine WHERE release = $1 AND machine <> $2`, rel, e.machine).Scan(&other); err != nil {
+			t.Fatal(err)
+		}
 		for n, item := range items {
 			at, machine := place(item.place)
-			mustExec(t, tx, `INSERT INTO version_item (release, cluster, place, machine, position, fragment_revision, fragment_owner, shown_name)
-				SELECT $1, $2, $3, nullif($4, ''), $5, id, owner, name FROM fragment_revision WHERE id = $6`,
-				rel, e.cluster, at, machine, n, item.revision)
+			holders := strings.Join(item.machines, ",")
+			if holders == "" {
+				holders = e.machine
+			}
+			mustExec(t, tx, `INSERT INTO version_item (release, cluster, place, machine, position, fragment_revision, fragment_owner,
+					profile_revision, profile_owner, shown_name, profile_shown_name, machines)
+				SELECT $1, $2, $3, nullif($4, ''), $5, f.id, f.owner, p.id, p.owner, f.name, p.name, $8::text[]
+				FROM fragment_revision f LEFT JOIN profile_revision p ON p.id = $7 WHERE f.id = $6`,
+				rel, e.cluster, at, machine, n, item.revision, item.profile, "{"+strings.Replace(holders, "other", other, 1)+"}")
 		}
 		mustExec(t, tx, `INSERT INTO version_author (release, cluster, place, principal) VALUES ($1, $2, 'all', $3)`, rel, e.cluster, e.seed)
 		result := id.New(id.OwnText)
@@ -204,7 +216,9 @@ func (e comparisonEnv) saveVersion(own map[string]string, items []placed, order 
 		}
 		// d.release covers a second machine, which composes its import base alone.
 		mustExec(t, tx, `INSERT INTO version_machine (release, cluster, machine, text_order, result_text, not_compared)
-			SELECT release, cluster, machine, CASE WHEN machine = $2 THEN $3 ELSE ARRAY[import_base_revision] END, $4, false
+			SELECT release, cluster, machine, CASE WHEN machine = $2 THEN $3 ELSE ARRAY[import_base_revision] || ARRAY(
+				SELECT fragment_revision FROM version_item i WHERE i.release = $1 AND release_machine.machine = ANY (i.machines)
+				ORDER BY position) END, $4, false
 			FROM release_machine WHERE release = $1`, rel, e.machine, append([]string{ownText}, order...), result)
 	}
 	draft := e.draftOf("k-draft-saved-version-" + e.cluster[3:9])
@@ -246,6 +260,118 @@ controlplane own=- by=[]
 worker own=- by=[author]
 machine own=ibr by=[]
 `)
+}
+
+// newMachineImported adds a machine with a waiting import, which no version holds.
+func (e comparisonEnv) newMachineImported() string {
+	t := e.t
+	t.Helper()
+	rec := e.do(e.api, machineCall(e.human("h-importer"), "k-new-machine-0123456789", e.cluster, "0b5a6c1e-2f3d-4e5f-8a9b-0000000000ff"))
+	added := decode[machineBody](t, rec, 201).ID
+	fresh := id.New(id.ImportBase)
+	storeImportBase(t, e.db, fresh, added, "string", nil, e.kvPath+"-new")
+	draft := e.draftOf("k-draft-save-draft-" + e.cluster[3:9])
+	mustExec(t, e.db, `INSERT INTO draft_entry (draft, cluster, kind, machine, import_base_revision)
+		VALUES ($1, $2, 'import-base', $3, $4)`, draft, e.cluster, added, fresh)
+	mustExec(t, e.db, `UPDATE cluster SET save_draft = $2 WHERE id = $1`, e.cluster, draft)
+	return added
+}
+
+// §3.8, "What a version stores": each row names who has it, so a machine reads only its own routes. A
+// detach of a profile takes what the profile alone brought, and a new machine counts who has what.
+func TestNextVersionItemHolders(t *testing.T) {
+	t.Parallel()
+	e := newComparisonEnv(t, comparisonImport(t, "imported"), comparisonFragment(), "")
+	brings := e.ownProfile("brings", e.network)
+	e.saveVersion(nil, []placed{
+		{place: "all", revision: e.network},
+		{place: "all", revision: e.network, profile: brings.revision, machines: []string{"other"}},
+	}, []string{e.network})
+	said := func(v nextVersion) (out []string) {
+		for _, i := range v.places[0].items {
+			route := "itself"
+			if i.Profile != nil {
+				route = "profile"
+			}
+			for _, m := range i.Machines {
+				who := "other"
+				if m == e.machine {
+					who = "machine"
+				}
+				out = append(out, route+":"+who)
+			}
+		}
+		slices.Sort(out) // the machines' order is their identifiers'
+		return out
+	}
+	if got := said(e.next()); !slices.Equal(got, []string{"itself:machine", "profile:other"}) {
+		t.Errorf("stored: %v", got)
+	}
+
+	e.human("h-author")
+	mustExec(t, e.db, `INSERT INTO waiting_change (id, cluster, act, place, profile, text, author, at, revision)
+		VALUES ($1, $2, 'detach', 'all', $3, '', $4, now(), 1)`, id.New(id.Change), e.cluster, brings.head, e.principalOf("h-author"))
+	if got := said(e.next()); !slices.Equal(got, []string{"itself:machine"}) {
+		t.Errorf("the profile detached: %v", got)
+	}
+
+	// Each route is had by one of the two, so a new machine takes neither.
+	e.empty()
+	added := e.newMachineImported()
+	v := e.next()
+	m := v.machines[slices.IndexFunc(v.machines, func(m nextMachine) bool { return m.machine == added })]
+	if len(m.fragments) != 0 || len(m.notTaken) != 2 || m.notTaken[0].have != 1 || m.notTaken[1].have != 1 {
+		t.Errorf("new machine: fragments %v, not taken %+v", m.fragments, m.notTaken)
+	}
+}
+
+// §3.8, "The result of a machine": a machine that is imported again with another role does not take an
+// item of which it holds another revision itself, and the item is named.
+func TestNextVersionKeepsOwnRevision(t *testing.T) {
+	t.Parallel()
+	e := newComparisonEnv(t, comparisonImport(t, "imported"), comparisonFragment(), "")
+	e.role("controlplane")
+	var mine string
+	if err := e.db.QueryRow(`INSERT INTO fragment_revision (id, cluster, name, layer, document, author, created_at, embedded)
+		SELECT $1, cluster, name, layer, document, author, now(), embedded FROM fragment_revision WHERE id = $2 RETURNING id`,
+		id.New(id.FragmentRevision), e.network).Scan(&mine); err != nil {
+		t.Fatal(err)
+	}
+	saved := e.saveVersion(nil, []placed{
+		{place: "all", revision: e.network, machines: []string{"other"}},
+		{place: "machine", revision: mine},
+	}, []string{mine})
+	mustExec(t, e.db, `ALTER TABLE release_machine DISABLE TRIGGER immutable_rows`)
+	mustExec(t, e.db, `UPDATE release_machine SET machine_role = 'worker' WHERE release = $1 AND machine <> $2`, saved, e.machine)
+	mustExec(t, e.db, `ALTER TABLE release_machine ENABLE TRIGGER immutable_rows`)
+
+	worker := id.New(id.ImportBase)
+	storeImportBase(t, e.db, worker, e.machine, "string", nil, e.kvPath+"-worker")
+	mustExec(t, e.db, `ALTER TABLE import_base_revision DISABLE TRIGGER immutable_rows`)
+	mustExec(t, e.db, `UPDATE import_base_revision SET machine_role = 'worker' WHERE id = $1`, worker)
+	mustExec(t, e.db, `ALTER TABLE import_base_revision ENABLE TRIGGER immutable_rows`)
+	draft := e.draftOf("k-draft-save-draft-" + e.cluster[3:9])
+	mustExec(t, e.db, `INSERT INTO draft_entry (draft, cluster, kind, machine, import_base_revision)
+		VALUES ($1, $2, 'import-base', $3, $4)`, draft, e.cluster, e.machine, worker)
+	mustExec(t, e.db, `UPDATE cluster SET save_draft = $2 WHERE id = $1`, e.cluster, draft)
+
+	v := e.next()
+	m := v.machines[slices.IndexFunc(v.machines, func(m nextMachine) bool { return m.machine == e.machine })]
+	if !slices.Equal(m.fragments, []string{mine}) || len(m.items) != 1 || len(m.notTaken) != 1 || !m.notTaken[0].holds {
+		t.Errorf("fragments %v, own items %v, not taken %+v", m.fragments, m.items, m.notTaken)
+	}
+}
+
+// §3.7: a card change is held against the own texts of the wider places too.
+func TestNextVersionCardWithWiderText(t *testing.T) {
+	t.Parallel()
+	e := newComparisonEnv(t, comparisonImport(t, "imported"), comparisonFragment(), "")
+	e.saveVersion(map[string]string{"all": "version: v1alpha1\nmachine:\n  network:\n    interfaces:\n      - interface: eth1\n        dhcp: true\n"},
+		nil, nil)
+	e.cardRow("eth0", `{"addresses":["192.0.2.10/24"],"gateways":[],"dhcp":false}`)
+	if v := e.next(); len(v.unfit) != 1 {
+		t.Errorf("another card listed at all machines: %+v", v.unfit)
+	}
 }
 
 // §3.8, "The places of a version": a revision that two profiles bring is held once for each, so a
