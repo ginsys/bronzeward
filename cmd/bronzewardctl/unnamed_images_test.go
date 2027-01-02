@@ -1,10 +1,26 @@
 package main
 
 import (
+	"bytes"
 	"slices"
 	"strings"
 	"testing"
 )
+
+// firstWrite keeps what is written and, at the first write, whether the images were asked for by then: a
+// read that hangs must find the cluster printed already.
+type firstWrite struct {
+	b     bytes.Buffer
+	asked func() bool
+	late  bool
+}
+
+func (w *firstWrite) Write(p []byte) (int, error) {
+	if w.b.Len() == 0 {
+		w.late = w.asked()
+	}
+	return w.b.Write(p)
+}
 
 // ginsys/bronzeward#1212: cluster show names the machines that leave a Kubernetes image to the
 // default of their Talos.
@@ -20,7 +36,7 @@ func TestClusterShowUnnamedImages(t *testing.T) {
 		{name: "unnamed and unreadable", revision: 76,
 			answer: `{"unnamed":[{"id":"mch_a","name":"web-1","images":["kubelet","proxy"]},{"id":"mch_b","name":null,"images":["scheduler"]}],` +
 				`"unreadable":[{"id":"mch_c","name":"db-1"}]}`,
-			says: []string{"mch_a (web-1): kubelet, proxy", "mch_b: scheduler", "Before you upgrade",
+			says: []string{"mch_a (web-1): kubelet, proxy", "mch_b: scheduler", "Before you upgrade", "adopt a machine that was only imported first",
 				"Bronzeward cannot show the configuration of mch_c (db-1). Check on each machine that its configuration names its Kubernetes images"}},
 		{name: "machines share a line and a sentence", revision: 76,
 			answer: `{"unnamed":[{"id":"mch_a","name":"web-1","images":["kubelet","proxy"]},{"id":"mch_b","name":"web-2","images":["kubelet","proxy"]}],` +
@@ -33,6 +49,10 @@ func TestClusterShowUnnamedImages(t *testing.T) {
 			answer: `{"unnamed":[{"id":"mch_a","name":"web\u001b[31m","images":["proxy"]}],"unreadable":[]}`,
 			says:   []string{": proxy"}},
 		{name: "a failed read", revision: 76, says: []string{"Which machines leave a Kubernetes image unnamed could not be read: "}},
+		{name: "an answer without its lists", revision: 76, answer: `{}`,
+			says: []string{"Which machines leave a Kubernetes image unnamed could not be read: "}},
+		{name: "an answer with one list", revision: 76, answer: `{"unnamed":[]}`,
+			says: []string{"Which machines leave a Kubernetes image unnamed could not be read: "}},
 		{name: "an earlier server", revision: 75, silent: true, unasked: true},
 		{name: "json", revision: 76, args: []string{"-o", "json"}, silent: true, unasked: true},
 	} {
@@ -43,17 +63,33 @@ func TestClusterShowUnnamedImages(t *testing.T) {
 				answers["GET "+path] = c.answer
 			}
 			seen := recoveryServer(t, answers, "")
-			code, out, errOut := runDrift(t, append([]string{"cluster", "show", "alpha"}, c.args...)...)
+			var errb bytes.Buffer
+			stdout := &firstWrite{asked: func() bool { return slices.Contains(seen(), "GET "+path) }}
+			code := run(append([]string{"cluster", "show", "alpha"}, c.args...), stdout, &errb)
+			out, errOut := stdout.b.String(), errb.String()
 			if code != 0 || !strings.Contains(out, "alpha") {
 				t.Fatalf("exit %d, out %q, stderr %q; want the cluster and exit 0", code, out, errOut)
+			}
+			if stdout.late {
+				t.Errorf("the cluster was printed only after the images were asked for")
 			}
 			for _, want := range c.says {
 				if !strings.Contains(out, want) {
 					t.Errorf("out %q does not say %q", out, want)
 				}
 			}
-			if c.silent && (strings.Contains(out, "unnamed") || strings.Contains(out, "Talos:")) {
-				t.Errorf("out %q says something of images", out)
+			if c.silent {
+				// The table alone, as a server without the route gives it.
+				asked := slices.Contains(seen(), "GET "+path)
+				setServerFacts(t, 75, nil)
+				_, table, _ := runDrift(t, append([]string{"cluster", "show", "alpha"}, c.args...)...)
+				if out != table {
+					t.Errorf("out %q, want the table alone %q", out, table)
+				}
+				if asked == c.unasked {
+					t.Errorf("asked %t", asked)
+				}
+				return
 			}
 			if strings.Contains(out, "\x1b") {
 				t.Errorf("out %q holds an escape", out)

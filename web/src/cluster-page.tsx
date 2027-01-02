@@ -240,7 +240,7 @@ const UNNAMED_REVISION = 76;
 type Unnamed = components["schemas"]["UnnamedImagesBody"];
 export const UNNAMED_NOT_READ = "Which machines leave a Kubernetes image unnamed could not be read.";
 export const UNNAMED_LEAD = "Machines that leave a Kubernetes image to the default of their Talos:";
-export const UNNAMED_NEXT = "Before you upgrade the Talos of one of them, name the Kubernetes version for these images, publish and apply it: an upgrade otherwise changes them.";
+export const UNNAMED_NEXT = "Before you upgrade the Talos of one of them, name the Kubernetes version for these images, publish, and apply the release (adopt a machine that was only imported first): an upgrade otherwise changes them.";
 export const unreadableText = (names: string) => `Bronzeward cannot show the configuration of ${names}. Check on each machine that its configuration names its Kubernetes images before you upgrade its Talos.`;
 const together = new Intl.ListFormat("en-GB");
 
@@ -248,7 +248,8 @@ const together = new Intl.ListFormat("en-GB");
 // (ginsys/bronzeward#1212). A read not yet answered shows nothing; one that failed says so.
 function UnnamedImages({ set, machines }: { set: Unnamed | null | undefined; machines: readonly Machine[] }) {
   if (set === undefined) return null;
-  if (set === null) return <p data-testid="unnamed-images">{UNNAMED_NOT_READ}</p>;
+  // An answer without its two lists is no answer: it must not throw, and must not read as no such machine.
+  if (set === null || !Array.isArray(set.unnamed) || !Array.isArray(set.unreadable)) return <p data-testid="unnamed-images">{UNNAMED_NOT_READ}</p>;
   if (set.unnamed.length + set.unreadable.length === 0) return null;
   const shared = sharedAddresses(machines);
   // A machine recorded since the list was read has only its name.
@@ -330,7 +331,7 @@ export function ClusterItem({ id }: { id: string }) {
         <p data-testid="talos-line">{talos.written}{talos.run !== undefined && <>{" "}<Ref to={`/machines?cluster=${encodeURIComponent(d.id)}`}>{talos.run}</Ref></>}{talos.rest !== undefined && ` ${talos.rest}`}</p>
         {shown && (waiting ?? (facts!.machines.length === 0 ? <Status>No machines recorded in this cluster.</Status>
           : <>{failedRead(drafts.kind) && draftsPending}{failedRead(releases.kind) && releasesPending}<MachineTable facts={facts!} /></>))}
-        {shown && machines.kind === "ok" && <UnnamedImages set={unnamed} machines={machines.data.items} />}
+        {shown && <UnnamedImages set={unnamed} machines={machines.kind === "ok" ? machines.data.items : []} />}
       </Panel>
       <Panel title="Open drafts" actions={<Action label="Create draft" needs={["author"]} scope={{ cluster: d.id }} variant="secondary" onClick={() => go(`/drafts/new?cluster=${encodeURIComponent(d.id)}`)} />}>
         <p>{DRAFT_MEANS}</p>

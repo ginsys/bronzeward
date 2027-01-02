@@ -95,9 +95,10 @@ describe("the reads of the cluster page", () => {
 // ginsys/bronzeward#1212: the machines that leave a Kubernetes image to the default of their Talos.
 describe("the machines that leave an image unnamed", () => {
   const PATH = `/clusters/${CL}/unnamed-images`;
-  const draw = async (body: unknown, revision = 76) => {
+  const draw = async (body: unknown, revision = 76, without?: string) => {
     serve(3);
     if (body !== undefined) served[PATH] = body;
+    if (without !== undefined) delete served[without];
     // A client of its own: the page keeps a body it has read for as long as the client lives.
     const own = { ...reads, client: { read: reads.client.read } };
     await mount(h(ReadsProvider, { value: own }, h(ShellContext, { value: { roles: ["viewer"], offline: false, revision } as never }, h(ClusterItem, { id: CL }))), ["viewer"]);
@@ -110,6 +111,7 @@ describe("the machines that leave an image unnamed", () => {
     expect([...box.querySelectorAll('[data-testid="unnamed-images"] li')].map((e) => e.textContent)).toEqual(["ash and cedar: kubelet and proxy", "birch: scheduler"]);
     expect(text).toContain("to the default of their Talos");
     expect(text).toContain("Before you upgrade");
+    expect(text).toContain("adopt a machine that was only imported first");
     expect(text).not.toContain("cannot read");
     expect(shown()).not.toMatch(ID);
   });
@@ -124,6 +126,14 @@ describe("the machines that leave an image unnamed", () => {
   test("a read that fails is said, and the machines show", async () => {
     expect(await draw(undefined)).toContain("could not be read");
     expect(box.querySelectorAll("tbody .state")).not.toHaveLength(0);
+  });
+  test("an answer without its two lists is a read that failed", async () => {
+    expect(await draw({})).toContain("could not be read");
+    expect(await draw({ unnamed: [] })).toContain("could not be read");
+  });
+  test("a list of machines that could not be read does not hide the note", async () => {
+    const text = await draw({ unnamed: [one(1, ["scheduler"])], unreadable: [] }, 76, "/machines");
+    expect(text).toContain("birch: scheduler");
   });
   test("an earlier server is not asked", async () => {
     expect(await draw(undefined, 75)).toBeUndefined();

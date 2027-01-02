@@ -797,10 +797,10 @@ paths:
       x-bronzeward-roles: [viewer, author, publisher, warden, admin]
       description: >-
         The cluster's machines that leave a Kubernetes image to the default of their Talos (persistence and
-        API §3.2), judged on each machine's Applied release, and before any apply on its newest import; and
-        the machines whose configuration cannot be read. It answers machines and component names, never an
-        image or a document text, so a machine whose stored copy the caller may not read still counts.
-        API revision 75.
+        API §3.2), judged on what each machine holds: its Applied release after an apply, the import it was
+        adopted with after an adoption, and its newest import before either; and the machines whose
+        configuration cannot be read. It answers machines and component names, never an image or a document
+        text, so a machine whose stored copy the caller may not read still counts. API revision 76.
       parameters:
       - name: id
         in: path

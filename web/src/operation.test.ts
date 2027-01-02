@@ -314,6 +314,12 @@ describe("the timeline (ginsys/bronzeward#359, W8)", () => {
       .toBe("Failed: identity-mismatch. The server says: Publication refused by its node evidence check. The rule: publication-identity.");
   });
 
+  test("a publication refused by something other than the configuration says the server's sentence too (ginsys/bronzeward#1212)", () => {
+    const detail = "Publication refused by its node evidence check: no first key is recorded for the cluster.";
+    expect(refused("publish", { type: "urn:bronzeward:problem:dependency-unavailable", status: 503, detail, rule: "publication-evidence" }))
+      .toBe(`Failed: dependency-unavailable. The server says: ${detail} The rule: publication-evidence.`);
+  });
+
   test("a refusal without a sentence, or with the server's message, says nothing twice", () => {
     expect(refused("publish", { rule: "merge-key" })).toBe("Failed: validation-failed. The rule: merge-key.");
     const both = refused("publish", { detail: "Publication refused: the configuration was refused (merge-key).", rule: "merge-key", message: "write the key in quotes" });

@@ -37,22 +37,53 @@ func TestClusterUnnamedImages(t *testing.T) {
 	b.importBase(b.machine, without(all, "KubeSchedulerConfig", "KubeProxyConfig"))
 	mustExec(t, b.db, `UPDATE machine SET name = 'w1' WHERE id = $1`, b.machine)
 	b.wantUnnamed(`{"unnamed":[{"id":"` + b.machine + `","name":"w1","images":["scheduler","proxy"]}],"unreadable":[]}`)
-	b.importBase(b.machine, all)
+	ibr := b.importBase(b.machine, all)
 	b.wantUnnamed(`{"unnamed":[],"unreadable":[]}`)
+
+	// A machine with no import has no configuration: it is in neither list.
+	decode[machineBody](t, b.do(b.api, machineCall(b.human("h-importer"), "k-machine-bare-012345", b.cluster,
+		"1c6b7d2f-3e4a-4f60-9b0c-1d2e3f4a5b6c")), http.StatusCreated)
+	b.wantUnnamed(`{"unnamed":[],"unreadable":[]}`)
+
+	// A stored text that is no configuration is listed apart, not as one that names everything.
+	mustExec(t, b.db, `ALTER TABLE import_base_revision DISABLE TRIGGER immutable_rows`)
+	mustExec(t, b.db, `UPDATE import_base_revision SET document = 'machine: [' WHERE id = $1`, ibr)
+	b.wantUnnamed(`{"unnamed":[],"unreadable":[{"id":"` + b.machine + `","name":"w1"}]}`)
 }
 
-// An adopted machine's Applied release counts, also beside a newer import that names what it does not;
-// one whose configuration cannot be read is listed apart.
+// A published release that is not applied has not reached the machine.
+func TestClusterUnnamedImagesBeforeApply(t *testing.T) {
+	all := generatedConfig(t, "1.37.1")
+	b := newBuildEnv(t)
+	b.ibr = b.importBase(b.machine, without(all, "KubeProxyConfig"))
+	b.fragment("network", "site", buildFragment(""))
+	b.published()
+	mustExec(t, b.db, `ALTER TABLE release_machine DISABLE TRIGGER immutable_rows`)
+	mustExec(t, b.db, `UPDATE release_machine SET redacted = $2 WHERE machine = $1`, b.machine, all)
+	b.wantUnnamed(`{"unnamed":[{"id":"` + b.machine + `","name":null,"images":["proxy"]}],"unreadable":[]}`)
+}
+
+// An adoption sends nothing to the machine: until an apply it is judged on the import it was adopted
+// with, not on the release, nor on a newer import of another configuration. After an apply the Applied
+// release counts, and one whose configuration cannot be read is listed apart.
 func TestClusterUnnamedImagesOfAnAppliedRelease(t *testing.T) {
 	all := generatedConfig(t, "1.37.1")
 	b := adoptedOn(t, without(all, "KubeProxyConfig"), buildFragment(""))
 	listed := `{"unnamed":[{"id":"` + b.machine + `","name":null,"images":["proxy"]}],"unreadable":[]}`
 	b.wantUnnamed(listed)
 	b.draft = b.secondDraft("k-draft-unnamed-0123456")
-	b.importBase(b.machine, all)
+	newer := b.importBase(b.machine, all)
+	mustExec(t, b.db, `ALTER TABLE import_base_revision DISABLE TRIGGER immutable_rows`)
+	mustExec(t, b.db, `UPDATE import_base_revision SET configuration_digest = decode(repeat('01', 32), 'hex') WHERE id = $1`, newer)
 	b.wantUnnamed(listed)
 
+	// A release that names the image has still not reached an adopted machine.
 	mustExec(t, b.db, `ALTER TABLE release_machine DISABLE TRIGGER immutable_rows`)
+	mustExec(t, b.db, `UPDATE release_machine SET redacted = $2 WHERE machine = $1`, b.machine, all)
+	b.wantUnnamed(listed)
+	mustExec(t, b.db, `UPDATE machine_state SET applied_source = 'operation' WHERE machine = $1`, b.machine)
+	b.wantUnnamed(`{"unnamed":[],"unreadable":[]}`)
+
 	mustExec(t, b.db, `UPDATE release_machine SET redacted = NULL WHERE machine = $1`, b.machine)
 	b.wantUnnamed(`{"unnamed":[],"unreadable":[{"id":"` + b.machine + `","name":null}]}`)
 }

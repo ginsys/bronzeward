@@ -52,14 +52,15 @@ Results hold for that topology only. A cluster can also have Talos v1.15; the fi
   API server, controller manager, scheduler and proxy that are switched on. Name them and apply before
   you upgrade the machine, because Talos fills an unnamed image with its own newer version. A
   cluster's page and `bronzewardctl cluster show` name the machines that leave one unnamed, judged on
-  what was last applied to each, or on its import before any apply. It also
+  what was last applied to each; before any apply, on its import, also after an adoption. It also
   refuses a Kubernetes version that the machine's Talos does not take. An older machine, or a version
   that Bronzeward does not support, is refused as before. A name that a machine's last published
   configuration has cannot be taken away; you can change its version. Where that published
   configuration cannot be shown, Bronzeward knows none of its names and does not refuse.
 - **Where Bronzeward cannot show a machine's configuration, check its images on the machine** before
-  you upgrade its Talos. `talosctl -n <address> get machineconfig -o yaml` prints the configuration,
-  with its secrets: do not paste or keep the output. The kubelet's image is `machine.kubelet.image`,
+  you upgrade its Talos. `talosctl -n <address> get machineconfig v1alpha1 -o jsonpath='{.spec}'`
+  prints the configuration in use, with its secrets: do not paste or keep the output. The kubelet's
+  image is `machine.kubelet.image`,
   or `image` in the `KubeletConfig` document. On a control plane also look at
   `cluster.apiServer.image`, `cluster.controllerManager.image`, `cluster.scheduler.image` and
   `cluster.proxy.image`, or `image` in the `KubeAPIServerConfig`, `KubeControllerManagerConfig`,

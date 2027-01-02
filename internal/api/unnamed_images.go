@@ -26,19 +26,21 @@ type namedMachineRef struct {
 	Name *string `json:"name"`
 }
 
-// getUnnamedImages reads each machine's Applied release, and before any apply its newest import: a
-// name that is saved or imported and not applied has not reached the machine. A machine with neither
-// has no configuration and is not listed.
+// getUnnamedImages reads what each machine holds: after an apply its Applied release, after an adoption
+// (which sends nothing) the import whose configuration the adoption matched, and before either its
+// newest import. A name that is saved or imported and not applied has not reached the machine. A
+// machine with no release and no import has no configuration and is not listed.
 var getUnnamedImages = item(id.Cluster, func(ctx context.Context, tx *sql.Tx, cluster string) (string, any, error) {
 	var exists bool
 	if err := tx.QueryRowContext(ctx, `SELECT true FROM cluster WHERE id = $1`, cluster).Scan(&exists); err != nil {
 		return "", nil, err // sql.ErrNoRows is 404
 	}
 	body := unnamedImagesBody{Unnamed: []unnamedMachine{}, Unreadable: []namedMachineRef{}}
-	err := eachRow(ctx, tx, `SELECT m.id, m.name, s.applied_release IS NOT NULL, CASE WHEN s.applied_release IS NULL
-			THEN (SELECT ib.document FROM import_base_revision ib WHERE ib.machine = m.id AND ib.parent IS NULL
-				ORDER BY ib.created_at DESC, ib.id DESC LIMIT 1)
-			ELSE rm.redacted END
+	err := eachRow(ctx, tx, `SELECT m.id, m.name, s.applied_release IS NOT NULL, CASE WHEN s.applied_source = 'operation'
+			THEN rm.redacted
+			ELSE (SELECT ib.document FROM import_base_revision ib WHERE ib.machine = m.id AND ib.parent IS NULL
+				AND (s.applied_release IS NULL OR ib.configuration_digest = s.applied_digest)
+				ORDER BY ib.created_at DESC, ib.id DESC LIMIT 1) END
 		FROM machine m JOIN machine_state s ON s.machine = m.id
 		LEFT JOIN release_machine rm ON rm.release = s.applied_release AND rm.machine = m.id
 		WHERE m.cluster = $1 ORDER BY m.id`, cluster,

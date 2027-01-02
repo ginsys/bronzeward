@@ -27,6 +27,10 @@ func (e *env) unnamedImages(c *client.Client, cluster string) error {
 			body = all[0]
 		}
 	}
+	// An answer without its two lists is no answer: it must not read as no such machine.
+	if err == nil && (body.Unnamed == nil || body.Unreadable == nil) {
+		err = errors.New("the answer holds no list")
+	}
 	if errors.As(err, new(*client.Interrupted)) {
 		return err
 	}
@@ -53,8 +57,8 @@ func (e *env) unnamedImages(c *client.Client, cluster string) error {
 		for _, images := range lines {
 			t.WriteString("  " + joined(machines[images]) + ": " + images + "\n")
 		}
-		t.WriteString("Before you upgrade the Talos of one of them, name the Kubernetes version for these images, publish and apply it: " +
-			"an upgrade otherwise changes them.\n")
+		t.WriteString("Before you upgrade the Talos of one of them, name the Kubernetes version for these images, publish, " +
+			"and apply the release (adopt a machine that was only imported first): an upgrade otherwise changes them.\n")
 	}
 	if len(body.Unreadable) > 0 {
 		names := make([]string, len(body.Unreadable))

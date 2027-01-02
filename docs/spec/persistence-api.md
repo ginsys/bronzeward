@@ -2054,14 +2054,16 @@ of their Talos ([compilation §10.2](compilation.md#102-pinning-and-refusals),
 `{"unnamed": [{"id", "name", "images"}], "unreadable": [{"id", "name"}]}`, each
 list ordered by the machine's id, `images` naming the components left unnamed.
 
-A machine is judged on its Applied release (an adoption's included), and before
-any apply on its newest import: a name that is saved, imported or published and
-not applied has not reached the machine, which is what a Talos upgrade outside
-Bronzeward would meet. A machine with neither has no configuration and is in
-neither list. One whose configuration cannot be read, an Applied release with no
-redacted configuration among them, is in `unreadable`: it is not known to name
-its images. An unknown cluster, or an identifier that is not a cluster's, is
-`404 not-found`.
+A machine is judged on what it holds, which is what a Talos upgrade outside
+Bronzeward would meet: after an apply on its Applied release, after an adoption
+on the import whose configuration the adoption matched (an adoption sends the
+machine nothing, [execution §6.3](execution-recovery.md#63-adopt)), and before
+either on its newest import. A name that is saved, imported or published and not
+applied has not reached the machine. A machine with no release and no import has
+no configuration and is in neither list. One whose configuration cannot be read,
+an Applied release with no redacted configuration among them, is in
+`unreadable`: it is not known to name its images. An unknown cluster, or an
+identifier that is not a cluster's, is `404 not-found`.
 
 The read takes the redacted configuration of the release, or the sanitized text
 of the import, and answers machines and component names only: no image, value or

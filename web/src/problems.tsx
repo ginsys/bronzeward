@@ -242,7 +242,7 @@ export function whyRefused(e: Record<string, unknown> | null | undefined): { fac
   const more = paths.length > MAX_PATHS ? ` and ${paths.length - MAX_PATHS} more` : "";
   const facts = [
     // A `message` is the server's own words already; its detail then only names the rule again.
-    message === undefined ? serverSays(e).trim() : "",
+    message === undefined ? says(shownDetail(storedProblem(e ?? {}).problem)).trim() : "",
     rule === undefined ? "" : rule === "invalid" ? RULE_INVALID : `The rule: ${safeWord(rule)}.`,
     at === undefined ? "" : `The input: ${at}.`,
     paths.length === 0 ? "" : `The paths: ${paths.slice(0, MAX_PATHS).map((p) => safeWord(p)).join(", ")}${more}.`,
@@ -292,13 +292,14 @@ export function storedProblem(e: Record<string, unknown>): { problem: Problem; s
   return { problem: { ...e, type: str("type") ?? "", title: str("title") ?? "", status: status ?? 0, ...(detail !== undefined && { detail }), ...(instance !== undefined && { instance }) }, status };
 }
 
-// What the server says is wrong with a refused import or publication, from the problem its operation stored: the
-// general words of the refusal do not tell it. "" for any other problem.
+const says = (detail: string | undefined) => (detail === undefined ? "" : ` The server says: ${ended(detail)}`);
+
+// What the server says is wrong with a refused import, from the problem its operation stored: the general words of the
+// refusal do not tell it. "" for any other problem.
 export function serverSays(e: unknown): string {
   if (typeof e !== "object" || e === null) return "";
   const { problem } = storedProblem(e as Record<string, unknown>);
-  const detail = problem.type === VALIDATION_FAILED ? shownDetail(problem) : undefined;
-  return detail === undefined ? "" : ` The server says: ${ended(detail)}`;
+  return problem.type === VALIDATION_FAILED ? says(shownDetail(problem)) : "";
 }
 
 // The reference block: closed until opened, outside the status paragraph so the live region never reads it. A caller that
