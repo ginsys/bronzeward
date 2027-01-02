@@ -148,7 +148,7 @@ function useFollowed(kind: "fragment" | "profile", heads: readonly (Fragment | P
       for (const h of heads) {
         if (h.cluster !== null) continue;
         const ok = undropped();
-        const res = await readPages<S["ClusterAdoptionBody"]>(client, `/${kind}s/${enc(h.id)}/adoptions`, "", { items: [], next: undefined, restarted: false }, true, () => live);
+        const res = await readPages<S["ClusterAdoptionBody"]>(client, `/${kind}s/${enc(h.id)}/adoptions`, "", { items: [], next: undefined, restarted: false }, Infinity, () => live);
         let out: Load<Listed<S["ClusterAdoptionBody"]>> | undefined;
         // Held: the pane keeps what it shows, so a read with no answer raises the shell's offline banner.
         settle(res.kind === "dropped" ? res.failed : res, (r) => void (out = r), () => live && ok(), () => true);

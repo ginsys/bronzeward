@@ -12,7 +12,7 @@
 import { randomBytes } from "node:crypto";
 import { $, browser, expect } from "@wdio/globals";
 import { CONTROL, syntheticDocument } from "../auth.conf.ts";
-import { eventually, fixtureSignIn, focusIn, focusKept, focusSettles, fromTitle, itNarrow, measure, mint, mirrored, narrow, onMain, overflows, releaseHeading, storageEmptyAfterPause, tabTo } from "./helpers.ts";
+import { eventually, fixtureSignIn, focusIn, focusKept, focusSettles, fromTitle, headerLink, itNarrow,measure, mint, mirrored, narrow, onMain, overflows, releaseHeading, storageEmptyAfterPause, tabTo } from "./helpers.ts";
 
 const statusRegions = () => browser.execute(() => document.querySelectorAll('[role="status"]').length);
 
@@ -158,7 +158,7 @@ describe("the publication page (#342)", () => {
     expect(await fixtureSignIn("h-viewer", {}, { upstream: at, bodies })).toMatch(SERVER);
     await $('nav[aria-label="Main"]').$("a=Clusters").click();
     await $(`main a[href="/clusters/${cluster}"]`).click();
-    await $("main").$("a=Versions").click();
+    await headerLink("Versions");
     // The machine is the deployment's own, which no release covers.
     await expect($('section[aria-label="The version list"]')).toHaveText(expect.stringContaining("Runs on no machine"), { wait: 20_000 });
     await $("main").$("a=Version 1").click();
