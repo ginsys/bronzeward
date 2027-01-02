@@ -9,9 +9,9 @@ import (
 // releaseOrigin is what a publication commit (T3) reads of the thing a release is made from, and
 // writes to it. The commit asks in the order of these methods, and the order of the locks it takes
 // is part of that (persistence-api.md §6.2). A draft is the one origin. A saved version
-// (ginsys/bronzeward#1733) is to be the second, and needs more than these methods: the commit still
-// names the draft itself in the release's content, in the search for a release that exists already
-// and in the insert of the release row.
+// (ginsys/bronzeward#1733) is to be the second: its draft is the cluster's save draft, which the
+// commit names in the release's content, in the search for a release that exists already and in the
+// insert of the release row, as it names a publication's draft.
 type releaseOrigin interface {
 	// heads are the source heads the release changes or uses. A save changes only assignment
 	// heads, and those at a cluster's first save.
@@ -29,6 +29,15 @@ type releaseOrigin interface {
 	lock(ctx context.Context, tx *sql.Tx) (admit func() (*refusal, error), err error)
 	// checkMoved refuses what the moved heads no longer allow. A save adds no name to a scope.
 	checkMoved(ctx context.Context, tx *sql.Tx) (*refusal, error)
+	// equalApplied is the Applied digest that release was found equal in content to for m, nil for
+	// none (§17.87). It is asked after the release's sources are written.
+	equalApplied(ctx context.Context, tx *sql.Tx, release string, m unitMachine) ([]byte, error)
+	// write records what the origin keeps of the release's machines, after their rows and before
+	// their dependencies.
+	write(ctx context.Context, tx *sql.Tx, release string, u releaseUnit) error
+	// compositions are, for each machine of the release, the sources that its configuration is
+	// composed of: source revision -> is the base. It is asked after write.
+	compositions(ctx context.Context, tx *sql.Tx, release string) (map[string]map[string]bool, error)
 	// close records on the origin that release was made from it.
 	close(ctx context.Context, tx *sql.Tx, release string) error
 }
@@ -110,6 +119,43 @@ func (o draftOrigin) lock(ctx context.Context, tx *sql.Tx) (func() (*refusal, er
 
 func (o draftOrigin) checkMoved(ctx context.Context, tx *sql.Tx) (*refusal, error) {
 	return checkOneScope(ctx, tx, o.j.draft)
+}
+
+func (o draftOrigin) equalApplied(ctx context.Context, tx *sql.Tx, release string, m unitMachine) ([]byte, error) {
+	return contentEqualApplied(ctx, tx, release, m)
+}
+
+// write is nothing: a draft's release has its sources and its machines, which the commit writes.
+func (o draftOrigin) write(context.Context, *sql.Tx, string, releaseUnit) error { return nil }
+
+// compositions are, for each machine, its import base, the fragments its assignment's profiles pin
+// and those its assignment selects, read from the release's rows that this transaction wrote (ruling
+// R20).
+func (o draftOrigin) compositions(ctx context.Context, tx *sql.Tx, release string) (map[string]map[string]bool, error) {
+	compositions := map[string]map[string]bool{}
+	err := eachQueried(ctx, tx, `SELECT m.machine, m.import_base_revision, true FROM release_machine m WHERE m.release = $1
+		UNION SELECT m.machine, p.fragment_revision, false FROM release_machine m
+			JOIN assignment_revision_profile a ON a.revision = m.assignment_revision
+			JOIN release_source s ON s.release = m.release AND s.kind = 'profile' AND s.name = a.profile
+			JOIN profile_revision_fragment p ON p.revision = s.profile_revision
+			WHERE m.release = $1
+		UNION SELECT m.machine, s.fragment_revision, false FROM release_machine m
+			JOIN assignment_revision_fragment a ON a.revision = m.assignment_revision
+			JOIN release_source s ON s.release = m.release AND s.kind = 'fragment' AND s.name = a.fragment
+			WHERE m.release = $1 AND s.fragment_revision IS NOT NULL
+				AND (s.scope = 'cluster' OR s.adoption_revision IS NOT NULL)`, release, func(row *sql.Rows) error {
+		var machine, revision string
+		var base bool
+		if err := row.Scan(&machine, &revision, &base); err != nil {
+			return err
+		}
+		if compositions[machine] == nil {
+			compositions[machine] = map[string]bool{}
+		}
+		compositions[machine][revision] = base
+		return nil
+	})
+	return compositions, err
 }
 
 // close publishes the draft.

@@ -442,7 +442,7 @@ func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, o rel
 	// sources beside the Applied release's (persistence-api.md §17.87); the machine's source reference is
 	// deferred, and nothing between reads release_machine.
 	for _, m := range u.machines {
-		equal, err := contentEqualApplied(ctx, tx, rel, m)
+		equal, err := o.equalApplied(ctx, tx, rel, m)
 		if err != nil {
 			return "", nil, err
 		}
@@ -450,9 +450,16 @@ func (a *API) commitRelease(ctx context.Context, tx *sql.Tx, j publishJob, o rel
 			return "", nil, err
 		}
 	}
+	if err := o.write(ctx, tx, rel, u); err != nil {
+		return "", nil, err
+	}
 	// The unit's records agree with the declarations of the sources the release now names; a
 	// disagreement is the unit's defect, which a retry would repeat (ruling R16).
-	mismatch, err := checkDeclarations(ctx, tx, rel, u)
+	compositions, err := o.compositions(ctx, tx, rel)
+	if err != nil {
+		return "", nil, err
+	}
+	mismatch, err := checkDeclarations(ctx, tx, rel, compositions, u)
 	if err != nil {
 		return "", nil, err
 	}
