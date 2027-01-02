@@ -69,6 +69,8 @@ export const RULE_WORDS: Readonly<Record<string, Words>> = {
   "validation-failed/import-base": { what: "A place you chose cannot be removed: it is not in the applied configuration now (it may have changed since you read it), holds a secret reference, lies inside a list, is used by something that stays, or removing it leaves no document.", next: "Nothing was changed. Choose again, leaving that place out." },
   "conflict/no-applied": { what: "Nothing has been applied to this machine, so it has no applied configuration to thin.", next: "Adopt the machine, then thin its imported configuration." },
   "conflict/stale-base": { what: "Someone changed this since the text you wrote from.", next: "Compare the current text with yours, change yours if needed, then save again." },
+  // The drafts of a cluster that has saved versions are not published (persistence and API §11.1).
+  "conflict/saved-cluster": { what: "This cluster has saved versions, so its drafts are not published.", next: "Make the change on the cluster's Configuration page instead." },
   // A grant to a person whose identity is revoked or listed (persistence and API §10.6).
   "conflict/subject-revoked": { what: "This person's access is revoked or denied, so no grant was written.", next: "A revoked or denied identity gets no role from a grant." },
   "conflict/already-hidden":{ what: "This copy is already hidden, so nothing changed.", next: "Open the page again to see who hid it." },

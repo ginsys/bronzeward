@@ -52,6 +52,13 @@ describe("the publication page (ginsys/bronzeward#342, journeys §5.5)", () => {
     expect((publishEnd(op("failed", null, { type: "urn:bronzeward:problem:talos-access-unavailable", status: 503 })) as { text: string }).text).toBe(`The publication failed: talos-access-unavailable. ${SENT_NOTHING}`);
   });
 
+  // ginsys/bronzeward#1733: the rule's name alone does not say why, and the next step needs the why.
+  test("a publication refused because the cluster has saved versions says so and where to make the change", () => {
+    expect(publishEnd(op("failed", null, { type: "urn:bronzeward:problem:conflict", status: 409, rule: "saved-cluster" }))).toEqual({
+      text: `The publication failed: conflict. The rule: saved-cluster. ${SENT_NOTHING} This cluster has saved versions, so its drafts are not published. Make the change on the cluster's Configuration page instead.`,
+    });
+  });
+
   // A step that says to report "with the reference below" points at a block this text does not carry: it is left out.
   test("a publication that fails on a code whose next step points at a reference block adds no step", () => {
     for (const code of ["internal-error", "invalid-request", "idempotency-key-required", "precondition-required"]) {
