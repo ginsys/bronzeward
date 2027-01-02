@@ -64,8 +64,9 @@ func TestClusterUnnamedImagesBeforeApply(t *testing.T) {
 }
 
 // An adoption sends nothing to the machine: until an apply it is judged on the import it was adopted
-// with, not on the release, nor on a newer import of another configuration. After an apply the Applied
-// release counts, and one whose configuration cannot be read is listed apart.
+// with, not on the release, nor on a newer import, which may hold the same configuration and show less
+// of it under other marks. After an apply the Applied release counts, and one whose configuration
+// cannot be read is listed apart.
 func TestClusterUnnamedImagesOfAnAppliedRelease(t *testing.T) {
 	all := generatedConfig(t, "1.37.1")
 	b := adoptedOn(t, without(all, "KubeProxyConfig"), buildFragment(""))
@@ -74,7 +75,8 @@ func TestClusterUnnamedImagesOfAnAppliedRelease(t *testing.T) {
 	b.draft = b.secondDraft("k-draft-unnamed-0123456")
 	newer := b.importBase(b.machine, all)
 	mustExec(t, b.db, `ALTER TABLE import_base_revision DISABLE TRIGGER immutable_rows`)
-	mustExec(t, b.db, `UPDATE import_base_revision SET configuration_digest = decode(repeat('01', 32), 'hex') WHERE id = $1`, newer)
+	mustExec(t, b.db, `UPDATE import_base_revision SET configuration_digest =
+		(SELECT applied_digest FROM machine_state WHERE machine = $2) WHERE id = $1`, newer, b.machine)
 	b.wantUnnamed(listed)
 
 	// A release that names the image has still not reached an adopted machine.

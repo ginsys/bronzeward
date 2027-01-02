@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"slices"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -52,6 +53,9 @@ func ImageNaming(text string) (Naming, error) {
 		if len(doc.Content) == 0 {
 			continue
 		}
+		if loops(doc.Content[0], map[*yaml.Node]bool{}) {
+			return Naming{}, errors.New("compile: the configuration refers to itself")
+		}
 		if kind := scalarMember(doc.Content[0], "kind"); kind != "" {
 			own[kind] = doc.Content[0]
 		} else if v1alpha1 == nil {
@@ -79,15 +83,54 @@ func ImageNaming(text string) (Naming, error) {
 	return n, nil
 }
 
-// at is the node at path in a document, nil where it says nothing.
+// at is the node at path in a document, nil where it says nothing. A key that a merge key (<<) brings
+// counts: an import's text holds it as it was written.
 func at(n *yaml.Node, path ...string) *yaml.Node {
 	for _, key := range path {
 		if n == nil {
 			return nil
 		}
-		n = memberOf(n, key)
+		if n = merged(n, key); !gives(n) {
+			return nil
+		}
 	}
 	return n
+}
+
+// merged is n's value at key: the one written in the mapping, else that of the first mapping it merges.
+func merged(n *yaml.Node, key string) *yaml.Node {
+	m := members(n)
+	if v, ok := m[key]; ok {
+		return v
+	}
+	from := m["<<"]
+	switch {
+	case from == nil:
+		return nil
+	case from.Kind != yaml.SequenceNode:
+		return merged(from, key)
+	}
+	for _, x := range from.Content {
+		if v := merged(x, key); v != nil {
+			return v
+		}
+	}
+	return nil
+}
+
+// loops reports whether an alias under n leads back to a node that holds it: a walk of n would not
+// end. open holds each node walked, true while the walk is inside it.
+func loops(n *yaml.Node, open map[*yaml.Node]bool) bool {
+	n = unalias(n)
+	if inside, seen := open[n]; seen {
+		return inside
+	}
+	open[n] = true
+	if slices.ContainsFunc(n.Content, func(c *yaml.Node) bool { return loops(c, open) }) {
+		return true
+	}
+	open[n] = false
+	return false
 }
 
 // says reports whether n is the boolean want.

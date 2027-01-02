@@ -28,9 +28,16 @@ func (e *env) unnamedImages(c *client.Client, cluster string, moves int) error {
 			body = all[0]
 		}
 	}
-	// An answer without its two lists is no answer: it must not read as no such machine.
-	if err == nil && (body.Unnamed == nil || body.Unreadable == nil) {
-		err = errors.New("the answer holds no list")
+	// An answer without its two lists of machines is no answer: it must not read as no such machine.
+	whole := body.Unnamed != nil && body.Unreadable != nil
+	for _, m := range body.Unnamed {
+		whole = whole && m.Id != "" && m.Images != nil
+	}
+	for _, m := range body.Unreadable {
+		whole = whole && m.Id != ""
+	}
+	if err == nil && !whole {
+		err = errors.New("the answer holds no list of machines")
 	}
 	if err == nil && c.EpochMoves() != moves {
 		err = errors.New("the epoch moved while the cluster was read")

@@ -194,7 +194,8 @@ export const withKinds = (text: string): string =>
 // A server sentence as the page prints it. The kinds go in before the cut, so that no cut identifier prints in part.
 export const shownText = (text: string): string => safeSentence(withKinds(text));
 // The detail as the page prints it.
-export const shownDetail = (p: Problem): string | undefined => (p.detail !== undefined && refusedAt(p) === "" ? shownText(p.detail) : undefined);
+// A stored document may hold any value as its detail.
+export const shownDetail = (p: Problem): string | undefined => (typeof p.detail === "string" && refusedAt(p) === "" ? shownText(p.detail) : undefined);
 
 // Why a configuration was refused, from the problem document a failed publication or import carries (compilation
 // §8.3): the rule, the input, the paths and the server's message, as safe text, shown as the server serves them (an

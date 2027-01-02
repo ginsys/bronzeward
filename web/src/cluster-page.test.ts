@@ -131,6 +131,11 @@ describe("the machines that leave an image unnamed", () => {
     expect(await draw({})).toContain("could not be read");
     expect(await draw({ unnamed: [] })).toContain("could not be read");
   });
+  test("an answer with an entry that names no machine is a read that failed", async () => {
+    for (const body of [{ unnamed: [null], unreadable: [] }, { unnamed: [{ id: "mch_1x", name: "birch" }], unreadable: [] }, { unnamed: [], unreadable: [null] }]) {
+      expect(await draw(body), JSON.stringify(body)).toContain("could not be read");
+    }
+  });
   test("a list of machines that could not be read does not hide the note", async () => {
     const text = await draw({ unnamed: [one(1, ["scheduler"])], unreadable: [] }, 76, "/machines");
     expect(text).toContain("birch: scheduler");
@@ -146,6 +151,7 @@ describe("the machines that leave an image unnamed", () => {
     reads.client.read = read;
     expect(text).toBeUndefined();
     expect(box.querySelectorAll("tbody .state")).not.toHaveLength(0);
+    expect(box.querySelector('section[aria-label="Machines"]')!.closest("[hidden]")).toBeNull();
   });
 });
 

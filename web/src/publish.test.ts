@@ -52,6 +52,14 @@ describe("the publication page (ginsys/bronzeward#342, journeys §5.5)", () => {
     expect((publishEnd(op("failed", null, error)) as { text: string }).text).toContain(`The publication failed: dependency-unavailable. The server says: ${detail} The rule: publication-evidence.`);
   });
 
+  test("a 409 says its sentence, and a detail that is no text is left out", () => {
+    const detail = "Publication refused: the draft moved after the publication bound it.";
+    const text = (d: unknown) => (publishEnd(op("failed", null, { type: "urn:bronzeward:problem:stale-input", status: 409, rule: "stale-draft", detail: d })) as { text: string }).text;
+    expect(text(detail)).toContain(`The server says: ${detail} The rule: stale-draft.`);
+    expect(text(null)).toContain("The rule: stale-draft.");
+    expect(text(null)).not.toContain("The server says");
+  });
+
   // §8.2, Failed operations: the publication page words a failure by the table row's next step too, except where the
   // step points at the server's explanation that the text already shows. recovery-mode-entered is a publication's own code.
   test("a publication ended by recovery-mode entry names its next step, and a code that explains itself adds none", () => {

@@ -38,6 +38,9 @@ cluster:
 		{"old form, all named", oldNamed, all, nil},
 		{"new documents, all named", newNamed, all, nil},
 		{"control plane naming nothing", cp, nil, all},
+		{"an image that a merge key brings", "machine: {type: worker, kubelet: {<<: {image: \"r/kubelet:v1.37.1\"}}}\n", []string{kubelet}, nil},
+		{"a list of merge keys, through an alias", "x: &k {image: r}\nmachine: {type: worker, kubelet: {<<: [{a: b}, *k]}}\n", []string{kubelet}, nil},
+		{"a key written beside a merge key wins", "machine: {type: worker, kubelet: {image: \"\", <<: {image: r}}}\n", nil, []string{kubelet}},
 		{"an empty image is no name", "machine: {type: controlplane, kubelet: {image: \"\"}}\n", nil, all},
 		{"worker naming nothing", worker, nil, []string{kubelet}},
 		{"worker naming its kubelet", docs(worker, doc("KubeletConfig", "image: r/kubelet:v1.37.1\n")), []string{kubelet}, nil},
@@ -77,7 +80,10 @@ cluster:
 			}
 		})
 	}
-	if _, err := compile.ImageNaming("a: [\n"); err == nil {
-		t.Error("unreadable text names nothing and says nothing")
+	// Ingest accepts a mapping that refers to itself; reading it must end.
+	for _, text := range []string{"a: [\n", "machine: {kubelet: &k {a: *k}}\n", "machine: {kubelet: &k {<<: *k}}\n"} {
+		if _, err := compile.ImageNaming(text); err == nil {
+			t.Errorf("unreadable text %q names nothing and says nothing", text)
+		}
 	}
 }

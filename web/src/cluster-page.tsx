@@ -248,8 +248,9 @@ const together = new Intl.ListFormat("en-GB");
 // (ginsys/bronzeward#1212). A read not yet answered shows nothing; one that failed says so.
 function UnnamedImages({ set, machines }: { set: Unnamed | null | undefined; machines: readonly Machine[] }) {
   if (set === undefined) return null;
-  // An answer without its two lists is no answer: it must not throw, and must not read as no such machine.
-  if (set === null || !Array.isArray(set.unnamed) || !Array.isArray(set.unreadable)) return <p data-testid="unnamed-images">{UNNAMED_NOT_READ}</p>;
+  // An answer without its two lists of machines is no answer: it must not throw, and must not read as no such machine.
+  const listed = (list: unknown, also: (m: Record<string, unknown>) => boolean) => Array.isArray(list) && list.every((m) => typeof m?.id === "string" && also(m));
+  if (set === null || !listed(set.unnamed, (m) => Array.isArray(m["images"])) || !listed(set.unreadable, () => true)) return <p data-testid="unnamed-images">{UNNAMED_NOT_READ}</p>;
   if (set.unnamed.length + set.unreadable.length === 0) return null;
   const shared = sharedAddresses(machines);
   // A machine recorded since the list was read has only its name.

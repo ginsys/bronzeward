@@ -320,6 +320,13 @@ describe("the timeline (ginsys/bronzeward#359, W8)", () => {
       .toBe(`Failed: dependency-unavailable. The server says: ${detail} The rule: publication-evidence.`);
   });
 
+  test("a 409 says its sentence, and a detail that is no text is left out", () => {
+    const detail = "Publication refused: the draft moved after the publication bound it.";
+    const error = { type: "urn:bronzeward:problem:stale-input", status: 409, rule: "stale-draft" };
+    expect(refused("publish", { ...error, detail })).toBe(`Failed: stale-input. The server says: ${detail} The rule: stale-draft.`);
+    expect(refused("publish", { ...error, detail: null })).toBe("Failed: stale-input. The rule: stale-draft.");
+  });
+
   test("a refusal without a sentence, or with the server's message, says nothing twice", () => {
     expect(refused("publish", { rule: "merge-key" })).toBe("Failed: validation-failed. The rule: merge-key.");
     const both = refused("publish", { detail: "Publication refused: the configuration was refused (merge-key).", rule: "merge-key", message: "write the key in quotes" });
