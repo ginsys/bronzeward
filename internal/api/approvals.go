@@ -259,12 +259,16 @@ func selfApprovalReasons(ctx context.Context, tx *sql.Tx, plan, approver string)
 		WHERE p.id = $1)`, plan).Scan(&saved); err != nil {
 		return nil, err
 	}
-	query := publishedSelfApproval
+	query, args := publishedSelfApproval, []any{plan, approver}
 	if saved {
-		query = savedSelfApproval
+		unused, err := unselectedSources(ctx, tx, plan)
+		if err != nil {
+			return nil, err
+		}
+		query, args = savedSelfApproval, append(args, unused)
 	}
 	var holds [5]bool
-	err := tx.QueryRowContext(ctx, query, plan, approver).Scan(&holds[0], &holds[1], &holds[2], &holds[3], &holds[4])
+	err := tx.QueryRowContext(ctx, query, args...).Scan(&holds[0], &holds[1], &holds[2], &holds[3], &holds[4])
 	if err != nil {
 		return nil, err
 	}
@@ -300,11 +304,70 @@ const publishedSelfApproval = `WITH pr AS (SELECT p.created_by, r.id AS release,
 				AND (s.id IN (pr.created_by, pr.published_by) OR s.id IN (SELECT author FROM contained)))
 		FROM pr`
 
+// unselectedSources is, of the publications whose records the mark of the saved plan reads, each
+// fragment and profile revision that a publication lists and none of its machines selected, as
+// "release revision": a publication also lists what a change wrote and no machine uses, and an item
+// counts as reused only where a machine selected it (§3.8).
+func unselectedSources(ctx context.Context, tx *sql.Tx, plan string) ([]string, error) {
+	machines := map[string][]snapshotMachine{}
+	err := eachRow(ctx, tx, `WITH pr AS (SELECT r.id AS release, r.operation
+				FROM plan p JOIN release r ON r.id = p.release WHERE p.id = $1),
+			held (release) AS (
+				SELECT m.result_release FROM pr JOIN version_machine m ON m.release = pr.release
+					WHERE m.result_release IS NOT NULL
+				UNION SELECT s.base FROM pr JOIN save_request s ON s.operation = pr.operation WHERE s.base IS NOT NULL)
+		SELECT h.release, m.machine, coalesce(m.assignment_revision, '') FROM held h
+		JOIN release_machine m ON m.release = h.release
+		WHERE NOT EXISTS (SELECT FROM version v WHERE v.release = h.release)`, plan,
+		func(row *sql.Rows) error {
+			var release string
+			var m snapshotMachine
+			err := row.Scan(&release, &m.machine, &m.assignment)
+			machines[release] = append(machines[release], m)
+			return err
+		})
+	if err != nil {
+		return nil, err
+	}
+	unused := []string{} // never nil: the query reads NULL as every source
+	for release, of := range machines {
+		reader, sel, err := releaseSelections(ctx, tx, release, of)
+		if err != nil {
+			return nil, err
+		}
+		used := map[string]bool{}
+		for _, m := range of {
+			for _, frv := range sel.compose(reader, m.assignment) {
+				used[frv] = true
+			}
+			for _, name := range sel.profiles[m.assignment] {
+				used[reader.states["profile"][name].revision] = true
+			}
+		}
+		err = eachRow(ctx, tx, `SELECT coalesce(fragment_revision, profile_revision) FROM release_source
+			WHERE release = $1 AND kind IN ('fragment', 'profile')
+				AND coalesce(fragment_revision, profile_revision) IS NOT NULL`, release,
+			func(row *sql.Rows) error {
+				var revision string
+				err := row.Scan(&revision)
+				if !used[revision] {
+					unused = append(unused, release+" "+revision)
+				}
+				return err
+			})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return unused, nil
+}
+
 // savedSelfApproval is publishedSelfApproval for the release of a version (§3.8, "Who wrote a
 // version"). Its change is what its save took: the request's changes and imports. The records of a
 // release are the revisions and import bases it holds and who the version says wrote its places:
-// of its own release, of those it names for a machine's result, and of the one it was saved on. The
-// save draft stays open, so its entries say nothing about the release.
+// of its own release, of those it names for a machine's result, and of the one it was saved on,
+// without the sources $3 names (unselectedSources). The save draft stays open, so its entries say
+// nothing about the release.
 const savedSelfApproval = `WITH pr AS (SELECT p.created_by, r.id AS release, r.operation, r.published_by
 			FROM plan p JOIN release r ON r.id = p.release WHERE p.id = $1),
 		imports (revision) AS (
@@ -320,8 +383,10 @@ const savedSelfApproval = `WITH pr AS (SELECT p.created_by, r.id AS release, r.o
 		record (at, author, revision) AS (
 			SELECT h.at, f.author, true FROM held h JOIN release_source s ON s.release = h.release
 				JOIN fragment_revision f ON f.id = s.fragment_revision
+				WHERE h.release || ' ' || f.id <> ALL ($3::text[])
 			UNION ALL SELECT h.at, v.author, true FROM held h JOIN release_source s ON s.release = h.release
 				JOIN profile_revision v ON v.id = s.profile_revision
+				WHERE h.release || ' ' || v.id <> ALL ($3::text[])
 			-- A revision that selects nothing, as a save writes one, holds nothing that anyone wrote.
 			UNION ALL SELECT h.at, a.author, true FROM held h JOIN release_source s ON s.release = h.release
 				JOIN assignment_revision a ON a.id = s.assignment_revision

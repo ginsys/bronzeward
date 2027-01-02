@@ -107,7 +107,18 @@ func (d *draftEnv) assignedBy(author string, fragments ...string) {
 	d.heads = map[string][2]string{d.machine: h}
 }
 
-// savedCase is what one case of the self-approval mark adds: to the publication saved on, and to the
+// selectNothingFromNowOn moves d.machine's assignment, after the release tx writes, to a revision
+// that selects nothing, as a save does: the releases written after this one hold that revision.
+func (d *draftEnv) selectNothingFromNowOn(tx *sql.Tx) {
+	d.t.Helper()
+	head, empty := d.heads[d.machine][0], id.New(id.AssignmentRevision)
+	mustExec(d.t, tx, `INSERT INTO assignment_revision (id, cluster, machine, author, created_at)
+		VALUES ($1, $2, $3, $4, now())`, empty, d.cluster, d.machine, d.principalOf("h-author"))
+	mustExec(d.t, tx, `UPDATE assignment SET head_revision_id = $2, head_revision = 2 WHERE id = $1`, head, empty)
+	d.heads[d.machine] = [2]string{head, empty}
+}
+
+// savedCase is what one case of the self-approval mark adds:to the publication saved on, and to the
 // release of the save. me is the approver.
 type savedCase struct {
 	published func(d *draftEnv, tx *sql.Tx, rel, me string)
@@ -219,6 +230,8 @@ func TestApprovalSelfApprovalOfASave(t *testing.T) {
 		want []string
 		// selects, where not nil, is what an assignment revision of the approver's selects.
 		selects []string
+		// usedBy, where not "", is whose assignment revision selects the publication's fragment.
+		usedBy string
 	}{
 		// A save writes a revision that selects nothing, under the person who asked for it.
 		{name: "an assignment that selects nothing", selects: []string{}, savedCase: savedCase{
@@ -227,13 +240,8 @@ func TestApprovalSelfApprovalOfASave(t *testing.T) {
 			published: func(d *draftEnv, tx *sql.Tx, rel, _ string) {
 				d.publishedFrom(tx, rel, d.principalOf("h-author"))
 				d.shareImportBase(tx, rel)
-				// The release of the save holds its own revision, which selects nothing, so the
-				// approver's selection is in the publication saved on alone.
-				head, empty := d.heads[d.machine][0], id.New(id.AssignmentRevision)
-				mustExec(d.t, tx, `INSERT INTO assignment_revision (id, cluster, machine, author, created_at)
-					VALUES ($1, $2, $3, $4, now())`, empty, d.cluster, d.machine, d.principalOf("h-author"))
-				mustExec(d.t, tx, `UPDATE assignment SET head_revision_id = $2, head_revision = 2 WHERE id = $1`, head, empty)
-				d.heads[d.machine] = [2]string{head, empty}
+				// So the approver's selection is in the publication saved on alone.
+				d.selectNothingFromNowOn(tx)
 			},
 			saved: func(d *draftEnv, tx *sql.Tx, rel, base, _ string) {
 				mustExec(d.t, tx, `INSERT INTO release_source (release, cluster, kind, fragment, name, fragment_revision, head_revision)
@@ -270,13 +278,20 @@ func TestApprovalSelfApprovalOfASave(t *testing.T) {
 					JOIN release_machine m ON m.release = r.id WHERE r.id = $1`, rel)
 				wrotePlace(d.t, tx, rel, me)
 			}}, want: []string{"authored-change"}},
-		{name: "a change on top of the publication saved on", savedCase: savedCase{
+		{name: "a change on top of the publication saved on", usedBy: "h-author", savedCase: savedCase{
 			published: func(d *draftEnv, tx *sql.Tx, rel, me string) { d.publishedFrom(tx, rel, me) },
 			saved: func(d *draftEnv, tx *sql.Tx, rel, _, me string) {
 				wroteChange(d.t, tx, rel, me)
 				wrotePlace(d.t, tx, rel, me)
 			}}, want: []string{"authored-change", "authored-reused"}},
-		{name: "a machine that keeps the texts of another release", savedCase: savedCase{
+		// An item counts as reused only where a machine selected it (§3.8).
+		{name: "a fragment that the publication lists and no machine selected", savedCase: savedCase{
+			published: func(d *draftEnv, tx *sql.Tx, rel, me string) { d.publishedFrom(tx, rel, me) },
+			saved: func(d *draftEnv, tx *sql.Tx, rel, _, me string) {
+				wroteChange(d.t, tx, rel, me)
+				wrotePlace(d.t, tx, rel, me)
+			}}, want: []string{"authored-change"}},
+		{name: "a machine that keeps the texts of another release", usedBy: "h-author", savedCase: savedCase{
 			published: func(d *draftEnv, tx *sql.Tx, rel, me string) {
 				d.publishedFrom(tx, rel, me)
 				d.shareImportBase(tx, rel)
@@ -296,9 +311,18 @@ func TestApprovalSelfApprovalOfASave(t *testing.T) {
 			if tc.approver == "" {
 				tc.approver = "h-approver"
 			}
+			if publication := tc.published; tc.usedBy != "" {
+				tc.published = func(d *draftEnv, tx *sql.Tx, rel, me string) {
+					publication(d, tx, rel, me)
+					d.selectNothingFromNowOn(tx)
+				}
+			}
 			p := savedPlanEnv(t, tc.approver, tc.savedCase, func(d *draftEnv) {
 				if tc.selects != nil {
 					d.assignedBy(d.principalOf(tc.approver), tc.selects...)
+				}
+				if tc.usedBy != "" {
+					d.assignedBy(d.principalOf(tc.usedBy), "published")
 				}
 			})
 			planner := p.robot
