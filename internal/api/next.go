@@ -114,14 +114,23 @@ func nextVersionOf(ctx context.Context, tx *sql.Tx, cluster string,
 		return out, err
 	}
 
+	// The rows of the wider places reach several machines: their texts are read once.
+	shared := map[string]string{}
+	for _, w := range wide {
+		shared[w.id] = w.text
+	}
 	b := &comparisonBody{} // its Blocked collects the rows that do not fit
 	own := make([][3][]versionItem, len(machines))
 	reached := map[string]bool{}     // the wide item rows that reach a machine
 	attached := map[[2]string]bool{} // each attached revision with the place it is attached at
 	for i := range machines {
 		m, rows := &machines[i], reaching[i]
-		if err := waitingTexts(ctx, tx, rows); err != nil {
-			return out, err
+		for j, w := range rows {
+			if w.place != "machine" {
+				rows[j].text = shared[w.id]
+			} else if err := waitingTexts(ctx, tx, rows[j:j+1]); err != nil {
+				return out, err
+			}
 		}
 		items, err := itemsOf(ctx, tx, cluster, m.standingMachine, rows)
 		if err != nil {
@@ -145,11 +154,12 @@ func nextVersionOf(ctx context.Context, tx *sql.Tx, cluster string,
 		shared, at := m.routes(items)
 		own[i], m.items = shared, mergeOrders([]snapshotMachine{m.snapshotMachine}, [][]versionItem{at})
 
-		// The machine's own text, with the rows at this machine.
-		mine := slices.DeleteFunc(slices.Clone(rows), func(w waitingRow) bool { return w.place != "machine" || w.isItem() })
-		if len(items.rows) == 0 && len(mine) == 0 {
+		// A machine that a change reaches is read: its result is made from all that it composes.
+		if len(rows) == 0 {
 			continue
 		}
+		// The machine's own text, with the rows at this machine.
+		mine := slices.DeleteFunc(slices.Clone(rows), func(w waitingRow) bool { return w.place != "machine" || w.isItem() })
 		// Where the machine cannot be read with its changes, its result says so: no change of it is judged
 		// against what is left of its texts.
 		if items.overSize {
@@ -443,16 +453,28 @@ func (v *nextVersion) newest(ctx context.Context, tx *sql.Tx, r *snapshotReader,
 		return nil, err
 	}
 
+	var moved []nextMachine // imported with another role
+	var movedRoutes [][4][]versionItem
 	for i := range out {
 		m := &out[i]
 		imported, waits := imports[m.machine]
 		if !waits {
 			continue
 		}
+		before := m.role
 		m.imported, m.importBase, m.role, m.own = true, imported.importBase, imported.role, imported.importBase
 		if err := m.read(ctx, tx, r.j.cluster); err != nil {
 			return nil, err
 		}
+		if m.role != before {
+			shared, own := m.routes(waitingItems{})
+			moved = append(moved, *m)
+			movedRoutes = append(movedRoutes, [4][]versionItem{shared[0], shared[1], shared[2], own})
+		}
+	}
+	// The items of the role's place stand at the new role's one now, and their authors with them.
+	if err := publicationAuthors(r, moved, movedRoutes, authors); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

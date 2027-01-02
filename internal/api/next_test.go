@@ -252,6 +252,10 @@ func TestNextVersionStoredOverBound(t *testing.T) {
 	if v := e.next(); v.machines[0].unread != unreadText || len(v.unfit) != 0 {
 		t.Errorf("a stored text over a bound: %q, %+v", v.machines[0].unread, v.unfit)
 	}
+	mustExec(t, e.db, `UPDATE waiting_change SET place = 'all', machine = NULL`)
+	if v := e.next(); v.machines[0].unread != unreadText {
+		t.Errorf("reached by a wider change only: %q", v.machines[0].unread)
+	}
 	e.itemRow("all", "detach", "network", "")
 	if v := e.next(); v.machines[0].unread != "" {
 		t.Errorf("that text detached: %q", v.machines[0].unread)
@@ -351,4 +355,12 @@ controlplane own=- storage by=[seed]
 worker own=- by=[]
 machine own=ibr by=[author seed]
 `)
+
+	// An import with another role moves the items of the role's place, and who wrote them with them.
+	mustExec(t, e.db, `ALTER TABLE import_base_revision DISABLE TRIGGER immutable_rows`)
+	mustExec(t, e.db, `UPDATE import_base_revision SET machine_role = 'worker' WHERE id = $1`, again)
+	mustExec(t, e.db, `ALTER TABLE import_base_revision ENABLE TRIGGER immutable_rows`)
+	if w := e.next().places[2]; len(w.items) != 1 || !slices.Equal(w.authors, []string{e.seed}) {
+		t.Errorf("imported as a worker: items %+v, authors %v", w.items, w.authors)
+	}
 }
