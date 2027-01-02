@@ -10,7 +10,8 @@ const onDisk = readdirSync(auth)
   .map((f) => f.slice(0, -".e2e.ts".length))
   .sort();
 
-// A file in neither half would run in no CI job. driver-controls is the one file that both run.
+// Apart from two-releases, a file in neither half would run in no CI job. driver-controls is the one
+// file that both halves run.
 test("the two halves run every AUTH spec file once, and driver-controls in both", () => {
   expect(Object.keys(halves)).toEqual(["1", "2"]);
   const controls = "./driver-controls.e2e.ts";
