@@ -611,8 +611,8 @@ jobs:
     # disposable deployment (the draft cases ingest documents). Changes merge one at a time, and this job
     # was the longest of a merge run, so each browser's spec files run in two halves on two runners
     # (web/e2e/auth-shards.ts; ginsys/bronzeward#1843). A pull request runs Chrome and Firefox, which
-    # keeps it at four runners; the merge queue and a manual run add Edge and Firefox ESR, so every
-    # browser passes before main. `checks` needs every leg: the owner decided on 2026-11-01 to require
+    # keeps it at four runners; the merge queue and a manual run add Edge and Firefox ESR, so the merge
+    # queue still runs every browser. `checks` needs every leg: the owner decided on 2026-11-01 to require
     # browser-auth and idp. The job's result is success only when all its legs succeed. fail-fast stays
     # off so that one failing leg does not hide another's result. Not on macOS: its hosted runner has no
     # Docker for the provider, so Safari runs these cases in safari.yml, with the services run natively.
