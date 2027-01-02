@@ -58,14 +58,17 @@ func TestClusterUnnamedImages(t *testing.T) {
 func TestClusterUnnamedImagesOfOneCluster(t *testing.T) {
 	all := generatedConfig(t, "1.37.1")
 	b := newBuildEnv(t)
-	b.importBase(b.machine, without(all, "KubeProxyConfig"))
-	b.wantUnnamed(`{"unnamed":[{"id":"` + b.machine + `","name":null,"images":["proxy"]}],"unreadable":[]}`)
+	ibr := b.importBase(b.machine, without(all, "KubeProxyConfig"))
 	elsewhere := id.New(id.Cluster)
 	mustExec(t, b.db, `INSERT INTO cluster (id, name, endpoint, contract, talos_cluster_id, created_at)
 		VALUES ($1, 'other', 'https://other.test:6443', 'v1.14', 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=', now())`, elsewhere)
-	mustExec(t, b.db, `DELETE FROM draft_entry WHERE machine = $1`, b.machine)
-	mustExec(t, b.db, `UPDATE machine SET cluster = $2 WHERE id = $1`, b.machine, elsewhere)
-	b.wantUnnamed(`{"unnamed":[],"unreadable":[]}`)
+	theirs := decode[machineBody](t, b.do(b.api, machineCall(b.human("h-importer"), "k-machine-other-01234", elsewhere,
+		"2d7c8e3a-4f5b-4071-8c1d-2e3f4a5b6c7d")), http.StatusCreated).ID
+	mustExec(t, b.db, `INSERT INTO import_base_revision (id, machine, document, embedded, baseline_ciphertext, baseline_digest,
+		baseline_digest_key, configuration_digest, created_at, author)
+		SELECT $1, $2, document, embedded, baseline_ciphertext, baseline_digest, baseline_digest_key, configuration_digest,
+		created_at, author FROM import_base_revision WHERE id = $3`, id.New(id.ImportBase), theirs, ibr)
+	b.wantUnnamed(`{"unnamed":[{"id":"` + b.machine + `","name":null,"images":["proxy"]}],"unreadable":[]}`)
 }
 
 // A published release that is not applied has not reached the machine.
