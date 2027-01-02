@@ -131,6 +131,14 @@ func TestEquivalenceCheckOfASave(t *testing.T) {
 	// The asker imported every base, so they may read every text the check would compare.
 	p := savedPlanEnv(t, "h-author", savedCase{saved: func(*draftEnv, *sql.Tx, string, string, string) {}},
 		func(d *draftEnv) { d.importedBy = d.principalOf("h-author") })
+	for _, rel := range []string{p.applied.rel, p.target.rel} {
+		var ibr string
+		if err := p.db.QueryRow(`SELECT import_base_revision FROM release_machine WHERE release = $1 AND machine = $2`,
+			rel, p.machine).Scan(&ibr); err != nil {
+			t.Fatal(err)
+		}
+		p.readBy(p.machine, ibr, p.principalOf("h-author"))
+	}
 	check := func(release string) {
 		t.Helper()
 		rec := p.do(p.api, call{method: "POST", token: p.human("h-author"),

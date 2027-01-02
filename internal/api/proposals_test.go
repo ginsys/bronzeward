@@ -107,16 +107,22 @@ func (b *buildEnv) assignmentRevision(machine, layer string, names ...string) st
 // readableFor records that ibr was read from the machine itself (readableBase, for any machine).
 func (b *buildEnv) readableFor(machine, ibr string) {
 	b.t.Helper()
+	b.readBy(machine, ibr, b.seed)
+}
+
+// readBy records that the principal by imported ibr from the machine itself.
+func (d *draftEnv) readBy(machine, ibr, by string) {
+	d.t.Helper()
 	claim, op := id.New(id.Ingestion), id.New(id.Operation)
-	mustExec(b.t, b.db, `INSERT INTO staging_claim (id, mode, state, owner, owner_gen, owner_epoch, lease_until, expires_at,
+	mustExec(d.t, d.db, `INSERT INTO staging_claim (id, mode, state, owner, owner_gen, owner_epoch, lease_until, expires_at,
 		principal, idempotency_key, cluster, machine, kind, source, created_at)
 		SELECT $1, 'transient', 'held', 'run/1/start', 1, epoch, now() + interval '1 minute', now() + interval '1 hour',
-		$4, 'k-' || $1, $2, $3, 'import', 'machine', now() FROM installation_state`, claim, b.cluster, machine, b.seed)
-	mustExec(b.t, b.db, `INSERT INTO operation (id, kind, state, epoch, owner, owner_gen, owner_epoch, lease_until, last_event,
+		$4, 'k-' || $1, $2, $3, 'import', 'machine', now() FROM installation_state`, claim, d.cluster, machine, by)
+	mustExec(d.t, d.db, `INSERT INTO operation (id, kind, state, epoch, owner, owner_gen, owner_epoch, lease_until, last_event,
 		draft, draft_revision, ingestion, result, created_by, created_by_kind, created_role, created_at)
 		SELECT $1, 'ingest', 'succeeded', epoch, 'run/1/start', 1, epoch, now() + interval '1 minute', 2, $2, 1, $3,
 		jsonb_build_object('importBaseRevision', $4::text), $5, 'human', 'warden', now()
-		FROM installation_state`, op, b.draft, claim, ibr, b.seed)
+		FROM installation_state`, op, d.draft, claim, ibr, by)
 }
 
 func newProposalEnv(t *testing.T) *proposalEnv {
