@@ -10963,7 +10963,9 @@ design and evidence do not settle the question. Each is marked in place as
     §6). So does one whose import removed a legacy `machine.network.hostname`
     key equal to its name (compilation §2.3 step 2a): the node holds a key and
     the release sends a document, and whether that changes nothing on the node
-    is unmeasured (ginsys/bronzeward#1040). A release that replaces an
+    is unmeasured (ginsys/bronzeward#1040). A machine compiled on an own text of
+    a saved version (§11) is never in form only: that text is not the import. A
+    release that replaces an
     `Applied` release, rather than the adopted text, is compared with that
     release's own content, and the machine then reads not pending (choice
     §17.87). The verdict is read in three places, each with its own condition:

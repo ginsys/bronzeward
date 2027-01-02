@@ -26,6 +26,7 @@ type caKeyEnv struct {
 	path    string // the signer's path of the cluster
 	encoded string // the key as machine.ca.key holds it
 	act     provider.CAKeyVersion
+	src     sanitizedSource // the import base's text, its CA-key reference not among src.refs
 }
 
 func newCAKeyEnv(t *testing.T) *caKeyEnv {
@@ -61,6 +62,7 @@ func newCAKeyEnv(t *testing.T) *caKeyEnv {
 	src.document = strings.Replace(src.document, "!bwref "+name, "!bwref "+ingest.CAKeyName, 1)
 	delete(src.refs, name)
 	delete(src.gens, name)
+	c.src = src
 
 	ibr := id.New(id.ImportBase)
 	tx, err := b.db.Begin()
