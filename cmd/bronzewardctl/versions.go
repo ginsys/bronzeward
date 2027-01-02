@@ -97,29 +97,22 @@ func (e *env) versionShow(args []string) error {
 	}, func(w *tabwriter.Writer, v *apitypes.VersionDetailBody) { e.versionTable(w, v, cx) })
 }
 
-// releaseOfVersion reads the version list, newest first, until it holds the version of number.
+// releaseOfVersion reads the whole version list and gives the release of number.
 func releaseOfVersion(c *client.Client, path string, number int, list string) (string, error) {
-	q := url.Values{"limit": {"200"}}
-	for {
-		r, err := c.Get(path + "?" + q.Encode())
-		if err != nil {
-			return "", err
-		}
-		page, err := decode[apitypes.VersionPage](c, r.Body)
-		if err != nil {
-			return "", err
-		}
-		for _, v := range page[0].Items {
-			if v.Number == number {
-				return v.Release, nil
-			}
-		}
-		next := page[0].Next
-		if next == nil || *next == "" || len(page[0].Items) == 0 || page[0].Items[len(page[0].Items)-1].Number < number {
-			return "", usageError{fmt.Errorf("the cluster has no version %d; %s shows those it has", number, list)}
-		}
-		q.Set("cursor", *next)
+	items, err := c.List(path + "?limit=200")
+	if err != nil {
+		return "", err
 	}
+	versions, err := decode[apitypes.VersionBody](c, items...)
+	if err != nil {
+		return "", err
+	}
+	for _, v := range versions {
+		if v.Number == number {
+			return v.Release, nil
+		}
+	}
+	return "", usageError{fmt.Errorf("the cluster has no version %d; %s shows those it has", number, list)}
 }
 
 func (e *env) versionTable(w *tabwriter.Writer, v *apitypes.VersionDetailBody, cx *client.Context) {
