@@ -296,9 +296,11 @@ func TestPublishCommitLockOrder(t *testing.T) {
 			if err := seed.Commit(); err != nil {
 				t.Fatal(err)
 			}
-			// Their identifiers run against their providers' names, so no other order passes by chance.
+			// The providers' names sort one way and their objects the other. The identifiers take the one
+			// order in the subtest that holds the first status and the other in the next, so neither passes.
+			lowest := []string{"kv", "transit"}[at%2]
 			if _, err := p.db.Exec(`UPDATE dependency_status
-				SET id = 'dep_' || repeat(CASE provider WHEN 'transit' THEN 'a' ELSE 'z' END, 26)`); err != nil {
+				SET id = 'dep_' || repeat(CASE provider WHEN $1 THEN 'a' ELSE 'z' END, 26)`, lowest); err != nil {
 				t.Fatal(err)
 			}
 			var ids string
