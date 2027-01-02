@@ -209,7 +209,7 @@ wait_for = ["go:root"]
 run = """
 # The fixture's instance C binary: the interruption seam (internal/seam) and its callers, built with
 # its tag. Of internal/api only the tests that the tag adds run here (scripts/ci/tagged-tests.sh): go-db
-# runs all the others without the tag (go:root too, but for the two tables that CI skips there), and the
+# and go:root run the others without the tag (CI's jobs for both skip the two tables of go-tables), and the
 # seam does nothing until a control file names a step (ginsys/bronzeward#1843). Those of the tagged
 # tests that need a database skip here without one, as in CI, and run in go-db.
 go vet -tags fixtureinterrupt ./...
