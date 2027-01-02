@@ -119,6 +119,16 @@ func (s *proposalSet) machine(id string) *proposalMachine {
 // as the check reads it, so a verdict can be projected on it; the others only as a base. The reads are the
 // caller's: a machine whose root they do not admit is in no group.
 func loadProposals(ctx context.Context, tx *sql.Tx, q *request, cluster string, full func(string) bool) (*proposalSet, error) {
+	// A saved cluster's settings are in its places, which the proposals do not read (§3.2.4).
+	var saved bool
+	if err := tx.QueryRowContext(ctx, `SELECT saved FROM cluster WHERE id = $1`, cluster).Scan(&saved); err != nil {
+		return nil, err
+	}
+	if saved {
+		return nil, refuse(http.StatusConflict, "conflict",
+			"this cluster has saved versions, so no shared settings are proposed for it: change its places and save a version").
+			with("rule", "saved-cluster")
+	}
 	s := &proposalSet{cluster: cluster}
 	err := eachRow(ctx, tx, `SELECT m.id, coalesce(m.name, ''), m.scope_state, coalesce(s.desired, ''), coalesce(s.applied_release, ''),
 			coalesce((SELECT ib.machine_role FROM import_base_revision ib WHERE ib.machine = m.id ORDER BY ib.created_at DESC, ib.id DESC LIMIT 1), '')

@@ -81,10 +81,11 @@ type savedCase struct {
 }
 
 // savedPlanEnv is newPlanEnv with its target release made a saved one on the applied publication. It
-// returns the principal of sub, the approver the case's rows name.
-func savedPlanEnv(t *testing.T, sub string, c savedCase) *planEnv {
+// returns the principal of sub, the approver the case's rows name. Each setup runs before the
+// releases are written.
+func savedPlanEnv(t *testing.T, sub string, c savedCase, setup ...func(*draftEnv)) *planEnv {
 	t.Helper()
-	return newPlanEnv(t, func(d *draftEnv) {
+	return newPlanEnv(t, append(setup, func(d *draftEnv) {
 		me, base := d.principalOf(sub), ""
 		d.releaseRows = func(tx *sql.Tx, rel string) {
 			if base == "" {
@@ -97,7 +98,7 @@ func savedPlanEnv(t *testing.T, sub string, c savedCase) *planEnv {
 			asSave(t, tx, rel, base)
 			c.saved(d, tx, rel, base, me)
 		}
-	})
+	})...)
 }
 
 // §3.8 "Plans and rules for a version": a plan of a saved cluster is for the machine's Desired release,
@@ -127,7 +128,9 @@ func TestSavedClusterPlanNotDesired(t *testing.T) {
 // §3.2.3 and §3.2.4: the equivalence check of a saved release, on either side, is refused.
 func TestEquivalenceCheckOfASave(t *testing.T) {
 	t.Parallel()
-	p := savedPlanEnv(t, "h-approver", savedCase{saved: func(*draftEnv, *sql.Tx, string, string, string) {}})
+	// The asker imported every base, so they may read every text the check would compare.
+	p := savedPlanEnv(t, "h-author", savedCase{saved: func(*draftEnv, *sql.Tx, string, string, string) {}},
+		func(d *draftEnv) { d.importedBy = d.principalOf("h-author") })
 	check := func(release string) {
 		t.Helper()
 		rec := p.do(p.api, call{method: "POST", token: p.human("h-author"),
@@ -169,6 +172,7 @@ func TestApprovalSelfApprovalOfASave(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		approver string // h-approver when ""
+		planner  string // the robot when ""
 		savedCase
 		want []string
 	}{
@@ -219,7 +223,8 @@ func TestApprovalSelfApprovalOfASave(t *testing.T) {
 					SELECT release, cluster, machine, ARRAY[import_base_revision], $3, false FROM release_machine
 					WHERE release = $1 AND machine = $2`, rel, d.machine, base)
 			}}, want: []string{"authored-reused"}},
-		{name: "a change of the approver's automation", approver: "h-all", savedCase: savedCase{
+		// The plan is a person's, so the robot is in the release through its change alone.
+		{name: "a change of the approver's automation", approver: "h-all", planner: "h-publisher", savedCase: savedCase{
 			saved: func(d *draftEnv, tx *sql.Tx, rel, _, _ string) { wroteChange(d.t, tx, rel, d.robotID) },
 		}, want: []string{"owned-automation"}},
 	} {
@@ -229,7 +234,11 @@ func TestApprovalSelfApprovalOfASave(t *testing.T) {
 				tc.approver = "h-approver"
 			}
 			p := savedPlanEnv(t, tc.approver, tc.savedCase)
-			plan := decode[planBody](t, p.plan(p.robot, "k-plan-0123456789ab", applyBody(p.target.rel, p.machine, "")), http.StatusCreated)
+			planner := p.robot
+			if tc.planner != "" {
+				planner = p.human(tc.planner)
+			}
+			plan := decode[planBody](t, p.plan(planner, "k-plan-0123456789ab", applyBody(p.target.rel, p.machine, "")), http.StatusCreated)
 			b := decode[approvalBody](t, p.approve(p.human(tc.approver), "k-approve-0123456789", plan.ID), http.StatusCreated)
 			if want := (selfApproval{Marked: len(tc.want) > 0, Reasons: tc.want}); !reflect.DeepEqual(b.SelfApproval, want) {
 				t.Fatalf("self-approval %+v, want %+v", b.SelfApproval, want)

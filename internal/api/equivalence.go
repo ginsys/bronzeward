@@ -104,6 +104,17 @@ func postEquivalenceCheck(a *API, w http.ResponseWriter, q *request) {
 			return refuse(http.StatusConflict, "recovery-mode-active",
 				"the machine's scope is still pre-restore unaccounted").with("machine", m).with("scope", scope)
 		}
+		// A saved release's texts are in its places, which the check does not compose (§3.2.3).
+		var saved bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM version WHERE release IN ($1, $2))`,
+			rel, applied).Scan(&saved); err != nil {
+			return err
+		}
+		if saved {
+			return refuse(http.StatusConflict, "conflict",
+				"a save made one of the two releases, and the check does not compare a saved one: a plan of the machine shows what it changes").
+				with("rule", "saved-cluster")
+		}
 		if !applied.Valid {
 			body.Reason = reasonNoApplied
 			return nil

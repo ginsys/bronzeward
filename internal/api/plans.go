@@ -324,6 +324,16 @@ func createPlan(ctx context.Context, a *API, tx *sql.Tx, q *request) (result, er
 	if desired.Valid {
 		b.DesiredRelease = &desired.String
 	}
+	// A save holds every machine's state while it marks the cluster, so the mark read after the
+	// lock above is the one that counts.
+	var saved bool
+	if err := tx.QueryRowContext(ctx, `SELECT saved FROM cluster WHERE id = $1`, b.Cluster).Scan(&saved); err != nil {
+		return result{}, err
+	}
+	if saved && desired.String != in.ReleaseID {
+		return result{}, refuse(http.StatusConflict, "conflict", "a plan of a saved cluster is for the machine's Desired release").
+			with("rule", "not-desired").with("desired", b.DesiredRelease)
+	}
 	switch in.Operation {
 	case "apply-config":
 		if desired.String != in.ReleaseID {
