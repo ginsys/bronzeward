@@ -322,8 +322,11 @@ const savedSelfApproval = `WITH pr AS (SELECT p.created_by, r.id AS release, r.o
 				JOIN fragment_revision f ON f.id = s.fragment_revision
 			UNION ALL SELECT h.at, v.author, true FROM held h JOIN release_source s ON s.release = h.release
 				JOIN profile_revision v ON v.id = s.profile_revision
+			-- A revision that selects nothing, as a save writes one, holds nothing that anyone wrote.
 			UNION ALL SELECT h.at, a.author, true FROM held h JOIN release_source s ON s.release = h.release
 				JOIN assignment_revision a ON a.id = s.assignment_revision
+				WHERE EXISTS (SELECT FROM assignment_revision_profile p WHERE p.revision = a.id)
+					OR EXISTS (SELECT FROM assignment_revision_fragment f WHERE f.revision = a.id)
 			UNION ALL SELECT h.at, i.author, true FROM held h JOIN release_machine m ON m.release = h.release
 				JOIN import_base_revision i ON i.id = m.import_base_revision
 				WHERE h.at <> 'own' OR i.id NOT IN (SELECT revision FROM imports)

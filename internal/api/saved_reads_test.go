@@ -73,6 +73,40 @@ func (d *draftEnv) publishedFrom(tx *sql.Tx, rel, author string) {
 		VALUES ($1, $2, 'fragment', $3, 'published', $4, 1)`, rel, d.cluster, d.fragmentHead("published", "override", frv, 1), frv)
 }
 
+// shareImportBase makes the releases written after rel compose d.machine from rel's import base, as
+// a release that a version names for the machine must.
+func (d *draftEnv) shareImportBase(tx *sql.Tx, rel string) {
+	d.t.Helper()
+	if err := tx.QueryRow(`SELECT import_base_revision FROM release_machine WHERE release = $1 AND machine = $2`,
+		rel, d.machine).Scan(&d.importBase); err != nil {
+		fatalf(d.t, "%v", err)
+	}
+}
+
+// assignedBy gives d.machine, before its releases are written, an assignment revision by author
+// that selects the named override fragments.
+func (d *draftEnv) assignedBy(author string, fragments ...string) {
+	d.t.Helper()
+	h := [2]string{id.New(id.Assignment), id.New(id.AssignmentRevision)}
+	tx, err := d.db.Begin() // a revision's selections are written with it
+	if err != nil {
+		fatalf(d.t, "%v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	mustExec(d.t, tx, `INSERT INTO assignment_revision (id, cluster, machine, author, created_at)
+		VALUES ($1, $2, $3, $4, now())`, h[1], d.cluster, d.machine, author)
+	for i, f := range fragments {
+		mustExec(d.t, tx, `INSERT INTO assignment_revision_fragment (revision, layer, position, fragment)
+			VALUES ($1, 'override', $2, $3)`, h[1], i, f)
+	}
+	mustExec(d.t, tx, `INSERT INTO assignment (id, cluster, machine, head_revision_id, head_revision, etag_token, created_at)
+		VALUES ($1, $2, $3, $4, 1, 'm3oxmlfh6phr7aigshdydcb4ji', now())`, h[0], d.cluster, d.machine, h[1])
+	if err := tx.Commit(); err != nil {
+		fatalf(d.t, "%v", err)
+	}
+	d.heads = map[string][2]string{d.machine: h}
+}
+
 // savedCase is what one case of the self-approval mark adds: to the publication saved on, and to the
 // release of the save. me is the approver.
 type savedCase struct {
@@ -183,7 +217,25 @@ func TestApprovalSelfApprovalOfASave(t *testing.T) {
 		planner  string // the robot when ""
 		savedCase
 		want []string
+		// selects, where not nil, is what an assignment revision of the approver's selects.
+		selects []string
 	}{
+		// A save writes a revision that selects nothing, under the person who asked for it.
+		{name: "an assignment that selects nothing", selects: []string{}, savedCase: savedCase{
+			saved: func(*draftEnv, *sql.Tx, string, string, string) {}}, want: []string{}},
+		{name: "a selection that the publication saved on holds", selects: []string{"published"}, savedCase: savedCase{
+			published: func(d *draftEnv, tx *sql.Tx, rel, _ string) {
+				d.publishedFrom(tx, rel, d.principalOf("h-author"))
+				d.shareImportBase(tx, rel)
+			},
+			saved: func(d *draftEnv, tx *sql.Tx, rel, base, _ string) {
+				mustExec(d.t, tx, `INSERT INTO release_source (release, cluster, kind, fragment, name, fragment_revision, head_revision)
+					SELECT $1, cluster, kind, fragment, name, fragment_revision, head_revision FROM release_source
+					WHERE release = $2 AND name = 'published'`, rel, base)
+				mustExec(d.t, tx, `INSERT INTO version_machine (release, cluster, machine, text_order, result_release, not_compared)
+					SELECT release, cluster, machine, ARRAY[import_base_revision], $3, false FROM release_machine
+					WHERE release = $1 AND machine = $2`, rel, d.machine, base)
+			}}, want: []string{"authored-reused"}},
 		{name: "nothing of the approver's", savedCase: savedCase{saved: func(d *draftEnv, tx *sql.Tx, rel, _, _ string) {
 			other := d.principalOf("h-author")
 			wroteChange(d.t, tx, rel, other)
@@ -220,11 +272,7 @@ func TestApprovalSelfApprovalOfASave(t *testing.T) {
 		{name: "a machine that keeps the texts of another release", savedCase: savedCase{
 			published: func(d *draftEnv, tx *sql.Tx, rel, me string) {
 				d.publishedFrom(tx, rel, me)
-				// A named release composes the machine from the same import base.
-				if err := tx.QueryRow(`SELECT import_base_revision FROM release_machine WHERE release = $1 AND machine = $2`,
-					rel, d.machine).Scan(&d.importBase); err != nil {
-					fatalf(d.t, "%v", err)
-				}
+				d.shareImportBase(tx, rel)
 			},
 			saved: func(d *draftEnv, tx *sql.Tx, rel, base, _ string) {
 				mustExec(d.t, tx, `INSERT INTO version_machine (release, cluster, machine, text_order, result_release, not_compared)
@@ -241,7 +289,11 @@ func TestApprovalSelfApprovalOfASave(t *testing.T) {
 			if tc.approver == "" {
 				tc.approver = "h-approver"
 			}
-			p := savedPlanEnv(t, tc.approver, tc.savedCase)
+			p := savedPlanEnv(t, tc.approver, tc.savedCase, func(d *draftEnv) {
+				if tc.selects != nil {
+					d.assignedBy(d.principalOf(tc.approver), tc.selects...)
+				}
+			})
 			planner := p.robot
 			if tc.planner != "" {
 				planner = p.human(tc.planner)

@@ -126,7 +126,7 @@ func loadProposals(ctx context.Context, tx *sql.Tx, q *request, cluster string, 
 	}
 	if saved {
 		return nil, refuse(http.StatusConflict, "conflict",
-			"this cluster has saved versions, so no shared settings are proposed for it: change its places and save a version").
+			"a save was asked for this cluster, so no shared settings are proposed for it: change its places and save a version").
 			with("rule", "saved-cluster")
 	}
 	s := &proposalSet{cluster: cluster}
