@@ -3835,6 +3835,10 @@ The result of a machine is stored because the places alone do not always give it
 a setting that today's order of composition decided, or that Talos put together,
 cannot be made again from them, and a comparison opens no secret.
 
+A fragment revision that stands at a place for more than one reason is there
+once for each: by itself, and once for every profile that brings it. So a detach
+of one leaves it by the others. Test: two profiles that bring one revision.
+
 A text is stored once: a machine's place with no own text of its own has its
 import base as its text, and a place whose text did not change names the same
 text in the next version.

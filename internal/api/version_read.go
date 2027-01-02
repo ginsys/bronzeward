@@ -87,19 +87,7 @@ func versionDetailOf(ctx context.Context, tx *sql.Tx, q *request, cluster, relea
 	}
 	body.PublishedAt = body.PublishedAt.UTC()
 
-	var machines []snapshotMachine
-	reader := &snapshotReader{ctx: ctx, tx: tx}
-	err = reader.query(`SELECT r.machine, r.import_base_revision, coalesce(r.assignment_revision, ''),
-			coalesce(m.name, ''), coalesce(r.machine_role, i.machine_role, '')
-		FROM release_machine r JOIN machine m ON m.id = r.machine
-			JOIN import_base_revision i ON i.id = r.import_base_revision
-		WHERE r.release = $1 ORDER BY r.machine`,
-		func(row *sql.Rows) error {
-			var m snapshotMachine
-			err := row.Scan(&m.machine, &m.importBase, &m.assignment, &m.name, &m.role)
-			machines = append(machines, m)
-			return err
-		}, release)
+	machines, err := releaseMachines(&snapshotReader{ctx: ctx, tx: tx}, release)
 	if err != nil {
 		return body, err
 	}

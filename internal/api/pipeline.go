@@ -805,7 +805,8 @@ func (r *snapshotReader) readRevisions(revisions []string) (map[string]storedSou
 	revisions = slices.DeleteFunc(slices.Compact(revisions), func(s string) bool { return s == "" })
 	out := map[string]storedSource{}
 	err := r.query(`SELECT id, document, embedded, '', '', filled_hostname, filled_hostname_equal FROM import_base_revision WHERE id = ANY ($1)
-		UNION ALL SELECT id, document, embedded, name, layer, NULL, NULL FROM fragment_revision WHERE id = ANY ($1)`, func(row *sql.Rows) error {
+		UNION ALL SELECT id, document, embedded, name, layer, NULL, NULL FROM fragment_revision WHERE id = ANY ($1)
+		UNION ALL SELECT id, document, embedded, '', '', NULL, NULL FROM own_text WHERE id = ANY ($1)`, func(row *sql.Rows) error {
 		var revision string
 		var embedded []byte
 		var filled sql.NullString
@@ -837,7 +838,9 @@ func (r *snapshotReader) readRevisions(revisions []string) (map[string]storedSou
 			FROM import_base_reference c JOIN import_base_revision b ON b.id = c.revision JOIN machine m ON m.id = b.machine
 			WHERE c.revision = ANY ($1)
 		UNION ALL SELECT revision, name, kind, version, coalesce(encoding, ''), generation FROM fragment_reference
-			WHERE revision = ANY ($1)`, func(row *sql.Rows) error {
+			WHERE revision = ANY ($1)
+		UNION ALL SELECT own_text, name, kind, coalesce(version, 0), coalesce(encoding, ''),
+				coalesce(generation, 'access/talos-ca/' || cluster) FROM own_text_reference WHERE own_text = ANY ($1)`, func(row *sql.Rows) error {
 		var revision, name, kind, generation string
 		var ref ingest.Reference
 		if err := row.Scan(&revision, &name, &kind, &ref.Version, &ref.Encoding, &generation); err != nil {

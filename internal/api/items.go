@@ -429,7 +429,8 @@ type waitingItems struct {
 	heads    map[string]itemHead
 	attach   map[string][]placedText // by change, the texts that its row attaches, in composition order
 	composed []string                // the stored revisions, in the order that the sources which stay compose
-	brings   map[broughtAt]string    // by text, the profile that brings it with the rows
+	brings   map[broughtAt][]string  // by text, the profiles that bring it with the rows, in composition order
+	direct   map[broughtAt]bool      // the texts that stand by themselves with the rows
 	gone     map[string]bool         // the stored revisions that no source keeps
 	refused  []*waitingRow           // rows that the write would no longer take
 	overSize bool                    // an attached text is over a bound, and cannot be read
@@ -442,7 +443,7 @@ type waitingItems struct {
 // do the same in every order.
 func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine, rows []waitingRow) (waitingItems, error) {
 	w := waitingItems{heads: map[string]itemHead{}, attach: map[string][]placedText{}, composed: m.fragments,
-		brings: map[broughtAt]string{}, gone: map[string]bool{}}
+		brings: map[broughtAt][]string{}, direct: map[broughtAt]bool{}, gone: map[string]bool{}}
 	for i := range rows {
 		if rows[i].isItem() {
 			w.rows = append(w.rows, &rows[i])
@@ -538,11 +539,14 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 		// Another revision takes the profile's place. A pin that both hold and that stands at the row's
 		// place already stays as it is.
 		return prv != row.itemRevision && (!slices.Contains(pins[row.itemRevision], frv) ||
-			placeOf(m.sources[frv].layer, on) != placeOfRow(row.place, m.machine))
+			!slices.Contains(m.standsAt(frv, on), placeOfRow(row.place, m.machine)))
 	}
 	if m.importBase != "" {
 		view, sel := m.after(taking, w.heads, pins, sources)
 		w.composed = slices.DeleteFunc(sel.compose(view, m.assignment), func(frv string) bool { return frv == "" })
+		if m.at != nil {
+			w.composed = inOrderOf(w.composed, m.fragments)
+		}
 		// A stored text stays at its place where a route that no row cuts holds its revision.
 		stays, held := map[string]bool{}, map[[2]string]bool{} // held is those routes, by revision and profile
 		m.sel.walk(m.view, m.assignment, func(frv, profile, selected string) {
@@ -554,21 +558,25 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 		// the rows: a profile brings what stays at the stored place, and what a row of it attaches at the
 		// row's.
 		sel.walk(view, m.assignment, func(frv, profile, _ string) {
-			if profile == "" {
-				return
-			}
 			var at []places.Place
 			if held[[2]string{frv, profile}] {
-				at = append(at, placeOf(m.sources[frv].layer, on))
+				at = slices.Clone(m.routeAt(frv, profile, on))
 			}
 			for _, row := range taking {
-				if h := w.heads[row.id]; row.act == "attach" && h.kind == "profile" && h.name == profile &&
-					slices.Contains(pins[row.itemRevision], frv) {
+				h := w.heads[row.id]
+				if row.act == "attach" && (profile == "" && h.kind == "fragment" && row.itemRevision == frv ||
+					profile != "" && h.kind == "profile" && h.name == profile && slices.Contains(pins[row.itemRevision], frv)) {
 					at = append(at, placeOfRow(row.place, m.machine))
 				}
 			}
 			for _, p := range at {
-				w.brings[broughtAt{frv, p}] = cmp.Or(w.brings[broughtAt{frv, p}], profile)
+				if profile == "" {
+					w.direct[broughtAt{frv, p}] = true
+				} else {
+					if !slices.Contains(w.brings[broughtAt{frv, p}], profile) {
+						w.brings[broughtAt{frv, p}] = append(w.brings[broughtAt{frv, p}], profile)
+					}
+				}
 			}
 		})
 		for _, frv := range m.fragments {
@@ -600,7 +608,9 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 	}
 	renamed := map[string]bool{}
 	for _, frv := range m.fragments {
-		if !w.gone[frv] && w.brings[broughtAt{frv, placeOf(m.sources[frv].layer, on)}] != m.profiles[frv] {
+		if !w.gone[frv] && slices.ContainsFunc(m.standsAt(frv, on), func(p places.Place) bool {
+			return w.bringer(broughtAt{frv, p}) != m.profiles[frv]
+		}) {
 			renamed[frv] = true
 		}
 	}
@@ -638,13 +648,34 @@ func itemsOf(ctx context.Context, tx *sql.Tx, cluster string, m standingMachine,
 	// takes and whose place in the order stays, is not attached: it changes no setting.
 	for _, row := range w.rows {
 		for _, t := range w.attach[row.id] {
-			if w.gone[t.revision] || moved[t.revision] || !slices.Contains(m.fragments, t.revision) || placeOf(t.layer, on) != t.At {
+			if w.gone[t.revision] || moved[t.revision] || !slices.Contains(m.fragments, t.revision) ||
+				!slices.Contains(m.standsAt(t.revision, on), t.At) {
 				row.keys = append(row.keys, namesOf(t)...)
 			}
 		}
 		row.index()
 	}
 	return w, nil
+}
+
+// bringer is the profile that names a text: the first that brings it, "" where none does.
+func (w waitingItems) bringer(text broughtAt) string {
+	if len(w.brings[text]) == 0 {
+		return ""
+	}
+	return w.brings[text][0]
+}
+
+// inOrderOf is composed with the revisions that old has too in old's order, in the positions they hold.
+func inOrderOf(composed, old []string) []string {
+	kept := slices.DeleteFunc(slices.Clone(old), func(frv string) bool { return !slices.Contains(composed, frv) })
+	out := slices.Clone(composed)
+	for i, frv := range out {
+		if slices.Contains(old, frv) {
+			out[i], kept = kept[0], kept[1:]
+		}
+	}
+	return out
 }
 
 // after is the machine's selections as rows leave them: a detach takes its name out, and an attach puts
@@ -744,13 +775,13 @@ func (w waitingItems) apply(stored []placedText) (texts []placedText, kept, adde
 	if len(w.rows) == 0 {
 		return slices.Clone(stored), kept, added
 	}
-	stays := map[string]placedText{}
-	var gone, rest []placedText // rest is the attached texts that stand for no stored one
+	stays := map[string][]placedText{} // a saved version can hold a revision at two places
+	var gone, rest []placedText        // rest is the attached texts that stand for no stored one
 	for _, t := range stored[1:] {
 		if w.gone[t.revision] {
 			gone = append(gone, t)
 		} else {
-			stays[t.revision] = t
+			stays[t.revision] = append(stays[t.revision], t)
 		}
 	}
 	index := func(in []placedText, t placedText) int {
@@ -775,9 +806,7 @@ func (w waitingItems) apply(stored []placedText) (texts []placedText, kept, adde
 		}
 	}
 	for _, revision := range w.composed {
-		if t, ok := stays[revision]; ok {
-			texts = append(texts, t)
-		}
+		texts = append(texts, stays[revision]...)
 		attach(revision)
 	}
 	attach("") // the selections hold one version of a name: a second one, which is blocked, comes last
@@ -786,7 +815,7 @@ func (w waitingItems) apply(stored []placedText) (texts []placedText, kept, adde
 		texts = append(texts, t)
 	}
 	for i, t := range texts[1:] {
-		texts[i+1].profile = w.brings[broughtAt{t.revision, t.At}]
+		texts[i+1].profile = w.bringer(broughtAt{t.revision, t.At})
 	}
 	for _, row := range w.rows {
 		row.in = nil
