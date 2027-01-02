@@ -106,9 +106,9 @@ describe("the read-only views", () => {
   test("the dependencies' lastPass is kept from the last page read; a plain page keeps nothing more", async () => {
     const start: Listed<number> = { items: [], next: undefined, restarted: false };
     const one = (data: unknown) => ({ read: <T,>() => Promise.resolve({ kind: "ok", data } as const as { kind: "ok"; data: T }) });
-    expect(await readPages(one({ items: [1], lastPass: "2026-10-26T08:00:00Z" }), "/dependencies", "", start, true))
+    expect(await readPages(one({ items: [1], lastPass: "2026-10-26T08:00:00Z" }), "/dependencies", "", start, Infinity))
       .toEqual({ kind: "ok", data: { items: [1], next: undefined, restarted: false, extra: { lastPass: "2026-10-26T08:00:00Z" } } });
-    expect(await readPages(one({ items: [1] }), "/fragments", "", start, true)).toStrictEqual({ kind: "ok", data: { items: [1], next: undefined, restarted: false } });
+    expect(await readPages(one({ items: [1] }), "/fragments", "", start, Infinity)).toStrictEqual({ kind: "ok", data: { items: [1], next: undefined, restarted: false } });
   });
 
   test("an empty list read again from its start still says it restarted (PAGE-02)", () => {

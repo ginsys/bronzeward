@@ -407,7 +407,7 @@ export async function onboardCluster(env: Env, p: Plan, report: (lines: Line[]) 
     return false;
   };
   const list = async <T>(path: string, query: string) => {
-    const r = await readPages<T>(env, path, query, { items: [], next: undefined, restarted: false }, true);
+    const r = await readPages<T>(env, path, query, { items: [], next: undefined, restarted: false }, Infinity);
     return r.kind === "ok" ? r.data.items : (`the server's answer to a read of ${path} did not hold the list: ${r.kind}` as const);
   };
   const steps: [string, () => Promise<boolean>][] = [

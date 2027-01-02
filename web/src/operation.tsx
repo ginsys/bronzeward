@@ -171,7 +171,7 @@ export async function follow(reading: Reader, id: string, f: Follow): Promise<vo
     // A failed watch shows the failure and reads no pages, so the times shown are the browser's, and it says so.
     if (r.kind === "failed") return f.dispatch({ type: "end", text: <>{f.failure(r.res)} {SERVER_TIMES_UNREAD}</> });
     f.again();
-    const read = await readPages<EventBody>(reading, `/operations/${encodeURIComponent(id)}/events`, "", { items: [], next: undefined, restarted: false }, true, () => !f.signal.aborted);
+    const read = await readPages<EventBody>(reading, `/operations/${encodeURIComponent(id)}/events`, "", { items: [], next: undefined, restarted: false }, Infinity, () => !f.signal.aborted);
     if (f.signal.aborted) return;
     // A restore shows in the read's own answer too: a list the server restarted (a refused cursor), or a
     // client that took another epoch than the watch ended on while the read was answered.

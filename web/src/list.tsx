@@ -56,11 +56,11 @@ export const RESTARTED = "The server no longer accepted this list's position, so
 export interface Listed<T> { items: T[]; next: string | undefined; restarted: boolean; extra?: Record<string, unknown> }
 export type Page<T> = { items: T[]; next?: string };
 
-// Reads on from `from`: one page, or every page left when `all`, while `going` holds: a read a newer
-// one superseded sends no further request, though the answer in flight still settles. A 400
-// cursor-invalid drops the items read so far and restarts once from the first page; a failure after
-// that is dropped, never the list read before it.
-export async function readPages<T>(client: Reads["client"], path: string, query: string, from: Listed<T>, all: boolean, going: () => boolean = () => true): Promise<ReadResult<Listed<T>> | Dropped> {
+// Reads on from `from` until it holds `least` rows or no page is left (0 reads one page, Infinity
+// every page), while `going` holds: a read a newer one superseded sends no further request, though
+// the answer in flight still settles. A 400 cursor-invalid drops the items read so far and restarts
+// once from the first page; a failure after that is dropped, never the list read before it.
+export async function readPages<T>(client: Reads["client"], path: string, query: string, from: Listed<T>, least: number, going: () => boolean = () => true): Promise<ReadResult<Listed<T>> | Dropped> {
   let { items, next } = from;
   let restarted = false;
   for (;;) {
@@ -72,7 +72,7 @@ export async function readPages<T>(client: Reads["client"], path: string, query:
     } else if (res.kind === "ok") {
       const { items: got, next: after, ...extra } = res.data;
       [items, next] = [[...items, ...got], after];
-      if (!all || next === undefined) return { kind: "ok", data: { items, next, restarted, ...(Object.keys(extra).length > 0 && { extra }) } };
+      if (items.length >= least || next === undefined) return { kind: "ok", data: { items, next, restarted, ...(Object.keys(extra).length > 0 && { extra }) } };
     } else {
       const failed = res.kind === "restart" ? { kind: "refused" as const, status: 400, problem: res.problem } : res;
       return restarted && failed.kind !== "discarded" ? { kind: "dropped", failed } : failed;
@@ -120,7 +120,8 @@ export function settleKept<T>(settle: Reads["settle"], lost: (lost: boolean) => 
 
 // A list read from its start each time the path, query or `all` changes, showing loading, and each
 // time the view changes or the page reads again, keeping what it shows until the read answers: the
-// same list under a new view is still the same data. `more` reads on. One read at a time: while a
+// same list under a new view is still the same data, so it is read as far as it was shown. `more`
+// reads on. One read at a time: while a
 // start's read or a `more` is in flight, `more` waits. A read that a newer start superseded reads no
 // further page and settles as not live: the shell still takes its refusal of the credentials, and
 // ignores the rest. A change of `n` reads the list again from its start and keeps what it shows.
@@ -132,16 +133,19 @@ export function useList<T>(path: string, query: string, all: boolean, keep?: Kee
   const key = useRef<string | undefined>(undefined);
   // The start whose read is in flight, the first page's or a `more`'s.
   const reading = useRef<number | undefined>(undefined);
+  // The rows a read again reads at least: those shown, and one more while a `more` is in flight.
+  const want = useRef(0);
   const [busy, setBusy] = useState(false);
-  const read = useCallback((from: Listed<T>, every: boolean) => {
+  const read = useCallback((from: Listed<T>, least: number) => {
     const n = (reading.current = start.current);
     const ok = undropped();
     setBusy(true);
-    void readPages<T>(client, path, query, from, every, () => n === start.current).then((res) => {
+    void readPages<T>(client, path, query, from, least, () => n === start.current).then((res) => {
       const live = n === start.current;
       if (live) {
         reading.current = undefined;
         setBusy(false);
+        if (res.kind === "ok") want.current = res.data.items.length;
       }
       const [r, set, shows] = settling(res, put, held);
       settleKept(settle, lost, r, set, () => live && ok(), shows);
@@ -154,13 +158,16 @@ export function useList<T>(path: string, query: string, all: boolean, keep?: Kee
     const k = JSON.stringify([path, query, all]);
     if (key.current !== k) {
       key.current = k;
+      want.current = 0;
       put({ kind: "loading" });
     }
-    read({ items: [], next: undefined, restarted: false }, all);
+    read({ items: [], next: undefined, restarted: false }, all ? Infinity : want.current);
     return () => void start.current++;
   }, [read, put, view, path, query, all, again, n]);
   const more = useCallback(() => {
-    if (list.kind === "ok" && reading.current !== start.current) read(list.data, false);
+    if (list.kind !== "ok" || reading.current === start.current) return;
+    want.current = list.data.items.length + 1;
+    read(list.data, 0);
   }, [read, list]);
   return [list, list.kind === "ok" && list.data.next !== undefined ? more : undefined, busy];
 }
