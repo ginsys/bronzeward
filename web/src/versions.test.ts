@@ -53,8 +53,8 @@ const reads: Reads = {
 const settle = async () => {
   for (let i = 0; i < 4; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 10))));
 };
-const mount = async (n: ReactNode) => {
-  await act(async () => root.render(h(ShellContext, { value: { roles: ["viewer"], offline: false, mode: "normal", recoveryMode: false } }, h(ReadsProvider, { value: reads }, n))));
+const mount = async (n: ReactNode, with_: Reads = reads) => {
+  await act(async () => root.render(h(ShellContext, { value: { roles: ["viewer"], offline: false, mode: "normal", recoveryMode: false } }, h(ReadsProvider, { value: with_ }, n))));
   await settle();
 };
 const open = (path: string) => mount(view(path, "", () => {}) as ReactNode);
@@ -116,9 +116,43 @@ describe("the list of a cluster's versions", () => {
   test("says 'not counted', never 0, where a machine's read gives no numbers", async () => {
     // An older server answers a machine without the two members, as during an upgrade.
     const without = { shouldRunVersion: undefined, runsVersion: undefined, runsAsImported: undefined };
-    served[MACHINES] = { items: [machine("m", "cp1", 2, 2), machine("n", "w1", 2, 2, without)] };
+    served[MACHINES] = { items: [machine("m", "cp1", 2, null, { runsAsImported: true }), machine("n", "w1", 2, 2, without)] };
     await open(LIST);
     expect(ran()).toEqual([["Version 2", "not counted"], ["Version 1", "not counted"]]);
+    // A summary over only the machines that give numbers would leave machines out.
+    expect(text()).not.toContain("Running as imported");
+    expect(text()).not.toContain("Version not known");
+  });
+
+  test("says 'reading', never a count from the old answer, while the machines are read again", async () => {
+    served[MACHINES] = { items: [machine("m", "cp1", 2, null, { runsAsImported: true })] };
+    await open(LIST);
+    served[LIST] = { items: [version(3, id("rel", "e")), version(2, R2), version(1, R1)] };
+    served[MACHINES] = HOLD;
+    await mount(view(LIST, "", () => {}) as ReactNode, { ...reads, again: 1 });
+    expect(ran()[0]).toEqual(["Version 3", "reading"]);
+    expect(text()).not.toContain("Running as imported");
+  });
+
+  test("offers 'Show more' only once the machines are read, so the button does not move as counts arrive", async () => {
+    served[LIST] = { items: [version(2, R2)], next: "n" };
+    served[MACHINES] = HOLD;
+    await open(LIST);
+    const more = () => [...box.querySelectorAll("button")].map((b) => b.textContent);
+    expect(more()).not.toContain("Show more");
+    await act(async () => waiting.get(MACHINES)!({ items: [] }));
+    await settle();
+    expect(more()).toContain("Show more");
+  });
+
+  test("tells two unnamed machines at one address apart in the lines above the table", async () => {
+    const at = (node: string) => ({ talosEndpoint: "192.0.2.7:50000", hardware: { talosNodeId: node } });
+    served[MACHINES] = { items: [machine("m", "", null, null, at("aaaa1111")), machine("n", "", null, null, at("bbbb2222"))] };
+    await open(LIST);
+    const named = [...box.querySelectorAll("p a")].map((a) => a.textContent);
+    expect(named).toHaveLength(2);
+    expect(named[0]).toContain("192.0.2.7");
+    expect(named[0]).not.toBe(named[1]);
   });
 
   test.each([
@@ -223,6 +257,11 @@ describe("the two numbers of a machine", () => {
     expect(got[3]).toContain("Changed on the machine");
     expect(box.querySelector("dd .state")?.getAttribute("data-tone")).toBe("red");
     expect(link(DECIDE_ON_THE_CHANGE)).toBe(`/machines/${id("mch", "m")}/drift`);
+  });
+
+  test("links the Applied release's version where the machine has no Desired release", async () => {
+    expect(await said({ shouldRunVersion: null, runsVersion: 2, desired: null })).toEqual(["Should run", "no version", "Runs", "Version 2"]);
+    expect([...box.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([`${LIST}/${R1}`]);
   });
 
   test("says 'as imported', 'not known' and 'no version' where there is no number", async () => {
