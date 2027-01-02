@@ -117,7 +117,7 @@ describe("the machines that leave an image unnamed", () => {
   });
   test("machines whose configuration cannot be read are said apart, in one sentence", async () => {
     const text = await draw({ unnamed: [], unreadable: [{ id: "mch_1x", name: "birch" }, { id: "mch_0x", name: "ash" }] });
-    expect(text).toBe("Bronzeward cannot show the configuration of ash and birch. Check on each machine that its configuration names its Kubernetes images before you upgrade its Talos.");
+    expect(text).toBe("Bronzeward cannot tell which Kubernetes images the configuration of ash and birch names. Check on each machine that its configuration names them before you upgrade its Talos.");
   });
   test("no such machine, no note", async () => {
     expect(await draw({ unnamed: [], unreadable: [] })).toBeUndefined();
@@ -132,7 +132,8 @@ describe("the machines that leave an image unnamed", () => {
     expect(await draw({ unnamed: [] })).toContain("could not be read");
   });
   test("an answer with an entry that names no machine is a read that failed", async () => {
-    for (const body of [{ unnamed: [null], unreadable: [] }, { unnamed: [{ id: "mch_1x", name: "birch" }], unreadable: [] }, { unnamed: [], unreadable: [null] }]) {
+    for (const body of [{ unnamed: [null], unreadable: [] }, { unnamed: [{ id: "mch_1x", name: "birch" }], unreadable: [] }, { unnamed: [], unreadable: [null] },
+      { unnamed: [], unreadable: [{ id: "", name: null }] }, { unnamed: [{ id: "mch_1x", name: "birch", images: [null] }], unreadable: [] }]) {
       expect(await draw(body), JSON.stringify(body)).toContain("could not be read");
     }
   });

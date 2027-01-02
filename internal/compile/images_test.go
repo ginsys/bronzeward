@@ -2,11 +2,21 @@ package compile_test
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/ginsys/bronzeward/internal/compile"
 )
+
+// sharedAliases anchors n mappings, each holding the one before it twice.
+func sharedAliases(n int) string {
+	text := "x:\n- &p0 {a: null}\n"
+	for i := 1; i <= n; i++ {
+		text += "- &p" + strconv.Itoa(i) + " {a: *p" + strconv.Itoa(i-1) + ", b: *p" + strconv.Itoa(i-1) + "}\n"
+	}
+	return text
+}
 
 // A configuration names an image in the v1alpha1 document or in the component's own document; a
 // component that a worker does not run, or that the configuration switches off, needs no name.
@@ -38,9 +48,10 @@ cluster:
 		{"old form, all named", oldNamed, all, nil},
 		{"new documents, all named", newNamed, all, nil},
 		{"control plane naming nothing", cp, nil, all},
-		{"an image that a merge key brings", "machine: {type: worker, kubelet: {<<: {image: \"r/kubelet:v1.37.1\"}}}\n", []string{kubelet}, nil},
-		{"a list of merge keys, through an alias", "x: &k {image: r}\nmachine: {type: worker, kubelet: {<<: [{a: b}, *k]}}\n", []string{kubelet}, nil},
-		{"a key written beside a merge key wins", "machine: {type: worker, kubelet: {image: \"\", <<: {image: r}}}\n", nil, []string{kubelet}},
+		{"a quoted << is a key, not a merge key", "machine: {type: worker, kubelet: {\"<<\": {image: r}}}\n", nil, []string{kubelet}},
+		{"an alias is read", "x: &k {image: r}\nmachine: {type: worker, kubelet: *k}\n", []string{kubelet}, nil},
+		{"aliases that share mappings are not walked once per use", sharedAliases(60) + "machine: {type: worker, kubelet: *p60}\n",
+			nil, []string{kubelet}},
 		{"an empty image is no name", "machine: {type: controlplane, kubelet: {image: \"\"}}\n", nil, all},
 		{"worker naming nothing", worker, nil, []string{kubelet}},
 		{"worker naming its kubelet", docs(worker, doc("KubeletConfig", "image: r/kubelet:v1.37.1\n")), []string{kubelet}, nil},
@@ -80,8 +91,11 @@ cluster:
 			}
 		})
 	}
-	// Ingest accepts a mapping that refers to itself; reading it must end.
-	for _, text := range []string{"a: [\n", "machine: {kubelet: &k {a: *k}}\n", "machine: {kubelet: &k {<<: *k}}\n"} {
+	// Ingest accepts a mapping that refers to itself; reading it must end. A merge key is not read, as
+	// the reader of places refuses one.
+	for _, text := range []string{"a: [\n", "machine: {kubelet: &k {a: *k}}\n", "machine: {kubelet: &k {<<: *k}}\n",
+		"machine: {type: worker, kubelet: {<<: {image: r}}}\n", "machine: {type: worker, kubelet: {!!merge a: {image: r}}}\n",
+		"apiVersion: v1alpha1\n<<: {kind: KubeletConfig, image: r}\n"} {
 		if _, err := compile.ImageNaming(text); err == nil {
 			t.Errorf("unreadable text %q names nothing and says nothing", text)
 		}

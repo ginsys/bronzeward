@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import type { components } from "./api/v1";
 import { ReadsProvider, type Reads } from "./list.tsx";
 import { causeOf, CLOSING, ENDED, follow, LIVE, OperationTimeline, Outcome, type Row, rowOf, seenUnder, SERVER_TIMES_UNREAD, TimelineRows, type TimelineView, timelineView } from "./operation.tsx";
+import { RequestRef, storedProblem } from "./problems.tsx";
 import { RESTORED } from "./progress.ts";
 import { API_BASE, Client } from "./request.ts";
 
@@ -325,6 +326,8 @@ describe("the timeline (ginsys/bronzeward#359, W8)", () => {
     const error = { type: "urn:bronzeward:problem:stale-input", status: 409, rule: "stale-draft" };
     expect(refused("publish", { ...error, detail })).toBe(`Failed: stale-input. The server says: ${detail} The rule: stale-draft.`);
     expect(refused("publish", { ...error, detail: null })).toBe("Failed: stale-input. The rule: stale-draft.");
+    // The operation page draws a reference block of the stored problem too.
+    expect(() => html(h(RequestRef, storedProblem({ ...error, title: "x", detail: null, instance: null })))).not.toThrow();
   });
 
   test("a refusal without a sentence, or with the server's message, says nothing twice", () => {

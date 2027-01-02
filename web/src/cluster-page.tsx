@@ -241,7 +241,7 @@ type Unnamed = components["schemas"]["UnnamedImagesBody"];
 export const UNNAMED_NOT_READ = "Which machines leave a Kubernetes image unnamed could not be read.";
 export const UNNAMED_LEAD = "Machines that leave a Kubernetes image to the default of their Talos:";
 export const UNNAMED_NEXT = "Before you upgrade the Talos of one of them, name the Kubernetes version for these images, publish, and apply the release (adopt a machine that was only imported first): an upgrade otherwise changes them.";
-export const unreadableText = (names: string) => `Bronzeward cannot show the configuration of ${names}. Check on each machine that its configuration names its Kubernetes images before you upgrade its Talos.`;
+export const unreadableText = (names: string) => `Bronzeward cannot tell which Kubernetes images the configuration of ${names} names. Check on each machine that its configuration names them before you upgrade its Talos.`;
 const together = new Intl.ListFormat("en-GB");
 
 // The machines that leave an image unnamed, and those whose configuration Bronzeward cannot read
@@ -249,8 +249,10 @@ const together = new Intl.ListFormat("en-GB");
 function UnnamedImages({ set, machines }: { set: Unnamed | null | undefined; machines: readonly Machine[] }) {
   if (set === undefined) return null;
   // An answer without its two lists of machines is no answer: it must not throw, and must not read as no such machine.
-  const listed = (list: unknown, also: (m: Record<string, unknown>) => boolean) => Array.isArray(list) && list.every((m) => typeof m?.id === "string" && also(m));
-  if (set === null || !listed(set.unnamed, (m) => Array.isArray(m["images"])) || !listed(set.unreadable, () => true)) return <p data-testid="unnamed-images">{UNNAMED_NOT_READ}</p>;
+  const filled = (v: unknown) => typeof v === "string" && v !== "";
+  const listed = (list: unknown, also: (m: Record<string, unknown>) => boolean) => Array.isArray(list) && list.every((m) => filled(m?.id) && also(m));
+  const strings = (v: unknown) => Array.isArray(v) && v.every(filled);
+  if (set === null || !listed(set.unnamed, (m) => strings(m["images"])) || !listed(set.unreadable, () => true)) return <p data-testid="unnamed-images">{UNNAMED_NOT_READ}</p>;
   if (set.unnamed.length + set.unreadable.length === 0) return null;
   const shared = sharedAddresses(machines);
   // A machine recorded since the list was read has only its name.

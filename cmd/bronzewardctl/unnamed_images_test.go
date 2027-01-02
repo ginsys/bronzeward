@@ -38,13 +38,13 @@ func TestClusterShowUnnamedImages(t *testing.T) {
 			answer: `{"unnamed":[{"id":"mch_a","name":"web-1","images":["kubelet","proxy"]},{"id":"mch_b","name":null,"images":["scheduler"]}],` +
 				`"unreadable":[{"id":"mch_c","name":"db-1"}]}`,
 			says: []string{"mch_a (web-1): kubelet, proxy", "mch_b: scheduler", "Before you upgrade", "adopt a machine that was only imported first",
-				"Bronzeward cannot show the configuration of mch_c (db-1). Check on each machine that its configuration names its Kubernetes images"}},
+				"Bronzeward cannot tell which Kubernetes images the configuration of mch_c (db-1) names. Check on each machine"}},
 		{name: "machines share a line and a sentence", revision: 76,
 			answer: `{"unnamed":[{"id":"mch_a","name":"web-1","images":["kubelet","proxy"]},{"id":"mch_b","name":"web-2","images":["kubelet","proxy"]}],` +
 				`"unreadable":[{"id":"mch_c","name":"db-1"},{"id":"mch_d","name":null},{"id":"mch_e","name":"db-3"}]}`,
 			says: []string{"  mch_a (web-1) and mch_b (web-2): kubelet, proxy\n",
-				"\nBronzeward cannot show the configuration of mch_c (db-1), mch_d and mch_e (db-3). Check on each machine that its " +
-					"configuration names its Kubernetes images before you upgrade its Talos.\n"}},
+				"\nBronzeward cannot tell which Kubernetes images the configuration of mch_c (db-1), mch_d and mch_e (db-3) names. " +
+					"Check on each machine that its configuration names them before you upgrade its Talos.\n"}},
 		{name: "none", revision: 76, answer: `{"unnamed":[],"unreadable":[]}`, silent: true},
 		{name: "a name that is no name", revision: 76,
 			answer: `{"unnamed":[{"id":"mch_a","name":"web\u001b[31m","images":["proxy"]}],"unreadable":[]}`,
@@ -58,6 +58,9 @@ func TestClusterShowUnnamedImages(t *testing.T) {
 			says: []string{"Which machines leave a Kubernetes image unnamed could not be read: "}},
 		{name: "a null entry among the unreadable", revision: 76, answer: `{"unnamed":[],"unreadable":[null]}`,
 			says: []string{"Which machines leave a Kubernetes image unnamed could not be read: "}},
+		{name: "an image that is no name", revision: 76,
+			answer: `{"unnamed":[{"id":"mch_a","name":"web-1","images":[null]}],"unreadable":[]}`,
+			says:   []string{"Which machines leave a Kubernetes image unnamed could not be read: "}},
 		{name: "the epoch moved at this read", revision: 76, answer: `{"unnamed":[],"unreadable":[]}`, moves: true,
 			says: []string{"Which machines leave a Kubernetes image unnamed could not be read: the epoch moved"}},
 		{name: "an earlier server", revision: 75, silent: true, unasked: true},

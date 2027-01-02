@@ -58,8 +58,9 @@ Results hold for that topology only. A cluster can also have Talos v1.15; the fi
   that Bronzeward does not support, is refused as before. A name that a machine's last published
   configuration has cannot be taken away; you can change its version. Where that published
   configuration cannot be shown, Bronzeward knows none of its names and does not refuse.
-- **Where Bronzeward cannot show a machine's configuration, check its images on the machine** before
-  you upgrade its Talos. `talosctl -n <address> get machineconfig v1alpha1 -o jsonpath='{.spec}'`
+- **Where Bronzeward cannot tell which images a machine's configuration names, check them on the
+  machine** before you upgrade its Talos. An imported configuration with a YAML merge key is one such
+  case. `talosctl -n <address> get machineconfig v1alpha1 -o jsonpath='{.spec}'`
   prints the configuration in use, with its secrets: do not paste or keep the output. The kubelet's
   image is `machine.kubelet.image`,
   or `image` in the `KubeletConfig` document. On a control plane also look at

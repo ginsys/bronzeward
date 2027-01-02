@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/ginsys/bronzeward/internal/client"
@@ -31,7 +32,7 @@ func (e *env) unnamedImages(c *client.Client, cluster string, moves int) error {
 	// An answer without its two lists of machines is no answer: it must not read as no such machine.
 	whole := body.Unnamed != nil && body.Unreadable != nil
 	for _, m := range body.Unnamed {
-		whole = whole && m.Id != "" && m.Images != nil
+		whole = whole && m.Id != "" && m.Images != nil && !slices.Contains(m.Images, "")
 	}
 	for _, m := range body.Unreadable {
 		whole = whole && m.Id != ""
@@ -76,8 +77,8 @@ func (e *env) unnamedImages(c *client.Client, cluster string, moves int) error {
 		for i, m := range body.Unreadable {
 			names[i] = sf("%s", machineLabel(m.Id, m.Name))
 		}
-		t.WriteString("\nBronzeward cannot show the configuration of " + joined(names) + ". Check on each machine that its configuration " +
-			"names its Kubernetes images before you upgrade its Talos.\n")
+		t.WriteString("\nBronzeward cannot tell which Kubernetes images the configuration of " + joined(names) + " names. " +
+			"Check on each machine that its configuration names them before you upgrade its Talos.\n")
 	}
 	_, err = e.out.Write([]byte(t.String())) // every remote string in it went through sf
 	return err

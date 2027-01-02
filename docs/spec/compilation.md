@@ -3129,7 +3129,9 @@ outcomes through both implementations (E3 §4.3); the choice belongs to
   images, each unless the component is switched off. The release's Kubernetes
   version is also inside the window of the node's running minor. The images and
   switches are read from the redacted configuration: an image that it hides
-  counts as named, and a switch that it hides counts as on.
+  counts as named, and a switch that it hides counts as on. A text with a YAML
+  merge key, or with an alias that leads back to itself, is not read: it is not
+  known to name an image.
 - **A name is not taken away.** A publication is refused where a machine's newest
   release names one of these images and the new one leaves it unnamed, whatever
   the node runs. The version in the name may change. A release that stores no

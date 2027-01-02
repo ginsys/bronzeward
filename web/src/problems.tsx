@@ -288,9 +288,9 @@ export const referenceText = (p: Problem, status: number | undefined) => referen
 export function storedProblem(e: Record<string, unknown>): { problem: Problem; status: number | undefined } {
   const str = (k: string) => (typeof e[k] === "string" ? (e[k] as string) : undefined);
   const status = typeof e["status"] === "number" ? e["status"] : undefined;
-  const detail = str("detail");
-  const instance = str("instance");
-  return { problem: { ...e, type: str("type") ?? "", title: str("title") ?? "", status: status ?? 0, ...(detail !== undefined && { detail }), ...(instance !== undefined && { instance }) }, status };
+  // A `detail` or `instance` that is no text is taken out: the readers of a `Problem` take them for text.
+  const kept = Object.fromEntries(Object.entries(e).filter(([k]) => (k !== "detail" && k !== "instance") || str(k) !== undefined));
+  return { problem: { ...kept, type: str("type") ?? "", title: str("title") ?? "", status: status ?? 0 }, status };
 }
 
 const says = (detail: string | undefined) => (detail === undefined ? "" : ` The server says: ${ended(detail)}`);

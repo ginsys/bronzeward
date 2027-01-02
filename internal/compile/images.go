@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"io"
-	"slices"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -53,8 +52,8 @@ func ImageNaming(text string) (Naming, error) {
 		if len(doc.Content) == 0 {
 			continue
 		}
-		if loops(doc.Content[0], map[*yaml.Node]bool{}) {
-			return Naming{}, errors.New("compile: the configuration refers to itself")
+		if unread(doc.Content[0], map[*yaml.Node]bool{}) {
+			return Naming{}, errors.New("compile: the configuration holds a merge key or refers to itself")
 		}
 		if kind := scalarMember(doc.Content[0], "kind"); kind != "" {
 			own[kind] = doc.Content[0]
@@ -83,51 +82,34 @@ func ImageNaming(text string) (Naming, error) {
 	return n, nil
 }
 
-// at is the node at path in a document, nil where it says nothing. A key that a merge key (<<) brings
-// counts: an import's text holds it as it was written.
+// at is the node at path in a document, nil where there is none or it is a null. It does not look at
+// what the node holds: aliases can share a mapping so often that a walk over every use does not end.
 func at(n *yaml.Node, path ...string) *yaml.Node {
 	for _, key := range path {
 		if n == nil {
 			return nil
 		}
-		if n = merged(n, key); !gives(n) {
-			return nil
-		}
+		n = members(n)[key]
+	}
+	if n != nil && n.ShortTag() == "!!null" {
+		return nil
 	}
 	return n
 }
 
-// merged is n's value at key: the one written in the mapping, else that of the first mapping it merges.
-func merged(n *yaml.Node, key string) *yaml.Node {
-	m := members(n)
-	if v, ok := m[key]; ok {
-		return v
-	}
-	from := m["<<"]
-	switch {
-	case from == nil:
-		return nil
-	case from.Kind != yaml.SequenceNode:
-		return merged(from, key)
-	}
-	for _, x := range from.Content {
-		if v := merged(x, key); v != nil {
-			return v
-		}
-	}
-	return nil
-}
-
-// loops reports whether an alias under n leads back to a node that holds it: a walk of n would not
-// end. open holds each node walked, true while the walk is inside it.
-func loops(n *yaml.Node, open map[*yaml.Node]bool) bool {
+// unread reports what ImageNaming does not read under n: a merge key, as the reader of places refuses
+// one, and an alias that leads back to a node that holds it, so that a walk would not end. open holds
+// each node walked, true while the walk is inside it.
+func unread(n *yaml.Node, open map[*yaml.Node]bool) bool {
 	n = unalias(n)
 	if inside, seen := open[n]; seen {
 		return inside
 	}
 	open[n] = true
-	if slices.ContainsFunc(n.Content, func(c *yaml.Node) bool { return loops(c, open) }) {
-		return true
+	for i, c := range n.Content {
+		if n.Kind == yaml.MappingNode && i%2 == 0 && unalias(c).ShortTag() == "!!merge" || unread(c, open) {
+			return true
+		}
 	}
 	open[n] = false
 	return false
