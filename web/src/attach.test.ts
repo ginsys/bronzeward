@@ -875,9 +875,14 @@ const extra = (over: object = {}) => stands(machines, { id: "prf_extra", name: "
 const extraRow = (over: Record<string, unknown> = {}) => row({ id: "chg_x", profile: "prf_extra", itemName: "extra", itemRevision: "prv_x1", itemRevisionNumber: 1, ...over });
 
 describe("what stays when a profile goes", () => {
+  // ntp is the library's at frv_n1, and the cluster has its own of the name at frv_own.
+  const withNtp = () => void (served["/fragments"] = { items: [...HEADS, head("frg_ntp", "ntp", null, "frv_n1", 1), head("frg_own_ntp", "ntp", CL, "frv_own", 2)] });
+  const cut = (over: Record<string, unknown> = {}) => change("chg_f", { act: "detach", fragment: "frg_ntp", itemName: "ntp", itemRevision: undefined, ...over });
+  const comes = (over: Record<string, unknown> = {}) => change("chg_f", { fragment: "frg_ntp", itemName: "ntp", itemRevision: "frv_n1", ...over });
   const detach = async (query: string, attached: ReturnType<typeof byItself>[], waiting: Change[] = [], entries = [stands(machines)]) => {
     serve(waiting);
     profiled(entries);
+    withNtp();
     attachedTo(attached);
     await mount(query);
     await until(() => box.querySelector("section.profiles li.profile") !== null, box);
@@ -931,13 +936,51 @@ describe("what stays when a profile goes", () => {
   });
 
   test("counts no copy of its own that waits to be detached", async () => {
-    const said = await detach("place=worker", [byItself("ntp", "frv_n1", machines)], [change("chg_f", { act: "detach", fragment: "frg_ntp", itemName: "ntp", itemRevision: undefined })]);
+    const said = await detach("place=worker", [byItself("ntp", "frv_n1", machines)], [cut()]);
     expect(said).not.toMatch(/ntp stays/);
   });
 
   test("counts a fragment that waits to be attached there", async () => {
-    const said = await detach("place=worker", [], [change("chg_f", { fragment: "frg_ntp", itemName: "ntp" })]);
+    const said = await detach("place=worker", [], [comes()]);
     expect(said).toContain("with the fragment web. It stays on 1 control plane. ntp stays: it is also attached by itself.");
+  });
+
+  test("keeps nothing by another revision of the name, its own or another profile's", async () => {
+    const said = await detach("place=all", [byItself("ntp", "frv_own", machines)], [], [stands(machines), extra({ fragments: [pin("ntp", "frv_n9", 9)] })]);
+    expect(said).toContain("with the fragments ntp and web. It waits;");
+  });
+
+  test("counts no detach of the other owner's fragment of the name", async () => {
+    const said = await detach("place=all", [byItself("ntp", "frv_n1", machines)], [cut({ place: "all", fragment: "frg_own_ntp" })]);
+    expect(said).toContain("ntp stays: it is also attached by itself.");
+  });
+
+  test("counts no attach that waits which the server skips", async () => {
+    // The cluster's own ntp has a newer version than the change that waits holds.
+    const said = await detach("place=worker", [], [comes({ fragment: "frg_own_ntp" })]);
+    expect(said).toContain("with the fragments ntp and web. It stays on 1 control plane. It waits;");
+  });
+
+  test("counts no copy that a waiting attach of another version takes away", async () => {
+    const said = await detach("place=worker", [byItself("ntp", "frv_n1", machines)], [comes({ fragment: "frg_own_ntp", itemRevision: "frv_own" })]);
+    expect(said).not.toMatch(/ntp stays/);
+  });
+
+  test("says nothing stays where a waiting detach takes the profile too", async () => {
+    const said = await detach("place=worker", [], [row({ place: "controlplane", act: "detach", itemRevision: undefined })]);
+    expect(said).not.toContain("It stays on");
+  });
+
+  test("names no fragment as gone from the new version where it stays at every machine", async () => {
+    serve();
+    profiled([stands(machines)]);
+    withNtp();
+    attachedTo([byItself("ntp", "frv_n1", machines)]);
+    await mount("place=worker");
+    await until(() => box.querySelector("section.profiles li.profile") !== null, box);
+    await press(button("Attach version 3", profileLine("base")));
+    expect(pressed()).toContain("ntp stays: it is also attached by itself.");
+    expect(pressed()).not.toMatch(/ntp goes|ntp and \w+ go\b/);
   });
 
   test("says that a profile that waits to be attached can keep more", async () => {
@@ -989,6 +1032,42 @@ describe("a fragment attached by itself that a profile brings too", () => {
     await both(machines, machines, [row({ id: "chg_x", place: "all", act: "detach", profile: "prf_worker-os", itemName: "worker-os", itemRevision: undefined })]);
     await press(button("Detach", lineOf("time")));
     expect(said()).not.toContain("brings time");
+  });
+
+  test("says nothing of a profile that brings another version of the name", async () => {
+    serve();
+    profiled([stands(machines, { id: "prf_worker-os", name: "worker-os", fragments: [pin("time", "frv_t9", 9)] })]);
+    attachedTo([byItself("time", "frv_t3", machines)]);
+    await mount();
+    await press(button("Detach", lineOf("time")));
+    expect(said()).not.toContain("brings time");
+  });
+
+  test("says no copy stays where a waiting detach takes the profile too", async () => {
+    await both(machines, machines, [
+      row({ id: "chg_x", place: "all", act: "detach", profile: "prf_worker-os", itemName: "worker-os", itemRevision: undefined }),
+      change("chg_1", { act: "detach", itemRevision: undefined, itemRevisionNumber: undefined }),
+    ]);
+    expect(lineOf("time").textContent).toContain("A change waits: it goes from every worker.");
+    expect(lineOf("time").textContent).not.toContain("copy");
+  });
+
+  test("says nothing stays where a waiting detach takes the fragment too", async () => {
+    serve([change("chg_c", { act: "detach", place: "controlplane", itemRevision: undefined, itemRevisionNumber: undefined })]);
+    profiled([]);
+    attachedTo([byItself("time", "frv_t3", machines)]);
+    await mount();
+    await press(button("Detach", lineOf("time")));
+    expect(said()).not.toContain("It stays on");
+  });
+
+  test("with a server that does not say what is attached, stands at every machine that has it", async () => {
+    serve([], {
+      all: answer("all", [line(side("time", "frv_t3", "role"), [BIRCH, CEDAR]), line(side("time", "frv_t3", "role", { profile: "worker-os" }), [ALDER])]),
+      worker: answer("worker", []),
+    });
+    await mount("place=all");
+    expect(lineOf("time").textContent).toContain("stands at Control planes and Workers");
   });
 
   test("offers no Detach of what a profile alone brings, and says nothing of a profile before another Detach", async () => {
