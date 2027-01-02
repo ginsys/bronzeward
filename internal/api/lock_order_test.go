@@ -284,6 +284,7 @@ func TestPublishCommitLockOrder(t *testing.T) {
 			second := p.secondMachine().machine
 			uncovered := decode[machineBody](t, p.do(p.api, machineCall(p.human("h-importer"), "k-machine-3-0123456789",
 				p.cluster, "2d7c8e30-4b5f-4061-8cbd-2e3f4a5b6c7d")), http.StatusCreated).ID
+			other := p.otherCluster().machine
 			// The commit finds its statuses there already, so that a holder and a probe reach them.
 			seed, err := p.db.Begin()
 			if err != nil {
@@ -362,6 +363,9 @@ func TestPublishCommitLockOrder(t *testing.T) {
 			// The commit locks the state of a machine that it does not cover, and not the machine.
 			if !free(t, p, lock{"uncovered machine", `machine WHERE id = $1`, uncovered, ""}, "UPDATE") {
 				t.Error("the uncovered machine is held")
+			}
+			if !free(t, p, lock{"other state", `machine_state WHERE machine = $1`, other, ""}, "UPDATE") {
+				t.Error("the state of another cluster's machine is held")
 			}
 			if err := holder.Rollback(); err != nil {
 				t.Fatal(err)
