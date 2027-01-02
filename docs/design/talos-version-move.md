@@ -30,10 +30,11 @@ refusals with the same machine names.
 ## The rules
 
 **A machine takes the cluster's version or a newer one.** Bronzeward saves for, and sends to, a machine
-that runs the cluster's version or a newer version that Bronzeward supports. Today it must be the same
-version: a publication reads every machine, so from the first upgrade to the last nothing can be
-published, and nothing can be applied to an upgraded machine. Not chosen: keeping the exact match and
-asking people not to change anything while they upgrade.
+that runs the cluster's version or a newer version that Bronzeward supports. Publication and apply do
+this since [ginsys/bronzeward#1858](https://github.com/ginsys/bronzeward/pull/1858), with the conditions
+on Kubernetes below. Not chosen: keeping the exact match and asking people not to change anything while
+they upgrade. A publication reads every machine, so from the first upgrade to the last nothing could be
+published, and nothing could be applied to an upgraded machine.
 
 This holds because a v1.15.0 machine takes v1.14 configuration, reads it back the same and shows no
 drift: [measured](#what-this-rests-on) on a worker and a control plane in containers.
@@ -154,7 +155,7 @@ Each step is one pull request with its own use. Line numbers below are of commit
 - **Specification:** [compilation §10.2](../spec/compilation.md#102-pinning-and-refusals),
   [persistence and API §6.1.1](../spec/persistence-api.md#611-publication-observations) and
   [execution and recovery §1](../spec/execution-recovery.md#1-supported-operation-and-state-values)
-  say "the same minor version" today.
+  state the rule for a newer machine since ginsys/bronzeward#1858.
 - **Also:** the cluster's page names the machines that leave a Kubernetes image unnamed, and a
   publication and an apply refuse them as said above. Both also refuse a release whose Kubernetes
   version is outside what the machine's running Talos takes, so a version saved before the upgrade is
@@ -204,7 +205,7 @@ after 60 seconds, and a planted change was reported. The two outputs of the same
 for byte. Not measured: `talosctl upgrade` itself, a machine with disks and an installer, and settings
 beyond that label.
 
-Today's behaviour, at commit `945755d0a`:
+The behaviour at commit `945755d0a`, before ginsys/bronzeward#1858:
 
 | Fact | Where |
 | --- | --- |

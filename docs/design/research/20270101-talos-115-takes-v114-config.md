@@ -29,14 +29,17 @@ TALOSCTL_14=/path/to/talosctl-v1.14.9 TALOSCTL_15=/path/to/talosctl-v1.15.0 \
   mise exec -- experiments/talos-115-v114-config/run "$work"
 ```
 
-The [script](../../../experiments/talos-115-v114-config/run) checks both binaries against their pins,
+The [script](../../../experiments/talos-115-v114-config/run) takes Bronzeward's code and the version pins
+from commit `945755d0a`, whatever is checked out. It checks both binaries against their pins,
 creates the cluster, runs the
-[probe](../../../experiments/talos-115-v114-config/probe/node_probe_test.go.in) and destroys the cluster. Every apply is in `no-reboot` mode, after a dry run of the same bytes. The work
+[probe](../../../experiments/talos-115-v114-config/probe/node_probe_test.go.in) and destroys the cluster.
+It fails when the two outputs differ, and a control shows that two different outputs are reported. Every apply is in `no-reboot` mode, after a dry run of the same bytes. The work
 directory holds the configuration and keys of the destroyed cluster: delete it afterwards.
 
 ## What came out
 
-The same on both nodes:
+Run again on 2 January 2027, with the script as it is now, with the same results. The same on both
+nodes:
 
 | Step | Result |
 | --- | --- |

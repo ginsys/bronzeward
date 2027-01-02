@@ -7,13 +7,17 @@ set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(git -C "$here" rev-parse --show-toplevel)
-# shellcheck source=/dev/null
-. "$root/experiments/talos-115-release/versions.env"
-: "${KUBERNETES_VERSION:?}" "${TALOS_IMAGE_v1_15_0:?}" "${TALOSCTL_SHA256_v1_14_9:?}" "${TALOSCTL_SHA256_v1_15_0:?}"
+# The revision that is measured: Bronzeward's code and the version pins come from it, whatever is
+# checked out. Only this script and its probe come from the checkout.
+measured=945755d0a1e976f0002ac298550bc020f2272e93
 : "${TALOSCTL_14:?}" "${TALOSCTL_15:?}"
 work=$(cd "${1:?usage: run <empty work directory>}" && pwd)
 [ -z "$(ls -A -- "$work")" ] || { echo "run: $work is not empty" >&2; exit 1; }
 mkdir -- "$work/src" "$work/out"
+git -C "$root" archive "$measured" | tar -x -C "$work/src"
+# shellcheck source=/dev/null
+. "$work/src/experiments/talos-115-release/versions.env"
+: "${KUBERNETES_VERSION:?}" "${TALOS_IMAGE_v1_15_0:?}" "${TALOSCTL_SHA256_v1_14_9:?}" "${TALOSCTL_SHA256_v1_15_0:?}"
 umask 077
 export KUBECONFIG=$work/kubeconfig
 tc=$work/talosconfig
@@ -28,8 +32,7 @@ die() { printf 'run: %s\n' "$*" >&2; exit 1; }
 existing=$(docker ps --all --quiet --filter "label=talos.cluster.name=$name")
 [ -z "$existing" ] || die "a cluster named $name exists; nothing was created"
 
-git -C "$root" archive HEAD | tar -x -C "$work/src"
-cp "$here/probe/node_probe_test.go.in" "$work/src/internal/compile/zz_probe_test.go"
+cp -- "$here/probe/node_probe_test.go.in" "$work/src/internal/compile/zz_probe_test.go"
 probe() { # probe <step> [VAR=value...]
 	local step=$1
 	shift
@@ -37,7 +40,13 @@ probe() { # probe <step> [VAR=value...]
 		grep -E '^(probe |--- FAIL|FAIL|panic:|    .*zz_probe)'
 }
 
-trap '"$TALOSCTL_14" cluster destroy --name "$name" --state "$work/state" >"$work/destroy.log" 2>&1; say "destroyed, rc=$?"' EXIT
+destroy() {
+	local rc=0
+	"$TALOSCTL_14" cluster destroy --name "$name" --state "$work/state" >"$work/destroy.log" 2>&1 || rc=$?
+	say "destroy rc=$rc"
+	[ "$rc" -eq 0 ] || { echo "run: the cluster $name may still be running, see $work/destroy.log" >&2; exit 1; }
+}
+trap destroy EXIT
 trap 'exit 143' INT TERM
 # talosctl v1.14.9 creates the nodes, so that their configuration has the v1.14 layout.
 "$TALOSCTL_14" cluster create docker --name "$name" --state "$work/state" --image "$TALOS_IMAGE_v1_15_0" \
@@ -86,7 +95,12 @@ for role in worker controlplane; do
 	for v in 14-one 14-two 15-one; do
 		probe compile "PROBE_CONTRACT=v1.${v%-*}" "PROBE_LABEL=synthetic-${v#*-}" "PROBE_BASE=$dir/node.yaml" "PROBE_FILE=$dir/m$v.yaml"
 	done
-	probe content "PROBE_FILE=$dir/m14-one.yaml" "PROBE_OTHER=$dir/m15-one.yaml"
+	probe content "PROBE_FILE=$dir/m14-one.yaml" "PROBE_OTHER=$dir/m15-one.yaml" ||
+		{ say "MEASUREMENT: the v1.14 and v1.15 outputs differ"; failed=1; }
+	say "control: two different outputs must fail the comparison"
+	if probe content "PROBE_FILE=$dir/m14-one.yaml" "PROBE_OTHER=$dir/m14-two.yaml"; then
+		die "control failed: two different outputs compared as equal"
+	fi
 
 	for v in 14-one 15-one; do
 		say "apply the v1.${v%-*} output"
