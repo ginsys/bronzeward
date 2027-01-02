@@ -870,7 +870,6 @@ const attachedTo = (entries: { fragment: string; revision: string; machines: str
   }
 };
 const byItself = (fragment: string, revision: string, on: { id: string }[]) => ({ fragment, revision, machines: on.map((m) => m.id) });
-const ITSELF = "stays where it is also attached by itself or brought by another profile.";
 const WAITS = "A profile that waits to be attached can keep more.";
 const extra = (over: object = {}) => stands(machines, { id: "prf_extra", name: "extra", revision: "prv_x1", number: 1, cluster: CL, fragments: [NTP], ...over });
 const extraRow = (over: Record<string, unknown> = {}) => row({ id: "chg_x", profile: "prf_extra", itemName: "extra", itemRevision: "prv_x1", itemRevisionNumber: 1, ...over });
@@ -886,49 +885,65 @@ describe("what stays when a profile goes", () => {
     return pressed()!;
   };
 
-  test("names the fragment that is attached by itself too, and no other", async () => {
+  test("leaves what stays at every machine out of what goes, and says that it is attached by itself", async () => {
     const said = await detach("place=all", [byItself("ntp", "frv_n1", machines)]);
-    expect(said).toContain(`with the fragments ntp and web. ntp ${ITSELF} It waits; no machine gets it yet.`);
+    expect(said).toContain("goes from every machine, with the fragment web. ntp stays: it is also attached by itself. It waits; no machine gets it yet.");
   });
 
-  test("names the fragment that another profile brings", async () => {
-    expect(await detach("place=all", [], [], [stands(machines), extra()])).toContain(`ntp ${ITSELF}`);
+  test("says that another profile brings it where that alone keeps it", async () => {
+    const said = await detach("place=all", [], [], [stands(machines), extra()]);
+    expect(said).toContain("goes from every machine, with the fragment web. ntp stays: another profile brings it. It waits;");
+  });
+
+  test("names both causes where both keep it", async () => {
+    const said = await detach("place=all", [byItself("ntp", "frv_n1", [BIRCH])], [], [stands(machines), extra({ machines: [ALDER.id, CEDAR.id] })]);
+    expect(said).toContain("with the fragment web. ntp stays: it is also attached by itself or brought by another profile.");
+  });
+
+  test("says that the fragments stay where all of them do", async () => {
+    const said = await detach("place=all", [byItself("ntp", "frv_n1", machines), byItself("web", "frv_w3", machines)]);
+    expect(said).toContain("goes from every machine. Its fragments stay: ntp and web are also attached by themselves. It waits;");
+  });
+
+  test("names each cause where all stay and the causes differ", async () => {
+    const said = await detach("place=all", [byItself("web", "frv_w3", machines)], [], [stands(machines), extra()]);
+    expect(said).toContain("goes from every machine. Its fragments stay: another profile brings ntp, and web is also attached by itself.");
   });
 
   test("counts no profile that waits to be detached", async () => {
     const said = await detach("place=all", [], [extraRow({ place: "all", act: "detach", itemRevision: undefined })], [stands(machines), extra()]);
-    expect(said).not.toContain("stays where");
+    expect(said).toContain("with the fragments ntp and web. It waits;");
   });
 
   test("says nothing where the profile alone brings them", async () => {
     const said = await detach("place=all", []);
-    expect(said).not.toMatch(/stays? where|stays at|can keep/);
+    expect(said).toContain("with the fragments ntp and web. It waits;");
   });
 
   test("says on how many machines a fragment stays where it goes at others", async () => {
     const said = await detach("place=all", [byItself("ntp", "frv_n1", [BIRCH])]);
-    expect(said).toContain("ntp stays at 1 of 3 machines, where it is also attached by itself or brought by another profile.");
+    expect(said).toContain("with the fragments ntp and web. ntp stays at 1 of 3 machines, where it is also attached by itself. It waits;");
   });
 
-  test("names two in one sentence", async () => {
-    const said = await detach("place=all", [byItself("ntp", "frv_n1", machines), byItself("web", "frv_w3", machines)]);
-    expect(said).toContain("ntp and web stay where they are also attached by themselves or brought by another profile.");
+  test("says how many and both causes", async () => {
+    const said = await detach("place=all", [byItself("ntp", "frv_n1", [BIRCH])], [], [stands(machines), extra({ machines: [CEDAR.id] })]);
+    expect(said).toContain("ntp stays at 2 of 3 machines, where it is also attached by itself or brought by another profile.");
   });
 
   test("counts no copy of its own that waits to be detached", async () => {
     const said = await detach("place=worker", [byItself("ntp", "frv_n1", machines)], [change("chg_f", { act: "detach", fragment: "frg_ntp", itemName: "ntp", itemRevision: undefined })]);
-    expect(said).not.toContain("stays where");
+    expect(said).not.toMatch(/ntp stays/);
   });
 
   test("counts a fragment that waits to be attached there", async () => {
     const said = await detach("place=worker", [], [change("chg_f", { fragment: "frg_ntp", itemName: "ntp" })]);
-    expect(said).toContain(`ntp ${ITSELF}`);
+    expect(said).toContain("with the fragment web. It stays on 1 control plane. ntp stays: it is also attached by itself.");
   });
 
   test("says that a profile that waits to be attached can keep more", async () => {
     const said = await detach("place=worker", [], [extraRow()]);
     expect(said).toContain(WAITS);
-    expect(said).not.toContain("stays where");
+    expect(said).not.toMatch(/ntp stays/);
   });
 
   test("says it after what an attach of another version takes away", async () => {
@@ -938,7 +953,7 @@ describe("what stays when a profile goes", () => {
     await mount("place=worker");
     await until(() => box.querySelector("section.profiles li.profile") !== null, box);
     await press(button("Attach version 3", profileLine("base")));
-    expect(pressed()).toContain(`wherever it stands now. Version 2 stays on 1 control plane. ntp ${ITSELF} It waits; no machine gets it yet.`);
+    expect(pressed()).toContain(`wherever it stands now. Version 2 stays on 1 control plane. ntp stays: it is also attached by itself. It waits; no machine gets it yet.`);
   });
 });
 
