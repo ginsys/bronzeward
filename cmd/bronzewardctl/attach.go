@@ -362,6 +362,12 @@ func broughtBy(c *client.Client, p *client.Problem, cluster string, in apitypes.
 	profile, _ := p.Doc["profile"].(map[string]any)
 	id, _ := profile["id"].(string)
 	name, _ := profile["name"].(string)
+	shown := client.Printable(name)
+	lines := []string{sf("%s brings it. Attach a newer %s or detach it.", shown, shown)}
+	// A server before attachProfileRevision takes no write of a profile.
+	if _, srv, err := c.Server(); err != nil || srv.ApiRevision < attachProfileRevision {
+		return append(lines, "See the profile: "+c.Context.Command("profile show "+client.ShellWord(id)))
+	}
 	at := ""
 	switch {
 	case in.Machine != nil:
@@ -370,19 +376,18 @@ func broughtBy(c *client.Client, p *client.Problem, cluster string, in apitypes.
 		at = " --place " + string(*in.Place)
 	}
 	// Which of the two owners' it is narrows the name; a list that cannot be read leaves it to the command to ask.
-	owner := ""
+	owner, removed := "", false
 	if heads, _, err := readHeads(c, profileKind); err == nil {
 		for _, h := range heads {
 			if h.Id == id {
-				owner = " --from " + map[bool]string{true: "library", false: "cluster"}[h.Cluster == nil]
+				owner, removed = " --from "+map[bool]string{true: "library", false: "cluster"}[h.Cluster == nil], h.Revision == nil
 			}
 		}
 	}
 	tail := " " + client.ShellWord(cluster) + " --profile " + client.ShellWord(name) + owner + at
-	shown := client.Printable(name)
-	return []string{
-		sf("%s brings it. Attach a newer %s or detach it.", shown, shown),
-		"Attach the version it holds now: " + c.Context.Command("config attach"+tail),
-		"Detach it: " + c.Context.Command("config detach"+tail),
+	// A removed profile holds no version to attach, and the version that another holds can still bring the other one.
+	if !removed {
+		lines = append(lines, "Where the version it holds now brings no other one, attach that: "+c.Context.Command("config attach"+tail))
 	}
+	return append(lines, "Detach it: "+c.Context.Command("config detach"+tail))
 }

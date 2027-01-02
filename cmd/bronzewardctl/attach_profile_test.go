@@ -173,9 +173,13 @@ func TestConfigProfileRefused(t *testing.T) {
 		want, not           []string
 	}{
 		{"a profile brings the fragment", "config attach alpha ntp --place worker", brings,
-			[]string{"web brings it. Attach a newer web or detach it.\nAttach the version it holds now: bronzewardctl config attach '" + clusterA +
+			[]string{"web brings it. Attach a newer web or detach it.\nWhere the version it holds now brings no other one, attach that: bronzewardctl config attach '" + clusterA +
 				"' --profile 'web' --from library --place worker\nDetach it: bronzewardctl config detach '" + clusterA + "' --profile 'web' --from library --place worker"},
 			[]string{"not built"}},
+		{"a removed profile brings it", "config attach alpha ntp --place worker",
+			`"rule":"comes-with-profile","profile":{"id":"` + goneProfile + `","name":"gone"},`,
+			[]string{"Detach it: bronzewardctl config detach '" + clusterA + "' --profile 'gone' --from library --place worker"},
+			[]string{"config attach"}},
 		{"an old version of an own pin", "config attach alpha --profile web --place worker", `"rule":"revision-not-current",`,
 			[]string{"See the profile: bronzewardctl profile show '" + webLib + "'"}, []string{"run it again", "fragment show"}},
 		{"removed meanwhile", "config attach alpha --profile web --place worker", `"rule":"library-removed",`,
