@@ -518,7 +518,7 @@ func (v *nextVersion) newest(ctx context.Context, tx *sql.Tx, r *snapshotReader,
 		if err := m.read(ctx, tx, r.j.cluster); err != nil {
 			return nil, err
 		}
-		if m.role != before {
+		if !saved && m.role != before {
 			shared, own := m.routes(waitingItems{})
 			moved = append(moved, *m)
 			movedRoutes = append(movedRoutes, [4][]versionItem{shared[0], shared[1], shared[2], own})

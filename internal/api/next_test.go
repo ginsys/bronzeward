@@ -544,4 +544,20 @@ machine own=ibr by=[author seed]
 	if w := e.next().places[2]; len(w.items) != 1 || !slices.Equal(w.authors, []string{e.seed}) {
 		t.Errorf("imported as a worker: items %+v, authors %v", w.items, w.authors)
 	}
+
+	// A saved version holds who wrote what stands at its places: the moved machine's sources add nobody.
+	e.human("h-warden")
+	mustExec(t, e.db, `ALTER TABLE fragment_revision DISABLE TRIGGER immutable_rows`)
+	mustExec(t, e.db, `UPDATE fragment_revision SET author = $2 WHERE id = $1`, e.network, e.principalOf("h-warden"))
+	mustExec(t, e.db, `ALTER TABLE fragment_revision ENABLE TRIGGER immutable_rows`)
+	e.saveVersion(nil, []placed{{place: "machine", revision: e.network}}, []string{e.network})
+	// The saved version records the machine as its import base does, a worker: import it as the other.
+	mustExec(t, e.db, `ALTER TABLE import_base_revision DISABLE TRIGGER immutable_rows`)
+	mustExec(t, e.db, `UPDATE import_base_revision SET machine_role = 'controlplane' WHERE id = $1`, again)
+	mustExec(t, e.db, `ALTER TABLE import_base_revision ENABLE TRIGGER immutable_rows`)
+	v = e.next()
+	m = v.machines[slices.IndexFunc(v.machines, func(m nextMachine) bool { return m.machine == e.machine })]
+	if len(m.items) != 1 || !slices.Equal(m.authors, []string{e.principalOf("h-author")}) {
+		t.Errorf("saved, then imported with another role: items %+v, authors %v", m.items, m.authors)
+	}
 }
