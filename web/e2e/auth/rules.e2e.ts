@@ -25,7 +25,7 @@ describe("standing approval rules (#1318)", () => {
     expect(await browser.getUrl()).toContain(FIXTURE_PAGE);
     await $('nav[aria-label="Main"]').$("a=Clusters").click();
     await $(`main a[href="/clusters/${seed.cluster}"]`).click();
-    await $("main").$("a=Standing approval rules").click();
+    await headerLink("Standing approval rules");
     await expect($("main")).toHaveText(expect.stringContaining("No standing approval rule for this cluster. Every plan waits for a person."), { wait: 20_000 });
     // The empty list offers the control twice, in the page's header and under its note: the header's is pressed.
     await headerLink("Write a rule");
