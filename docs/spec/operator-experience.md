@@ -580,7 +580,7 @@ mch_w4ze…n3fa   10.5.0.4:50000    v1.14.5, 5m0s ago   rel_fgqv…j6m   rel_fgq
 Health is not checked in this installation.
 ```
 
-`TALOS` is the version the latest-begun read that got one recorded (`runningTalos`, API revision 72,
+`TALOS` is the version the latest-begun read that got one recorded (`runningTalos`, API revision 74,
 ginsys/bronzeward#1212), with that record's age; "not read" where none has, and `-` from an older server. A
 machine's view says the same in words, and a cluster's view says which version its configuration is written
 for and how many of its machines run which minor version. A version other than that one is shown as a fact,

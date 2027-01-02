@@ -4516,7 +4516,7 @@ type MachineBody struct {
 	// Role The machine's Talos type as the document of the newest import base revision written for it names it, published or not; null when the machine has no import base, that one was imported before the role was stored, or its document names neither type or names two different types (persistence and API §3.2, choice §17.49, API revision 14).
 	Role *MachineBodyRole `json:"role"`
 
-	// RunningTalos The Talos version the machine answered and the time of that read, from the observation of the highest basis that read the version, whatever its purpose; null when none has (persistence and API §9.3, API revision 72).
+	// RunningTalos The Talos version the machine answered and the time of that read, from the observation of the highest basis that read the version, whatever its purpose; null when none has (persistence and API §9.3, API revision 74).
 	RunningTalos *RunningTalos `json:"runningTalos"`
 
 	// RunsAsImported True when the Applied state is an adoption and pendingConvergence is true: the machine runs what it was imported with, and no version (persistence and API §3.8, API revision 70).

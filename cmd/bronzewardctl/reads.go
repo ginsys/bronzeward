@@ -317,7 +317,7 @@ func machineLabel(id string, name *string) string {
 func ago(t time.Time) string { return time.Since(t).Round(time.Second).String() + " ago" }
 
 // servesRunningTalos says whether a machine answer holds runningTalos, null included. A server below
-// API revision 72 leaves it out, and then nothing is said about the version.
+// API revision 74 leaves it out, and then nothing is said about the version.
 func servesRunningTalos(machine []byte) bool {
 	var held map[string]json.RawMessage
 	return json.Unmarshal(machine, &held) == nil && held["runningTalos"] != nil

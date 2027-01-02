@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Each machine shows the Talos version it ran when last read (API revision 72, ginsys/bronzeward#1212): on the
+// Each machine shows the Talos version it ran when last read (API revision 74, ginsys/bronzeward#1212): on the
 // Machines page, on its own page and, counted by minor version, on its cluster's page. A server of an earlier
 // revision leaves the member out, and then no page says anything about it.
 

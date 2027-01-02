@@ -5841,6 +5841,7 @@ API revisions:
 | 71 | The profiles that stand at a machine or a place (§3.1.2, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `GET /clusters/{id}/configuration` answers `profiles`. A client of an earlier revision is unaffected. A server of an earlier revision answers without the member. No client minimum moves |
 | 72 | The versions of a cluster, one of them (§3.8, [ginsys/bronzeward#1733](https://github.com/ginsys/bronzeward/issues/1733)): `GET /clusters/{id}/versions/{release}`, for any role on the cluster, with each machine's own text only for a person who may read it. An earlier server answers `404`. No client minimum moves |
 | 73 | What a write of a card saw (§3.7, [ginsys/bronzeward#1731](https://github.com/ginsys/bronzeward/issues/1731)): `POST /clusters/{id}/changes` takes `was` with `card`, and refuses `409` `rule: stale-base` where no row of the card waits and the card has something else by now; an earlier server answers `400` for the member, so a client reads `apiRevision` before it sends it. A card of the card list (§3.1.2) has `addressNote` where the write refuses one address more. No client minimum moves |
+| 74 | The Talos version a machine runs (§9.3, [ginsys/bronzeward#1212](https://github.com/ginsys/bronzeward/issues/1212)): a machine gains `runningTalos`. A client of an earlier revision is unaffected. A server of an earlier revision answers without the member. No client minimum moves |
 
 ### 9.2 Resources and routes
 
@@ -6587,7 +6588,7 @@ choice §10.35), or null: `{"revision", "observation", "lastObservation",
 that opened it, the latest one recorded on it and the operation that latest
 observation may be a late landing of, or null. Its digests are not served.
 
-A machine's `runningTalos` (API revision 72) is `{"version", "at"}`: the Talos
+A machine's `runningTalos` (API revision 74) is `{"version", "at"}`: the Talos
 version the machine answered and the time of that observation, or null where no
 observation has read a version. The observation is the one of the highest basis
 (execution-recovery.md §4.1) that read the version, whatever its purpose, so a

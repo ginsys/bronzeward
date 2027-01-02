@@ -285,7 +285,7 @@ type observedBody struct {
 	Release     *string   `json:"release"`
 }
 
-// runningTalos is the Talos version a machine answered, and when (API revision 72).
+// runningTalos is the Talos version a machine answered, and when (API revision 74).
 type runningTalos struct {
 	Version string    `json:"version"`
 	At      time.Time `json:"at"`

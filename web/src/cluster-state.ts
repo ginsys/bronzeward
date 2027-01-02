@@ -118,7 +118,7 @@ export function releaseName(id: string, f: Pick<Facts, "releases" | "drafts">): 
 
 // A cluster's line of Talos versions: which one its configuration is written for, then how many of its machines run
 // which minor version, newest first (`run`, the link to them), then what is not known (`rest`). A machine with no such
-// member is from a server below API revision 72: the line then says nothing of the machines.
+// member is from a server below API revision 74: the line then says nothing of the machines.
 export function talosLine(contract: string, machines: readonly S["MachineBody"][]): { written: string; run?: string; rest?: string } {
   const written = `Configuration written for Talos ${safeWord(contract)}.`;
   const count = new Map<string, number>();
